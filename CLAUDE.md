@@ -23,6 +23,7 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
 - The turn is not yet split into phases (see the rules table).
 - `hex(at:)` hit-testing is O(n).
+- First Mac build (Xcode, macOS SDK 27.2): GameCore and the tests compiled. The app target failed because `Unit` clashed with Foundation's `Unit` (NSUnit). Renamed to `BattleUnit`.
 
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.

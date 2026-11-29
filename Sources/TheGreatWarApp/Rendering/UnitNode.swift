@@ -15,7 +15,7 @@ final class UnitNode: SKNode {
         CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 15)
     ]
 
-    init(unit: Unit) {
+    init(unit: BattleUnit) {
         unitID = unit.id
         side = unit.side
         ring = SKShapeNode(ellipseOf: CGSize(width: 50, height: 34))
@@ -46,7 +46,7 @@ final class UnitNode: SKNode {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    func update(unit: Unit, ordered: Bool, eligible: Bool) {
+    func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
         orderedMark.isHidden = !ordered
         ring.glowWidth = eligible ? 4 : 0
         ring.strokeColor = eligible ? SKColor(red: 0.95, green: 0.85, blue: 0.45, alpha: 1)

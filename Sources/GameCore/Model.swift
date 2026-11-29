@@ -86,7 +86,7 @@ public extension UnitKind {
     }
 }
 
-public struct Unit: Codable, Identifiable, Sendable {
+public struct BattleUnit: Codable, Identifiable, Sendable {
     public let id: Int
     public let side: Side
     public let kind: UnitKind

@@ -15,7 +15,7 @@ public struct MatchRules: Codable, Sendable {
 public struct GameState: Codable, Sendable {
     public var scenarioName: String
     public var map: BattleMap
-    public var units: [Unit]
+    public var units: [BattleUnit]
     public var rules: MatchRules
     public var activeSide: Side
     public var turn: Int
@@ -35,8 +35,8 @@ public struct GameState: Codable, Sendable {
     public var seed: UInt64
     public var winner: Side?
 
-    public func unit(_ id: Int) -> Unit? { units.first { $0.id == id } }
-    public func unit(at c: HexCoord) -> Unit? { units.first { $0.position == c } }
+    public func unit(_ id: Int) -> BattleUnit? { units.first { $0.id == id } }
+    public func unit(at c: HexCoord) -> BattleUnit? { units.first { $0.position == c } }
     public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
     public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }

@@ -64,7 +64,7 @@ public enum SimpleAI {
     }
 
     /// Best attack value for `u` if it stood at `hex` (hypothetical; does not mutate the real state).
-    static func bestAttack(for u: Unit, at hex: HexCoord, movedCost: Int?, in s: GameState) -> (Double, Int?) {
+    static func bestAttack(for u: BattleUnit, at hex: HexCoord, movedCost: Int?, in s: GameState) -> (Double, Int?) {
         var h = s
         if let i = h.units.firstIndex(where: { $0.id == u.id }) { h.units[i].position = hex }
         if let c = movedCost { h.moved[u.id] = c }
@@ -73,7 +73,7 @@ public enum SimpleAI {
     }
 
     /// Expected hits enemies could inflict on `u` at `hex` next turn (assumes they may step 1 closer; ignores LOS).
-    static func exposure(of u: Unit, at hex: HexCoord, in s: GameState) -> Double {
+    static func exposure(of u: BattleUnit, at hex: HexCoord, in s: GameState) -> Double {
         let t = s.map.terrain(at: hex).rules
         var total = 0.0
         for e in s.units where e.side != u.side {
@@ -89,7 +89,7 @@ public enum SimpleAI {
         return total
     }
 
-    static func cardScore(_ c: CommandCard, _ s: GameState, _ me: Side, _ enemies: [Unit]) -> Double {
+    static func cardScore(_ c: CommandCard, _ s: GameState, _ me: Side, _ enemies: [BattleUnit]) -> Double {
         let mine = s.units.filter { u in
             u.side == me && c.sectors.contains { $0.contains(col: u.position.col, mapWidth: s.map.width) }
         }

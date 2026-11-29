@@ -54,7 +54,7 @@ final class GameViewModel: ObservableObject {
     var isAITurn: Bool { mode == .vsAI && state.activeSide != humanSide && state.winner == nil }
     var isHumanTurn: Bool { !isAITurn && state.winner == nil }
     var visibleHand: [CommandCard] { handHidden ? [] : state.hand(viewingSide) }
-    var selectedUnit: Unit? { selectedUnitID.flatMap { state.unit($0) } }
+    var selectedUnit: BattleUnit? { selectedUnitID.flatMap { state.unit($0) } }
 
     var phaseDescription: String {
         if let w = state.winner { return "Battle over — \(w.displayName) victorious" }

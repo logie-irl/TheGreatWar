@@ -73,9 +73,9 @@ public enum GameEngine {
     public static func newGame(scenario: ScenarioDefinition, seed: UInt64,
                                cards: [CardDefinition] = CardLibrary.standard) -> GameState {
         var rng = SeededRNG(seed: seed)
-        var units: [Unit] = []
+        var units: [BattleUnit] = []
         for (i, p) in scenario.units.enumerated() {
-            units.append(Unit(id: i + 1, side: p.side, kind: p.kind,
+            units.append(BattleUnit(id: i + 1, side: p.side, kind: p.kind,
                               position: HexCoord(p.col, p.row),
                               strength: p.strength ?? p.kind.def.maxStrength))
         }
@@ -101,14 +101,14 @@ public enum GameEngine {
 
     // MARK: Queries (used by UI and AI; never mutate)
 
-    public static func canAct(_ u: Unit, in s: GameState) -> Bool {
+    public static func canAct(_ u: BattleUnit, in s: GameState) -> Bool {
         guard s.winner == nil, s.phase == .act, u.side == s.activeSide, let card = s.activeCard else { return false }
         if s.ordered.contains(u.id) { return true }
         guard s.ordered.count < card.count else { return false }
         return card.sectors.contains { $0.contains(col: u.position.col, mapWidth: s.map.width) }
     }
 
-    public static func eligibleUnits(in s: GameState) -> [Unit] {
+    public static func eligibleUnits(in s: GameState) -> [BattleUnit] {
         s.units.filter { canAct($0, in: s) }
     }
 
@@ -142,7 +142,7 @@ public enum GameEngine {
         return true
     }
 
-    public static func preview(attacker: Unit, target: Unit, in s: GameState) -> AttackPreview? {
+    public static func preview(attacker: BattleUnit, target: BattleUnit, in s: GameState) -> AttackPreview? {
         let def = attacker.kind.def
         let range = attacker.position.distance(to: target.position)
         guard target.side != attacker.side, range >= 1, range <= def.range,
@@ -165,7 +165,7 @@ public enum GameEngine {
                              expectedHits: eh, retreatChance: rc, eliminationChance: ec)
     }
 
-    public static func adjacentEnemies(of u: Unit, in s: GameState) -> [Unit] {
+    public static func adjacentEnemies(of u: BattleUnit, in s: GameState) -> [BattleUnit] {
         s.units.filter { $0.side != u.side && $0.position.distance(to: u.position) == 1 }
     }
 
@@ -230,7 +230,7 @@ public enum GameEngine {
 
     // MARK: Internals
 
-    private static func actingUnit(_ id: Int, in s: GameState) throws -> Unit {
+    private static func actingUnit(_ id: Int, in s: GameState) throws -> BattleUnit {
         guard s.phase == .act else { throw RuleError.mustPlayCard }
         guard let u = s.unit(id), u.side == s.activeSide else { throw RuleError.notYourUnit }
         guard canAct(u, in: s) else { throw RuleError.cannotOrder }
