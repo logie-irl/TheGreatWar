@@ -26,6 +26,34 @@ public struct SeededRNG: Codable, Sendable {
     }
 }
 
+// MARK: - Battle dice
+
+/// One six-sided battle die: two Soldier faces, and one each of Burst, HQ, Flag and Deadly.
+public enum DieFace: String, Codable, CaseIterable, Sendable {
+    case soldier, burst, hq, flag, deadly
+
+    /// Map a d6 roll (1...6) to a face.
+    public init(roll: Int) {
+        switch roll {
+        case 1, 2: self = .soldier
+        case 3: self = .burst
+        case 4: self = .hq
+        case 5: self = .flag
+        default: self = .deadly
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .soldier: return "Soldier"
+        case .burst: return "Burst"
+        case .hq: return "HQ"
+        case .flag: return "Flag"
+        case .deadly: return "Deadly"
+        }
+    }
+}
+
 // MARK: - Sides and units
 
 public enum Side: String, Codable, CaseIterable, Sendable {
@@ -45,14 +73,15 @@ public struct UnitTypeDef: Sendable {
     public let maxStrength: Int
     public let moveAllowance: Int
     public let range: Int
-    public let diceByRange: [Int]   // index 0 = range 1
+    public let diceByRange: [Int]   // index 0 = range 1 (close combat)
+    public var moveAndFire: Int { 1 } // max hexes moved and still allowed to battle
 }
 
 public extension UnitKind {
     var def: UnitTypeDef {
         switch self {
         case .infantry:
-            return UnitTypeDef(name: "Infantry", maxStrength: 4, moveAllowance: 2, range: 3, diceByRange: [3, 2, 1])
+            return UnitTypeDef(name: "Infantry", maxStrength: 4, moveAllowance: 2, range: 4, diceByRange: [3, 2, 1, 1])
         }
     }
 }
@@ -88,15 +117,22 @@ public struct CommandCard: Codable, Identifiable, Sendable {
 
 public enum CardLibrary {
     /// Original placeholder cards. Replace by loading authorised data later.
+    /// Original placeholder cards modelled on the published section-card structure (1, 2, 3 or all units).
     static let json = #"""
     [
-     {"id":"probe_left","name":"Probe Left","text":"Order up to 3 units in the left sector.","sectors":["left"],"count":3,"copies":2},
-     {"id":"probe_centre","name":"Probe Centre","text":"Order up to 3 units in the centre sector.","sectors":["centre"],"count":3,"copies":2},
-     {"id":"probe_right","name":"Probe Right","text":"Order up to 3 units in the right sector.","sectors":["right"],"count":3,"copies":2},
-     {"id":"general_advance","name":"General Advance","text":"Order up to 2 units in any sector.","sectors":["left","centre","right"],"count":2,"copies":3},
-     {"id":"push_left","name":"Flank Push Left","text":"Order up to 4 units in the left sector.","sectors":["left"],"count":4,"copies":1},
-     {"id":"push_centre","name":"Concentrated Push","text":"Order up to 4 units in the centre sector.","sectors":["centre"],"count":4,"copies":1},
-     {"id":"push_right","name":"Flank Push Right","text":"Order up to 4 units in the right sector.","sectors":["right"],"count":4,"copies":1}
+     {"id":"scout_left","name":"Scout the Left","text":"Order 1 unit in the left sector.","sectors":["left"],"count":1,"copies":2},
+     {"id":"raid_left","name":"Trench Raid Left","text":"Order 2 units in the left sector.","sectors":["left"],"count":2,"copies":3},
+     {"id":"advance_left","name":"Advance Left","text":"Order 3 units in the left sector.","sectors":["left"],"count":3,"copies":2},
+     {"id":"over_top_left","name":"Over the Top Left","text":"Order every unit in the left sector.","sectors":["left"],"count":99,"copies":1},
+     {"id":"scout_centre","name":"Scout the Centre","text":"Order 1 unit in the centre sector.","sectors":["centre"],"count":1,"copies":2},
+     {"id":"raid_centre","name":"Trench Raid Centre","text":"Order 2 units in the centre sector.","sectors":["centre"],"count":2,"copies":3},
+     {"id":"advance_centre","name":"Advance Centre","text":"Order 3 units in the centre sector.","sectors":["centre"],"count":3,"copies":2},
+     {"id":"over_top_centre","name":"Over the Top Centre","text":"Order every unit in the centre sector.","sectors":["centre"],"count":99,"copies":1},
+     {"id":"scout_right","name":"Scout the Right","text":"Order 1 unit in the right sector.","sectors":["right"],"count":1,"copies":2},
+     {"id":"raid_right","name":"Trench Raid Right","text":"Order 2 units in the right sector.","sectors":["right"],"count":2,"copies":3},
+     {"id":"advance_right","name":"Advance Right","text":"Order 3 units in the right sector.","sectors":["right"],"count":3,"copies":2},
+     {"id":"over_top_right","name":"Over the Top Right","text":"Order every unit in the right sector.","sectors":["right"],"count":99,"copies":1},
+     {"id":"coordinated","name":"Coordinated Push","text":"Order up to 3 units in any sectors.","sectors":["left","centre","right"],"count":3,"copies":2}
     ]
     """#
 
@@ -129,6 +165,7 @@ public enum GameEvent: Codable, Sendable {
     case unitOrdered(id: Int)
     case unitMoved(id: Int, from: HexCoord, to: HexCoord)
     case diceRolled(attacker: Int, target: Int, faces: [Int])
+    case hqGained(side: Side, amount: Int)
     case unitHit(id: Int, hits: Int, remaining: Int)
     case unitRetreated(id: Int, from: HexCoord, to: HexCoord)
     case retreatBlocked(id: Int)
@@ -141,7 +178,8 @@ public enum GameEvent: Codable, Sendable {
         case .cardPlayed(let s, let c): return "\(s.displayName) plays \(c)."
         case .unitOrdered(let id): return "Unit #\(id) receives orders."
         case .unitMoved(let id, _, _): return "Unit #\(id) moves."
-        case .diceRolled(let a, let t, let f): return "Unit #\(a) fires on #\(t): \(f.map(String.init).joined(separator: " "))"
+        case .diceRolled(let a, let t, let f): return "Unit #\(a) attacks #\(t): \(f.map { DieFace(roll: $0).symbol }.joined(separator: " "))"
+        case .hqGained(let s, let n): return "\(s.displayName) gains \(n) HQ token(s)."
         case .unitHit(let id, let h, let r): return "Unit #\(id) takes \(h) hit(s), \(r) figures remain."
         case .unitRetreated(let id, _, _): return "Unit #\(id) retreats."
         case .retreatBlocked(let id): return "Unit #\(id) cannot retreat and takes a casualty."
@@ -155,7 +193,7 @@ public enum GameEvent: Codable, Sendable {
 public enum RuleError: Error, LocalizedError, Equatable {
     case gameOver, cardAlreadyPlayed, mustPlayCard, cardNotInHand
     case notYourUnit, cannotOrder, illegalMove, illegalTarget, noLineOfSight
-    case alreadyAttacked, movedTooFar, alreadyMoved
+    case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat
 
     public var errorDescription: String? {
         switch self {
@@ -171,6 +209,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .alreadyAttacked: return "That unit has already attacked."
         case .movedTooFar: return "Units that move more than one hex cannot attack."
         case .alreadyMoved: return "That unit has already moved."
+        case .mustCloseCombat: return "A unit adjacent to the enemy may only attack an adjacent unit."
         }
     }
 }

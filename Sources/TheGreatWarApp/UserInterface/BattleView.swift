@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import SpriteKit
 import GameCore
 
@@ -51,8 +52,8 @@ struct BattleView: View {
             Spacer()
             medalTrack(.british)
             medalTrack(.german)
-            Label("HQ —", systemImage: "star.square").foregroundStyle(Palette.dim)
-                .help("HQ tokens arrive in Phase 2")
+            Label("HQ \(vm.state.hqCount(vm.viewingSide))", systemImage: "star.square").foregroundStyle(Palette.accent)
+                .help("HQ tokens (spent on Combat Cards and artillery in Phase 2)")
             Menu {
                 Toggle("Show grid (G)", isOn: $vm.showGrid)
                 Picker("Combat animations", selection: $vm.animationSpeed) {
@@ -62,10 +63,11 @@ struct BattleView: View {
                 Divider()
                 Button("Save & exit to menu") { vm.save(); onExit() }
             } label: { Image(systemName: "gearshape") }
-                .menuStyle(.borderlessButton).frame(width: 34)
+                .menuIndicator(.hidden).fixedSize()
             Button { rightOpen.toggle() } label: { Image(systemName: "sidebar.right") }
                 .keyboardShortcut("]", modifiers: .command).help("Toggle log panel (⌘])")
-            Button("") { vm.showGrid.toggle() }.keyboardShortcut("g", modifiers: []).hidden().frame(width: 0)
+            Button("Toggle grid") { vm.showGrid.toggle() }.keyboardShortcut("g", modifiers: [])
+                .opacity(0).frame(width: 1, height: 1).accessibilityHidden(true)
         }
         .font(Palette.body(13))
         .foregroundStyle(Palette.text)
@@ -110,8 +112,9 @@ struct BattleView: View {
                     sectionTitle("Terrain")
                     let t = vm.state.map.terrain(at: h)
                     Text(t.displayName).font(Palette.title(14)).foregroundStyle(Palette.text)
-                    statRow("Move cost", "\(t.rules.moveCost)\(t.rules.stopsMovement ? ", stops" : "")")
-                    statRow("Cover", t.rules.defenseReduction == 0 ? "None" : "−\(t.rules.defenseReduction) dice")
+                    statRow("Movement", t.rules.stopsMovement ? "Stops on entry" : "No limit")
+                    statRow("Ignores (ranged)", "\(t.rules.ignoreSoldiersRanged) soldier · \(t.rules.ignoreFlagsRanged) flag")
+                    statRow("Ignores (close)", "\(t.rules.ignoreSoldiersClose) soldier · \(t.rules.ignoreFlagsClose) flag")
                     statRow("Blocks sight", t.rules.blocksLOS ? "Yes" : "No")
                     statRow("Sectors", vm.state.sectors(of: h).map(\.rawValue.capitalized).joined(separator: " + "))
                     if let p = vm.attackPreview(on: h) {
@@ -127,10 +130,11 @@ struct BattleView: View {
 
     private func attackCard(_ p: AttackPreview) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("Fire on #\(p.targetID) · range \(p.range)").font(Palette.title(12)).foregroundStyle(Palette.text)
-            Text("\(p.baseDice) dice\(p.terrainReduction > 0 ? " − \(p.terrainReduction) cover" : "") = \(p.dice)")
-            Text(String(format: "Expected hits %.1f · retreat %.0f%% · target %ld figs",
-                        p.expectedHits, p.retreatChance * 100, p.targetStrength))
+            Text("\(p.isClose ? "Close combat" : "Fire") on #\(p.targetID) · range \(p.range) · \(p.dice) dice")
+                .font(Palette.title(12)).foregroundStyle(Palette.text)
+            Text(String(format: "Expected hits %.1f · eliminate %.0f%% · retreat %.0f%% · target %ld figs",
+                        p.expectedHits, p.eliminationChance * 100, p.retreatChance * 100, p.targetStrength))
+            ForEach(p.notes, id: \.self) { Text("• " + $0) }
         }
         .font(Palette.body(11)).foregroundStyle(Palette.dim)
         .padding(8)
@@ -257,7 +261,7 @@ struct CardView: View {
             Text(card.text).font(Palette.body(10)).foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Text("ORDERS \(card.count)").font(Palette.title(10)).foregroundStyle(Palette.accent)
+            Text(card.count >= 99 ? "ORDERS ALL" : "ORDERS \(card.count)").font(Palette.title(10)).foregroundStyle(Palette.accent)
         }
         .padding(9)
         .frame(width: 128, height: 112, alignment: .topLeading)

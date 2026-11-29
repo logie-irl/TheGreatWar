@@ -27,7 +27,7 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 ## Playing (Phase 1)
 - **New Battle (vs AI)**: you command the British against a heuristic German AI.
 - **Local Multiplayer**: hotseat play. The outgoing player's hand is hidden behind a hand-over screen.
-- **Each turn:** play a Command Card, then click gold-ringed units in the activated sector. Green hexes are moves and red hexes are targets. Hover a hex to see terrain and attack odds. Press End Turn (⌘↩) when done.
+- **Each turn:** play a Command Card, then click gold-ringed units in the activated sector. Green hexes are moves and red hexes are targets. Infantry may move 1 and battle, or move 2. Units next to an enemy must close-combat it. Hover a hex for terrain effects and exact attack odds. Press End Turn (⌘↩) when done.
 - **Controls:** scroll to pan, pinch to zoom, G toggles the grid, Esc deselects, ⌘[ and ⌘] collapse the sidebars.
 - The game autosaves after every turn to `~/Library/Application Support/TheGreatWar/autosave.json`. Use *Continue Battle* to resume.
 

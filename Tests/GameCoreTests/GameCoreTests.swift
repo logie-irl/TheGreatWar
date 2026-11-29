@@ -123,15 +123,93 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(GameEngine.attackOptions(for: 2, in: s).count, 1)
     }
 
-    func testTerrainReducesDice() throws {
+    func testTrenchProtectsAgainstRangedFire() throws {
         var rows = Array(repeating: "............", count: 11)
-        rows[2] = "...t........"
-        var s = newGame([inf(.british, 2, 2), inf(.german, 3, 2)], rows: rows)
+        rows[2] = ".....t......"
+        var s = newGame([inf(.british, 2, 2), inf(.german, 5, 2)], rows: rows)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         let p = try XCTUnwrap(GameEngine.attackOptions(for: 1, in: s).first)
-        XCTAssertEqual(p.baseDice, 3)
-        XCTAssertEqual(p.terrainReduction, 1)
-        XCTAssertEqual(p.dice, 2)
+        XCTAssertFalse(p.isClose)
+        XCTAssertEqual(p.range, 3)
+        XCTAssertEqual(p.dice, 1)
+        XCTAssertEqual(p.ignoreSoldiers, 2)
+        XCTAssertEqual(p.ignoreFlags, 2)
+        // With 2 soldiers ignored and 1 die, only a Burst can hit: 1/6.
+        XCTAssertEqual(p.expectedHits, 1.0 / 6.0, accuracy: 1e-9)
+        XCTAssertEqual(p.retreatChance, 0, accuracy: 1e-9)
+    }
+
+    func testCloseCombatUsesThreeDiceAndDeadlyHits() throws {
+        var s = newGame([inf(.british, 2, 2), inf(.german, 3, 2)])
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        let p = try XCTUnwrap(GameEngine.attackOptions(for: 1, in: s).first)
+        XCTAssertTrue(p.isClose)
+        XCTAssertEqual(p.dice, 3)
+        // Close combat hits on Soldier x2, Burst, Deadly = 4/6 per die.
+        XCTAssertEqual(p.expectedHits, 2.0, accuracy: 1e-9)
+    }
+
+    func testAdjacentUnitMustCloseCombat() throws {
+        var s = newGame([inf(.british, 2, 2), inf(.german, 3, 2), inf(.german, 5, 2)])
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        let opts = GameEngine.attackOptions(for: 1, in: s)
+        XCTAssertEqual(opts.map(\.targetID), [2])
+        XCTAssertThrowsError(try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s)) {
+            XCTAssertEqual($0 as? RuleError, .mustCloseCombat)
+        }
+    }
+
+    func testForestEntryCostsADie() throws {
+        var rows = Array(repeating: "............", count: 11)
+        rows[2] = "...f........"
+        var s = newGame([inf(.british, 2, 2), inf(.german, 5, 2)], rows: rows)
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(3, 2)), to: &s)
+        let p = try XCTUnwrap(GameEngine.attackOptions(for: 1, in: s).first)
+        XCTAssertEqual(p.baseDice, 2)          // range 2
+        XCTAssertEqual(p.attackerPenalty, 1)
+        XCTAssertEqual(p.dice, 1)
+    }
+
+    func testOddsMatchBruteForce() {
+        for n in 1...3 {
+            for close in [false, true] {
+                var eh = 0.0, total = 0.0
+                var rolls = Array(repeating: 1, count: n)
+                outer: while true {
+                    eh += Double(Dice.score(rolls.map(DieFace.init(roll:)), close: close, ignoreSoldiers: 1, ignoreFlags: 0).hits)
+                    total += 1
+                    var i = 0
+                    while i < n && rolls[i] == 6 { rolls[i] = 1; i += 1 }
+                    if i == n { break outer }
+                    rolls[i] += 1
+                }
+                let o = Dice.odds(dice: n, close: close, ignoreSoldiers: 1, ignoreFlags: 0, strength: 4)
+                XCTAssertEqual(o.0, eh / total, accuracy: 1e-9)
+            }
+        }
+    }
+
+    func testDieFaceDistribution() {
+        let faces = (1...6).map(DieFace.init(roll:))
+        XCTAssertEqual(faces.filter { $0 == .soldier }.count, 2)
+        for f in [DieFace.burst, .hq, .flag, .deadly] { XCTAssertEqual(faces.filter { $0 == f }.count, 1) }
+    }
+
+    func testHQTokensFromDice() throws {
+        var gained = false
+        for seed in UInt64(1)...60 {
+            var s = newGame([inf(.british, 2, 2), inf(.german, 3, 2)], seed: seed)
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            let before = s.hqCount(.british)
+            let ev = try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            guard case .diceRolled(_, _, let rolls)? = ev.first(where: { if case .diceRolled = $0 { return true }; return false })
+            else { return XCTFail("no roll") }
+            let hqFaces = rolls.filter { DieFace(roll: $0) == .hq }.count
+            XCTAssertEqual(s.hqCount(.british) - before, hqFaces)
+            if hqFaces > 0 { gained = true }
+        }
+        XCTAssertTrue(gained)
     }
 
     func testCombatIsDeterministicAndConsistent() throws {
@@ -217,6 +295,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Set(s.units.map(\.position)).count, s.units.count, "no stacked units")
         for u in s.units { XCTAssertTrue(s.map.contains(u.position)) }
         XCTAssertEqual(s.hand(.british).count, 4)
+        XCTAssertEqual(s.hqCount(.german), 2)
         XCTAssertFalse(CardLibrary.standard.isEmpty, "card JSON must decode")
     }
 }

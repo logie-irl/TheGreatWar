@@ -1,4 +1,5 @@
 import SpriteKit
+import AppKit
 import GameCore
 
 /// Renders a GameState. Never mutates game state; reports clicks via `onHexClick`.

@@ -5,20 +5,64 @@ public struct AttackPreview: Sendable, Hashable {
     public let targetID: Int
     public let target: HexCoord
     public let range: Int
+    public let isClose: Bool
     public let baseDice: Int
-    public let terrainReduction: Int
+    public let attackerPenalty: Int
     public let dice: Int
+    public let ignoreSoldiers: Int
+    public let ignoreFlags: Int
     public let targetStrength: Int
-    public var expectedHits: Double { Double(dice) * Dice.hitChance }
-    public var retreatChance: Double { 1 - pow(1 - Dice.flagChance, Double(dice)) }
+    public let expectedHits: Double
+    public let retreatChance: Double
+    public let eliminationChance: Double
+
+    public var notes: [String] {
+        var n: [String] = [isClose ? "Close combat: Soldier, Burst and Deadly hit." : "Ranged fire: Soldier and Burst hit."]
+        if attackerPenalty > 0 { n.append("Attacker entered difficult terrain: −\(attackerPenalty) die.") }
+        if ignoreSoldiers > 0 { n.append("Target terrain ignores \(ignoreSoldiers) Soldier symbol(s).") }
+        if ignoreFlags > 0 { n.append("Target terrain ignores \(ignoreFlags) Flag(s).") }
+        return n
+    }
 }
 
-/// Placeholder die: faces 1-2 hit, 3 retreat flag, 4-6 miss. See RULES_IMPLEMENTATION.md.
+/// Exact combat odds by enumerating every die outcome (dice counts are small).
 public enum Dice {
-    public static let hitChance = 2.0 / 6.0
-    public static let flagChance = 1.0 / 6.0
-    public static func isHit(_ f: Int) -> Bool { f <= 2 }
-    public static func isFlag(_ f: Int) -> Bool { f == 3 }
+    public struct Outcome: Sendable { public var hits: Int; public var flags: Int; public var hq: Int }
+
+    public static func score(_ faces: [DieFace], close: Bool, ignoreSoldiers: Int, ignoreFlags: Int) -> Outcome {
+        let soldiers = faces.filter { $0 == .soldier }.count
+        var hits = max(0, soldiers - ignoreSoldiers) + faces.filter { $0 == .burst }.count
+        if close { hits += faces.filter { $0 == .deadly }.count }
+        let flags = max(0, faces.filter { $0 == .flag }.count - ignoreFlags)
+        return Outcome(hits: hits, flags: flags, hq: faces.filter { $0 == .hq }.count)
+    }
+
+    /// (expected hits, P(retreat flag but survives), P(eliminated by hits alone)).
+    /// Exact, via the multinomial distribution over symbol counts (no per-roll enumeration).
+    public static func odds(dice: Int, close: Bool, ignoreSoldiers: Int, ignoreFlags: Int,
+                            strength: Int) -> (Double, Double, Double) {
+        guard dice > 0 else { return (0, 0, 0) }
+        let n = min(dice, 12)
+        var fact = [1.0]
+        for i in 1...n { fact.append(fact[i - 1] * Double(i)) }
+        let pSoldier = 2.0 / 6.0, pOther = 1.0 / 6.0
+        var eh = 0.0, flagged = 0.0, killed = 0.0
+        for so in 0...n {
+            for bu in 0...(n - so) {
+                for hq in 0...(n - so - bu) {
+                    for fl in 0...(n - so - bu - hq) {
+                        let de = n - so - bu - hq - fl
+                        let ways = fact[n] / (fact[so] * fact[bu] * fact[hq] * fact[fl] * fact[de])
+                        let p = ways * pow(pSoldier, Double(so)) * pow(pOther, Double(n - so))
+                        let hits = max(0, so - ignoreSoldiers) + bu + (close ? de : 0)
+                        eh += p * Double(hits)
+                        if hits >= strength { killed += p } else if fl > ignoreFlags { flagged += p }
+                    }
+                }
+            }
+        }
+        return (eh, flagged, killed)
+    }
 }
 
 /// The deterministic rules engine. The only way to change a GameState.
@@ -50,7 +94,8 @@ public enum GameEngine {
             activeSide: scenario.firstSide, turn: 1, phase: .playCard,
             hands: hands, decks: decks, discards: [.british: [], .german: []],
             activeCard: nil, ordered: [], moved: [:], attacked: [],
-            medals: [.british: 0, .german: 0], rng: rng,
+            medals: [.british: 0, .german: 0],
+            hq: [.british: scenario.startingHQ ?? 0, .german: scenario.startingHQ ?? 0], rng: rng,
             log: ["Battle begins: \(scenario.name)."], history: [], seed: seed, winner: nil)
     }
 
@@ -101,18 +146,35 @@ public enum GameEngine {
         let def = attacker.kind.def
         let range = attacker.position.distance(to: target.position)
         guard target.side != attacker.side, range >= 1, range <= def.range,
-              lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
+              range == 1 || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
+        let close = range == 1
         let base = def.diceByRange[range - 1]
-        let red = s.map.terrain(at: target.position).rules.defenseReduction
-        return AttackPreview(attackerID: attacker.id, targetID: target.id, target: target.position,
-                             range: range, baseDice: base, terrainReduction: red,
-                             dice: max(1, base - red), targetStrength: target.strength)
+        let here = s.map.terrain(at: attacker.position).rules
+        let penalty = (s.moved[attacker.id] ?? 0) > 0 ? here.attackerPenalty : 0
+        let dice = max(0, base - penalty)
+        guard dice > 0 else { return nil }
+        let t = s.map.terrain(at: target.position).rules
+        var ignoreS = close ? t.ignoreSoldiersClose : t.ignoreSoldiersRanged
+        let ignoreF = close ? t.ignoreFlagsClose : t.ignoreFlagsRanged
+        // Hill: close combat launched from an adjacent hill gets no hill protection for the defender.
+        if close && s.map.terrain(at: target.position) == .hills && s.map.terrain(at: attacker.position) == .hills { ignoreS = 0 }
+        let (eh, rc, ec) = Dice.odds(dice: dice, close: close, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, strength: target.strength)
+        return AttackPreview(attackerID: attacker.id, targetID: target.id, target: target.position, range: range,
+                             isClose: close, baseDice: base, attackerPenalty: penalty, dice: dice,
+                             ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, targetStrength: target.strength,
+                             expectedHits: eh, retreatChance: rc, eliminationChance: ec)
+    }
+
+    public static func adjacentEnemies(of u: Unit, in s: GameState) -> [Unit] {
+        s.units.filter { $0.side != u.side && $0.position.distance(to: u.position) == 1 }
     }
 
     public static func attackOptions(for unitID: Int, in s: GameState) -> [AttackPreview] {
         guard let u = s.unit(unitID), canAct(u, in: s),
-              !s.attacked.contains(u.id), (s.moved[u.id] ?? 0) <= 1 else { return [] }
-        return s.units.compactMap { t in t.side == u.side ? nil : preview(attacker: u, target: t, in: s) }
+              !s.attacked.contains(u.id), (s.moved[u.id] ?? 0) <= u.kind.def.moveAndFire else { return [] }
+        let adjacent = adjacentEnemies(of: u, in: s)
+        let candidates = adjacent.isEmpty ? s.units.filter { $0.side != u.side } : adjacent
+        return candidates.compactMap { preview(attacker: u, target: $0, in: s) }
     }
 
     // MARK: Commands
@@ -146,10 +208,11 @@ public enum GameEngine {
         case .attack(let uid, let tid):
             let u = try actingUnit(uid, in: s)
             guard !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
-            guard (s.moved[uid] ?? 0) <= 1 else { throw RuleError.movedTooFar }
+            guard (s.moved[uid] ?? 0) <= u.kind.def.moveAndFire else { throw RuleError.movedTooFar }
             guard let t = s.unit(tid), t.side != u.side else { throw RuleError.illegalTarget }
             let range = u.position.distance(to: t.position)
             guard range >= 1, range <= u.kind.def.range else { throw RuleError.illegalTarget }
+            if range > 1 && !adjacentEnemies(of: u, in: s).isEmpty { throw RuleError.mustCloseCombat }
             guard let p = preview(attacker: u, target: t, in: s) else { throw RuleError.noLineOfSight }
             order(uid, &s, &events)
             s.attacked.insert(uid)
@@ -179,21 +242,25 @@ public enum GameEngine {
     }
 
     private static func resolveAttack(_ p: AttackPreview, side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
-        var faces: [Int] = []
-        for _ in 0..<p.dice { faces.append(s.rng.rollDie()) }
-        e.append(.diceRolled(attacker: p.attackerID, target: p.targetID, faces: faces))
-        let hits = faces.filter(Dice.isHit).count
-        let flags = faces.filter(Dice.isFlag).count
-
-        if hits > 0, inflict(p.targetID, hits, by: side, &s, &e) { return }
-        for _ in 0..<flags {
+        var rolls: [Int] = []
+        for _ in 0..<p.dice { rolls.append(s.rng.rollDie()) }
+        e.append(.diceRolled(attacker: p.attackerID, target: p.targetID, faces: rolls))
+        let o = Dice.score(rolls.map(DieFace.init(roll:)), close: p.isClose,
+                           ignoreSoldiers: p.ignoreSoldiers, ignoreFlags: p.ignoreFlags)
+        if o.hq > 0 {
+            s.hq[side, default: 0] += o.hq
+            e.append(.hqGained(side: side, amount: o.hq))
+        }
+        if o.hits > 0, inflict(p.targetID, o.hits, by: side, &s, &e) { return }
+        // Each remaining flag: retreat one hex towards own side; each hex that cannot be taken costs one figure.
+        for _ in 0..<o.flags {
             guard let t = s.unit(p.targetID) else { return }
             let dir = t.side.retreatDirection
             let options = t.position.neighbors().filter {
                 s.map.contains($0) && s.unit(at: $0) == nil && ($0.xPos - t.position.xPos) * dir > 0
             }
             if let dest = options.max(by: {
-                s.map.terrain(at: $0).rules.defenseReduction < s.map.terrain(at: $1).rules.defenseReduction
+                (s.map.terrain(at: $0).rules.ignoreSoldiersRanged, -$0.row) < (s.map.terrain(at: $1).rules.ignoreSoldiersRanged, -$1.row)
             }) {
                 if let i = s.units.firstIndex(where: { $0.id == t.id }) { s.units[i].position = dest }
                 e.append(.unitRetreated(id: t.id, from: t.position, to: dest))

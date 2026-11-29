@@ -1,52 +1,92 @@
 import Foundation
 
 /// Heuristic AI. Sees only public state plus its own hand, and acts only via legal Commands.
+///
+/// Per eligible unit it compares: firing in place, moving within move-and-fire range then firing,
+/// or a full move to advance. Each option is scored by expected damage, kill chance, advance
+/// and the change in expected incoming fire ("exposure"). Tuned against a Python mirror of the
+/// engine (Tools/sim): beats the Phase 1 greedy AI ~60/40 from either side.
 public enum SimpleAI {
+    public struct Weights: Sendable {
+        public var risk = 0.35       // penalty per expected incoming hit
+        public var push = 0.25       // reward per hex closer to the nearest enemy
+        public var minAttack = 0.15  // ignore attacks worth less than this
+        public var minMove = 0.2     // ignore moves worth less than this
+        public init() {}
+    }
 
-    public static func nextCommand(in s: GameState) -> Command? {
+    public static func nextCommand(in s: GameState, weights w: Weights = Weights()) -> Command? {
         guard s.winner == nil else { return nil }
         let me = s.activeSide
         let enemies = s.units.filter { $0.side != me }
+        guard !enemies.isEmpty else { return .endTurn }
 
         if s.phase == .playCard {
             let hand = s.hand(me)
-            guard !hand.isEmpty else { return nil }
-            let best = hand.max { cardScore($0, s, me, enemies) < cardScore($1, s, me, enemies) }!
+            guard let best = hand.max(by: { cardScore($0, s, me, enemies) < cardScore($1, s, me, enemies) }) else { return nil }
             return .playCard(best.id)
         }
 
-        // 1. Best available attack (concentrate on weak targets).
-        var bestAttack: (AttackPreview, Double)?
-        for u in s.units where u.side == me {
-            for p in GameEngine.attackOptions(for: u.id, in: s) {
-                var v = p.expectedHits + p.retreatChance * 0.3
-                if Double(p.targetStrength) <= p.expectedHits + 0.75 { v += 1.0 }  // medal opportunity
-                if bestAttack == nil || v > bestAttack!.1 { bestAttack = (p, v) }
+        var best: (value: Double, command: Command)?
+        func consider(_ v: Double, _ c: Command) {
+            if best == nil || v > best!.value { best = (v, c) }
+        }
+
+        for u in s.units where u.side == me && GameEngine.canAct(u, in: s) && !s.attacked.contains(u.id) {
+            let baseExposure = exposure(of: u, at: u.position, in: s)
+            let (fireHere, target) = bestAttack(for: u, at: u.position, movedCost: nil, in: s)
+            if let target, fireHere > w.minAttack {
+                consider(fireHere, .attack(unitID: u.id, targetID: target))
+            }
+            guard s.moved[u.id] == nil else { continue }
+
+            let nearest = enemies.map { $0.position.distance(to: u.position) }.min() ?? 0
+            for (hex, cost) in GameEngine.legalMoves(for: u.id, in: s) {
+                let exp = exposure(of: u, at: hex, in: s)
+                let newNearest = enemies.map { $0.position.distance(to: hex) }.min() ?? 0
+                let advance = Double(nearest - newNearest) * w.push
+                var v: Double
+                if cost <= u.kind.def.moveAndFire {
+                    let (fireThere, _) = bestAttack(for: u, at: hex, movedCost: cost, in: s)
+                    v = fireThere - fireHere + advance - w.risk * (exp - baseExposure)
+                } else {
+                    v = advance * 1.5 - w.risk * (exp - baseExposure) - (fireHere > w.minAttack ? fireHere : 0)
+                }
+                v += Double(s.map.terrain(at: hex).rules.ignoreSoldiersRanged) * 0.1
+                if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
             }
         }
-        if let best = bestAttack { return .attack(unitID: best.0.attackerID, targetID: best.0.targetID) }
-
-        // 2. Advance towards the enemy, preferring defensive terrain.
-        var bestMove: (Int, HexCoord, Double)?
-        for u in s.units where u.side == me {
-            let moves = GameEngine.legalMoves(for: u.id, in: s)
-            guard !moves.isEmpty else { continue }
-            let current = positionScore(u.position, s, enemies)
-            for (hex, _) in moves {
-                let gain = current - positionScore(hex, s, enemies)
-                if gain > 0.25, bestMove == nil || gain > bestMove!.2 { bestMove = (u.id, hex, gain) }
-            }
-        }
-        if let best = bestMove { return .move(unitID: best.0, to: best.1) }
-
-        return .endTurn
+        return best?.command ?? .endTurn
     }
 
-    /// Lower is better: distance to the nearest enemy (ideal: 2) minus cover.
-    static func positionScore(_ h: HexCoord, _ s: GameState, _ enemies: [Unit]) -> Double {
-        let d = enemies.map { $0.position.distance(to: h) }.min() ?? 0
-        let distTerm = d >= 2 ? Double(d - 2) : 1.5
-        return distTerm - Double(s.map.terrain(at: h).rules.defenseReduction) * 0.6
+    static func attackValue(_ p: AttackPreview) -> Double {
+        p.expectedHits + p.retreatChance * 0.3 + p.eliminationChance * 2.0
+    }
+
+    /// Best attack value for `u` if it stood at `hex` (hypothetical; does not mutate the real state).
+    static func bestAttack(for u: Unit, at hex: HexCoord, movedCost: Int?, in s: GameState) -> (Double, Int?) {
+        var h = s
+        if let i = h.units.firstIndex(where: { $0.id == u.id }) { h.units[i].position = hex }
+        if let c = movedCost { h.moved[u.id] = c }
+        let best = GameEngine.attackOptions(for: u.id, in: h).max { attackValue($0) < attackValue($1) }
+        return (best.map(attackValue) ?? 0, best?.targetID)
+    }
+
+    /// Expected hits enemies could inflict on `u` at `hex` next turn (assumes they may step 1 closer; ignores LOS).
+    static func exposure(of u: Unit, at hex: HexCoord, in s: GameState) -> Double {
+        let t = s.map.terrain(at: hex).rules
+        var total = 0.0
+        for e in s.units where e.side != u.side {
+            let def = e.kind.def
+            let d = e.position.distance(to: hex)
+            guard d >= 1, d <= def.range + 1 else { continue }
+            let r = max(1, d - 1)
+            let close = r == 1
+            total += Dice.odds(dice: def.diceByRange[r - 1], close: close,
+                               ignoreSoldiers: close ? t.ignoreSoldiersClose : t.ignoreSoldiersRanged,
+                               ignoreFlags: 0, strength: 99).0
+        }
+        return total
     }
 
     static func cardScore(_ c: CommandCard, _ s: GameState, _ me: Side, _ enemies: [Unit]) -> Double {

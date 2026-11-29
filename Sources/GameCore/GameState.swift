@@ -28,6 +28,7 @@ public struct GameState: Codable, Sendable {
     public var moved: [Int: Int]          // unit id -> hexes moved this turn
     public var attacked: Set<Int>
     public var medals: [Side: Int]
+    public var hq: [Side: Int]
     public var rng: SeededRNG
     public var log: [String]
     public var history: [Command]         // full command record for replays
@@ -38,6 +39,7 @@ public struct GameState: Codable, Sendable {
     public func unit(at c: HexCoord) -> Unit? { units.first { $0.position == c } }
     public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
+    public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }
 
     public func sectors(of c: HexCoord) -> [Sector] {
         Sector.allCases.filter { $0.contains(col: c.col, mapWidth: map.width) }

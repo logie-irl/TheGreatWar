@@ -21,6 +21,7 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var handSize: Int
     public var medalsToWin: Int
     public var firstSide: Side
+    public var startingHQ: Int? = nil
 
     public static let legend: [Character: Terrain] = [
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,
@@ -64,6 +65,6 @@ public enum Scenarios {
             ],
             units: british.map { UnitPlacement(side: .british, kind: .infantry, col: $0.0, row: $0.1, strength: nil) }
                  + german.map { UnitPlacement(side: .german, kind: .infantry, col: $0.0, row: $0.1, strength: nil) },
-            handSize: 4, medalsToWin: 5, firstSide: .british)
+            handSize: 4, medalsToWin: 5, firstSide: .british, startingHQ: 2)
     }()
 }

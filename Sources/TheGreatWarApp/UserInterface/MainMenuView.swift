@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import GameCore
 
 struct MainMenuView: View {
@@ -94,12 +95,12 @@ struct HowToPlayView: View {
             Group {
                 Text("1. Play a Command Card. It names one or more sectors and how many units you may order.")
                 Text("2. Click an eligible (gold-ringed) unit in an activated sector.")
-                Text("3. Click a green hex to move. Infantry move 2 hexes, or move 1 and still fire.")
-                Text("4. Click a red hex to fire. Dice: 3 / 2 / 1 at range 1 / 2 / 3, minus terrain cover. Hover a target for the odds.")
+                Text("3. Click a green hex to move. Infantry move 2 hexes, or move 1 and still battle. A unit next to an enemy must close-combat it.")
+                Text("4. Click a red hex to attack. Close combat rolls 3 dice; ranged fire 2 / 1 / 1 at range 2 / 3 / 4. Terrain lets defenders ignore some Soldier and Flag symbols. Hover a target for exact odds.")
                 Text("5. Press End Turn (⌘↩). You draw back up to your hand size.")
                 Text("Destroy enemy units to earn Victory Medals. Scroll to pan, pinch to zoom, G toggles the grid.")
             }.font(Palette.body(13))
-            Text("Rules are an original placeholder set for this prototype — see RULES_IMPLEMENTATION.md.")
+            Text("Rules follow the published system where verified; open items are listed in RULES_IMPLEMENTATION.md.")
                 .font(Palette.body(11)).foregroundStyle(.secondary)
             HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.defaultAction) }
         }

@@ -4,21 +4,27 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - `GameCore` stays Foundation-only. All state changes go through `GameEngine.apply`.
 - Never consume randomness outside `state.rng`. Never let the AI read the opponent's hand or the RNG state.
 - Do not add rulebook text, official card wording or published scenario layouts.
-- Every engine change needs a test in `Tests/GameCoreTests`.
+- Every engine change needs a test in `Tests/GameCoreTests`. Mirror rules and AI changes in `Tools/sim` so balance can be re-run without a Mac.
 
 ## Session log
 ### 2026-11-29: session 1
-- Environment: the cloud workspace had **no Swift toolchain**. The linked Mac had no folders shared and exposes only a Linux VM, so **nothing has been compiled or tested yet**.
-- Wrote the Phase 1 code: GameCore (hex, terrain, model, engine, AI, scenario, persistence), the SpriteKit/SwiftUI app, 17 XCTest cases and docs.
-- Python spot check of the hex maths: neighbours, distance and line drawing are consistent.
+- Environment: the cloud workspace had **no Swift toolchain**. The linked Mac had no folders shared, and the bridge exposes only a Linux VM. **Nothing has been compiled or tested in Swift yet.**
+- Wrote the Phase 1 code: GameCore (hex, terrain, model, engine, AI, scenario, persistence), the SpriteKit/SwiftUI app and the docs.
+
+### 2026-11-29: session 1, continued (user on phone)
+- **Rules research:** replaced placeholder mechanics with the published structure from secondary sources. The die has 2 Soldier faces plus Burst, HQ, Flag and Deadly. Soldier and Burst hit at range; Deadly also hits in close combat. Infantry rolls 3 dice in close combat and 2/1/1 at range 2/3/4, may move 1 and battle or move 2 without battling, and must close-combat when adjacent to an enemy. Terrain now works by ignoring soldier and flag symbols. HQ tokens are earned from HQ symbols. Section cards order 1, 2, 3 or all units. See `RULES_IMPLEMENTATION.md` for the full status table.
+- **Static code review:** set explicit defaults on `@Published` optionals, added `import AppKit` where needed, made the grid-shortcut button invisible but still active, and replaced the deprecated menu style.
+- **Python simulator** (`Tools/sim`): AI-vs-AI games showed the greedy AI never closes in, and the Germans won 69%. Replaced it with a per-unit planning AI (fire here, move then fire, or advance, weighed against incoming fire). The new AI beats the old one about 60/40 from either side. Planning vs planning: Germans 54%, British 46%.
+- Combat odds are now exact multinomial maths, checked against brute force to 1e-15.
+- 24 XCTest cases.
 
 ## Known defects / risks
-- Uncompiled code. Expect a few compile fixes on first `swift build`, especially Swift 6 concurrency warnings and SwiftUI API availability on your SDK.
-- `hex(at:)` hit-testing is O(n) per mouse move. Fine for 132 hexes, but optimise for large maps.
-- Hidden keyboard-shortcut button for G may not fire on all macOS versions. Move it to `.commands` if it doesn't.
-- Rules values are placeholders (RULES_IMPLEMENTATION.md).
+- **Uncompiled code.** Expect some compile fixes on the first `swift build`.
+- Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
+- The turn is not yet split into phases (see the rules table).
+- `hex(at:)` hit-testing is O(n).
 
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.
-2. Play a full game vs the AI and log balance issues.
-3. Verify the official rules and start Phase 2.
+2. Play a full game against the AI and note problems.
+3. Phase 2: phase gate, Take Ground, Combat cards and HQ economy, machine guns and mortars, then artillery.

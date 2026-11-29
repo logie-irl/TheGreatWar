@@ -8,10 +8,10 @@ final class GameViewModel: ObservableObject {
     enum Mode { case vsAI, hotseat }
 
     @Published private(set) var state: GameState
-    @Published private(set) var selectedUnitID: Int?
+    @Published private(set) var selectedUnitID: Int? = nil
     @Published private(set) var moves: [HexCoord: Int] = [:]
     @Published private(set) var attacks: [AttackPreview] = []
-    @Published var hoveredHex: HexCoord?
+    @Published var hoveredHex: HexCoord? = nil
     @Published var message: String = ""
     @Published var lastCombat: String = ""
     @Published private(set) var aiThinking = false
@@ -62,7 +62,8 @@ final class GameViewModel: ObservableObject {
         case .playCard: return "1 · Play a Command Card"
         case .act:
             let c = state.activeCard
-            return "2-4 · Order, move & fire (\(state.ordered.count)/\(c?.count ?? 0) ordered)"
+            let limit = (c?.count ?? 0) >= 99 ? "all" : "\(c?.count ?? 0)"
+            return "2-4 · Order, move & battle (\(state.ordered.count)/\(limit) ordered)"
         }
     }
 
@@ -74,7 +75,7 @@ final class GameViewModel: ObservableObject {
         case .act:
             if let u = selectedUnit {
                 let def = u.kind.def
-                return "\(def.name): move up to \(def.moveAllowance) hexes, or move 1 and fire. Range \(def.range), dice \(def.diceByRange.map(String.init).joined(separator: "/")) by range. Woods, wire, buildings, ruins and bunkers stop movement."
+                return "\(def.name): move \(def.moveAndFire) and battle, or move up to \(def.moveAllowance) without battling. Dice by range 1–\(def.range): \(def.diceByRange.map(String.init).joined(separator: "/")). A unit next to an enemy must close-combat it. Forest, wire, buildings and rubble stop movement."
             }
             return "Click a highlighted unit in an activated sector. Units marked with a gold dot have already received orders. Press End Turn when finished."
         }
@@ -167,8 +168,9 @@ final class GameViewModel: ObservableObject {
         for e in events {
             switch e {
             case .diceRolled(let a, let t, let f):
-                let hits = f.filter(Dice.isHit).count, flags = f.filter(Dice.isFlag).count
-                parts.append("#\(a) → #\(t): \(f.count) dice, \(hits) hit(s), \(flags) retreat flag(s).")
+                parts.append("#\(a) → #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
+            case .unitHit(let id, let h, let r): parts.append("#\(id) loses \(h) figure(s), \(r) left.")
+            case .hqGained(_, let n): parts.append("+\(n) HQ.")
             case .unitRetreated(let id, _, _): parts.append("#\(id) fell back.")
             case .retreatBlocked(let id): parts.append("#\(id) could not retreat (+1 casualty).")
             case .unitDestroyed(let id, _): parts.append("#\(id) destroyed — medal awarded.")
