@@ -1,0 +1,45 @@
+import Foundation
+
+public enum Phase: String, Codable, Sendable {
+    case playCard   // 1. play a Command Card
+    case act        // 2-4. order, move and resolve combat (interleaved per unit)
+}
+
+public struct MatchRules: Codable, Sendable {
+    public var handSize: Int
+    public var medalsToWin: Int
+    public var firstSide: Side
+}
+
+/// The complete, authoritative, serialisable game state.
+public struct GameState: Codable, Sendable {
+    public var scenarioName: String
+    public var map: BattleMap
+    public var units: [Unit]
+    public var rules: MatchRules
+    public var activeSide: Side
+    public var turn: Int
+    public var phase: Phase
+    public var hands: [Side: [CommandCard]]
+    public var decks: [Side: [CommandCard]]
+    public var discards: [Side: [CommandCard]]
+    public var activeCard: CommandCard?
+    public var ordered: Set<Int>
+    public var moved: [Int: Int]          // unit id -> hexes moved this turn
+    public var attacked: Set<Int>
+    public var medals: [Side: Int]
+    public var rng: SeededRNG
+    public var log: [String]
+    public var history: [Command]         // full command record for replays
+    public var seed: UInt64
+    public var winner: Side?
+
+    public func unit(_ id: Int) -> Unit? { units.first { $0.id == id } }
+    public func unit(at c: HexCoord) -> Unit? { units.first { $0.position == c } }
+    public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
+    public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
+
+    public func sectors(of c: HexCoord) -> [Sector] {
+        Sector.allCases.filter { $0.contains(col: c.col, mapWidth: map.width) }
+    }
+}
