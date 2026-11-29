@@ -27,7 +27,7 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 | Rule | Status |
 |---|---|
 | Six faces: 2 Soldier, Burst, HQ, Flag, Deadly | ✅ |
-| Ranged fire: Soldier and Burst hit | ✅ |
+| Ranged fire: Soldier and Burst hit | ✅ Confirmed by the designer in the site's Combat Dice FAQ (updated May 2023): each Soldier and each Burst scores 1 hit |
 | Close combat: Soldier, Burst and Deadly hit | ✅ (one digest describes Deadly as an extra hit, which means the same thing) |
 | Each HQ symbol gives 1 HQ token from the pool | ✅ No pool limit yet (⚠ the pool can run out in the real game) |
 | Each Flag retreats the unit 1 hex | ✅ |
@@ -83,6 +83,10 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 |---|---|
 | 1 medal per unit eliminated. First to the scenario target wins immediately | ✅ |
 | Objective medals (temporary and permanent) | ❌ |
+
+## Expansion notes (for later phases)
+- **French Army (Exp. 2):** infantry are 4-figure units; MG and mortar teams are 1 weapon plus 3 crew; adds Bombers and other Special Personnel; reserve artillery tokens at strength 2/3 and 4/5 (strength caps HQ spent on targeting dice); bunkers are permanent, stronger than trenches, and adjacent bunkers form a fort; fortified-position/wire markers; French/German medals, including medals placed on the map for objectives. A component list is not a rules source, so verify each item before implementing it.
+- **Saint Chamond tank:** moves up to 2 with a bog-down check per hex. Dice 4 adjacent, then 3/2/1/1 at range 2–5. Deadly hits at ranges 2–3. Always ignores 1 flag. Worth 2 medals. Can join an MG barrage card but not crossfire. Implies `UnitTypeDef` needs a per-unit medal value, flags ignored, Deadly-at-range bands and a movement check.
 
 ## Not yet implemented
 Combat cards (hand limit 5, at most 1 per turn, played in the phase printed on the card), HQ spending, machine guns (range 5: 3/3/1/1 at ranges 2–5, move 1 and no fire, crossfire), mortars (range 6, no LOS needed), reserve and off-board artillery (targeting dice bought with HQ, template, bull's-eyes on doubles), No-Man's-Land shelling at setup, special personnel and Bombers, tanks.
