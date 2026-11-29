@@ -190,6 +190,18 @@ final class EngineTests: XCTestCase {
         }
     }
 
+    func testCustomDeckLoadsAndKeepsDefinitionIDs() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("deck-\(UUID().uuidString).json")
+        let json = #"[{"id":"my_card","name":"Mine","text":"t","sectors":["left"],"count":2,"copies":3}]"#
+        try json.data(using: .utf8)!.write(to: url)
+        let defs = try CardLibrary.load(from: url)
+        let deck = CardLibrary.makeDeck(from: defs)
+        XCTAssertEqual(deck.count, 3)
+        XCTAssertEqual(Set(deck.map(\.definitionID)), ["my_card"])
+        let s = GameEngine.newGame(scenario: Scenarios.demo, seed: 3, cards: defs)
+        XCTAssertEqual(s.hand(.british).count, 3)   // only 3 cards exist
+    }
+
     func testDieFaceDistribution() {
         let faces = (1...6).map(DieFace.init(roll:))
         XCTAssertEqual(faces.filter { $0 == .soldier }.count, 2)

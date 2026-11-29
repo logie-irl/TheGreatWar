@@ -9,4 +9,6 @@
 | Fonts | System serif (New York) | Apple system font |
 | Audio | None yet | n/a |
 
+User-supplied card photos and `cards.json` live only in `~/Library/Application Support/TheGreatWar/CardArt/`, for the owner's personal use. They are not part of the repository or app bundle, and `CardArt/` is git-ignored.
+
 No artwork, card wording, rulebook text or scenario layouts from any published board game are included. Record any licensed content added later here, with its source and terms.

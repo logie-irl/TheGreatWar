@@ -110,6 +110,8 @@ public struct CardDefinition: Codable, Sendable {
 public struct CommandCard: Codable, Identifiable, Sendable {
     public var id: String          // unique instance id, e.g. "probe_left#1"
     public var name: String
+    /// The card definition id this copy came from (used to look up card art).
+    public var definitionID: String { String(id.split(separator: "#").first ?? Substring(id)) }
     public var text: String
     public var sectors: [Sector]
     public var count: Int
@@ -139,6 +141,13 @@ public enum CardLibrary {
     public static var standard: [CardDefinition] {
         guard let data = json.data(using: .utf8),
               let defs = try? JSONDecoder().decode([CardDefinition].self, from: data) else { return [] }
+        return defs
+    }
+
+    /// Load a user-supplied deck (e.g. one matching the user's own physical cards).
+    public static func load(from url: URL) throws -> [CardDefinition] {
+        let defs = try JSONDecoder().decode([CardDefinition].self, from: Data(contentsOf: url))
+        guard !defs.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         return defs
     }
 

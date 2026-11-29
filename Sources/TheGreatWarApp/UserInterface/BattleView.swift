@@ -60,6 +60,7 @@ struct BattleView: View {
                     Text("Normal").tag(1.0); Text("Fast").tag(3.0); Text("Off").tag(0.0)
                 }
                 Button("Reset camera") { vm.scene.resetCamera() }
+                Button("Open card pictures folder…") { CardArt.shared.revealFolder() }
                 Divider()
                 Button("Save & exit to menu") { vm.save(); onExit() }
             } label: { Image(systemName: "gearshape") }
@@ -248,7 +249,35 @@ struct CardView: View {
     let enabled: Bool
     @State private var hover = false
 
+    private var photo: NSImage? { CardArt.shared.image(for: card.definitionID) }
+
     var body: some View {
+        Group {
+            if let photo {
+                Image(nsImage: photo)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(hover && enabled ? Palette.accent : Color.white.opacity(0.15), lineWidth: 1.5))
+            } else {
+                drawnFace
+            }
+        }
+        .opacity(enabled ? 1 : 0.6)
+        .scaleEffect(hover ? (photo == nil ? 1.18 : 2.4) : 1, anchor: .bottom)
+        .zIndex(hover ? 1 : 0)
+        .shadow(color: .black.opacity(0.6), radius: hover ? 10 : 3, y: 3)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+        .help("\(card.name): \(card.text)")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var drawnFace: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(card.name.uppercased()).font(Palette.title(11)).foregroundStyle(Palette.text)
             HStack(spacing: 3) {
@@ -271,14 +300,5 @@ struct CardView: View {
                                      startPoint: .top, endPoint: .bottom))
         )
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(hover && enabled ? Palette.accent : Color.white.opacity(0.15), lineWidth: 1.5))
-        .opacity(enabled ? 1 : 0.6)
-        .scaleEffect(hover ? 1.18 : 1, anchor: .bottom)
-        .zIndex(hover ? 1 : 0)
-        .shadow(color: .black.opacity(0.6), radius: hover ? 10 : 3, y: 3)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.15), value: hover)
-        .help("\(card.name): \(card.text)")
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 }

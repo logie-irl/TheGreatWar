@@ -27,7 +27,7 @@ final class GameViewModel: ObservableObject {
     init(mode: Mode, scenario: ScenarioDefinition = Scenarios.demo, seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
         self.mode = mode
         self.scenario = scenario
-        state = GameEngine.newGame(scenario: scenario, seed: seed)
+        state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck)
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit()
     }

@@ -31,6 +31,15 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 - **Controls:** scroll to pan, pinch to zoom, G toggles the grid, Esc deselects, ⌘[ and ⌘] collapse the sidebars.
 - The game autosaves after every turn to `~/Library/Application Support/TheGreatWar/autosave.json`. Use *Continue Battle* to resume.
 
+## Using pictures of your own cards
+The game can show photos or scans of your own physical cards in place of the drawn placeholders.
+1. In the main menu, choose **Card Pictures…**. This opens `~/Library/Application Support/TheGreatWar/CardArt/` and writes `cards.template.json` there.
+2. Save each card's picture as `<card-id>.png` (or `.jpg` or `.heic`). For example, `advance_left.png` replaces the "Advance Left" card. The ids are listed in `cards.template.json`.
+3. **Optional, to match your real deck:** copy `cards.template.json` to `cards.json` and edit it so each entry matches one of your cards: `id` (which also names the picture file), `name`, `sectors` (`left`, `centre`, `right`), `count` (units ordered, `99` = all) and `copies`. The game then deals from that deck.
+4. Start a new battle. Hover over a card to enlarge it.
+
+Pictures and `cards.json` stay on your Mac. They are never bundled into the app or committed to git. Keep it that way if you share the code, because the published card art belongs to its publisher.
+
 ## Layout
 ```
 Package.swift

@@ -12,8 +12,9 @@ public enum SaveGame {
     }
 
     /// Rebuild a battle from its seed and command history (replays / desync checks).
-    public static func replay(scenario: ScenarioDefinition, seed: UInt64, commands: [Command]) throws -> GameState {
-        var s = GameEngine.newGame(scenario: scenario, seed: seed)
+    public static func replay(scenario: ScenarioDefinition, seed: UInt64, commands: [Command],
+                              cards: [CardDefinition] = CardLibrary.standard) throws -> GameState {
+        var s = GameEngine.newGame(scenario: scenario, seed: seed, cards: cards)
         for c in commands { try GameEngine.apply(c, to: &s) }
         return s
     }
