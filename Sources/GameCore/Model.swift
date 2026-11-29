@@ -66,26 +66,44 @@ public enum Side: String, Codable, CaseIterable, Sendable {
     public var retreatRowStep: Int { baselineAtTop ? -1 : 1 }
 }
 
-public enum UnitKind: String, Codable, Sendable {
-    case infantry
+public enum UnitKind: String, Codable, CaseIterable, Sendable {
+    case infantry, machineGun, mortar
 }
 
 public struct UnitTypeDef: Sendable {
     public let name: String
     public let maxStrength: Int
     public let moveAllowance: Int
+    public let moveAndFire: Int      // max hexes moved and still allowed to battle (0 = any move forbids battle)
     public let range: Int
-    public let diceByRange: [Int]   // index 0 = range 1 (close combat)
-    public var moveAndFire: Int { 1 } // max hexes moved and still allowed to battle
+    public let diceByRange: [Int]    // index 0 = range 1 (close combat)
+    public let needsLOS: Bool
+    public let canGainGround: Bool   // may advance after a successful close combat (and Battle Fury)
 }
 
 public extension UnitKind {
+    /// Values from the base-game rulebook (see RULES_IMPLEMENTATION.md).
     var def: UnitTypeDef {
         switch self {
         case .infantry:
-            return UnitTypeDef(name: "Infantry", maxStrength: 4, moveAllowance: 2, range: 4, diceByRange: [3, 2, 1, 1])
+            return UnitTypeDef(name: "Infantry", maxStrength: 4, moveAllowance: 2, moveAndFire: 1,
+                               range: 4, diceByRange: [3, 2, 1, 1], needsLOS: true, canGainGround: true)
+        case .machineGun:
+            // ⚠ strength 4 (weapon + 3 crew) assumed from the figure count.
+            return UnitTypeDef(name: "Machine Gun", maxStrength: 4, moveAllowance: 1, moveAndFire: 0,
+                               range: 5, diceByRange: [3, 3, 3, 1, 1], needsLOS: true, canGainGround: false)
+        case .mortar:
+            return UnitTypeDef(name: "Mortar", maxStrength: 4, moveAllowance: 1, moveAndFire: 0,
+                               range: 6, diceByRange: [3, 2, 2, 2, 1, 1], needsLOS: false, canGainGround: false)
         }
     }
+}
+
+/// An offer to advance into a hex vacated by a successful close combat.
+public struct PendingAdvance: Codable, Sendable, Equatable {
+    public let unitID: Int
+    public let to: HexCoord
+    public let battleFury: Bool   // advancing grants one bonus close combat
 }
 
 public struct BattleUnit: Codable, Identifiable, Sendable {
@@ -178,6 +196,8 @@ public enum Command: Codable, Sendable {
     case playCard(String)
     case move(unitID: Int, to: HexCoord)
     case attack(unitID: Int, targetID: Int)
+    case advance(unitID: Int)      // accept Gaining Ground
+    case holdGround                // decline Gaining Ground
     case endTurn
 }
 
@@ -190,7 +210,11 @@ public enum GameEvent: Codable, Sendable {
     case unitHit(id: Int, hits: Int, remaining: Int)
     case unitRetreated(id: Int, from: HexCoord, to: HexCoord)
     case retreatBlocked(id: Int)
+    case advanceOffered(id: Int, to: HexCoord)
+    case unitAdvanced(id: Int, from: HexCoord, to: HexCoord, battleFury: Bool)
     case unitDestroyed(id: Int, by: Side)
+    case objectiveTaken(name: String, side: Side)
+    case objectiveLost(name: String, side: Side)
     case turnEnded(side: Side)
     case gameWon(side: Side)
 
@@ -205,6 +229,10 @@ public enum GameEvent: Codable, Sendable {
         case .unitRetreated(let id, _, _): return "Unit #\(id) retreats."
         case .retreatBlocked(let id): return "Unit #\(id) cannot retreat and takes a casualty."
         case .unitDestroyed(let id, let by): return "Unit #\(id) destroyed. Medal to \(by.displayName)."
+        case .advanceOffered(let id, _): return "Unit #\(id) may gain ground."
+        case .unitAdvanced(let id, _, _, let fury): return "Unit #\(id) gains ground\(fury ? " — Battle Fury!" : ".")"
+        case .objectiveTaken(let n, let s): return "\(s.displayName) takes \(n) (+1 medal)."
+        case .objectiveLost(let n, let s): return "\(s.displayName) loses \(n) (−1 medal)."
         case .turnEnded(let s): return "\(s.displayName) ends their turn."
         case .gameWon(let s): return "\(s.displayName) win the battle!"
         }
@@ -214,7 +242,7 @@ public enum GameEvent: Codable, Sendable {
 public enum RuleError: Error, LocalizedError, Equatable {
     case gameOver, cardAlreadyPlayed, mustPlayCard, cardNotInHand
     case notYourUnit, cannotOrder, illegalMove, illegalTarget, noLineOfSight
-    case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted
+    case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted, noAdvance
 
     public var errorDescription: String? {
         switch self {
@@ -232,6 +260,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .alreadyMoved: return "That unit has already moved."
         case .mustCloseCombat: return "A unit adjacent to the enemy may only attack an adjacent unit."
         case .battleStarted: return "All movement must be finished before any battle begins."
+        case .noAdvance: return "No unit may gain ground right now."
         }
     }
 }

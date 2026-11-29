@@ -9,9 +9,16 @@ ROWS = ["..f..hh..b..", "tttt..tt.ttt", ".o..w..o.w..", "..ww.oo.ww..", ".o...r.
 T = {'.': (0,0,0,0,0,0,0), 't': (0,0,2,1,2,1,0), 'c': (0,0,2,1,2,1,0), 'w': (1,1,0,0,0,0,0), 'o': (0,0,1,1,1,1,0),
      'f': (1,1,1,1,0,0,1), 'h': (0,0,1,1,0,0,0), 'b': (1,1,1,1,1,1,1), 'r': (1,0,1,1,1,1,1), 'k': (1,0,2,2,2,2,0),
      '=': (0,0,0,0,0,0,0)}
-INF = dict(strength=4, move=2, move_fire=1, range=4, dice=[3, 2, 1, 1])
-BR = [(0,9),(2,9),(4,9),(5,9),(6,9),(9,9),(10,9),(11,9)]
-GE = [(0,1),(2,1),(3,1),(6,1),(7,1),(9,1),(10,1),(11,1)]
+KINDS = {
+    'inf': dict(strength=4, move=2, move_fire=1, range=4, dice=[3, 2, 1, 1], los=True, gain=True),
+    'mg':  dict(strength=4, move=1, move_fire=0, range=5, dice=[3, 3, 3, 1, 1], los=True, gain=False),
+    'mor': dict(strength=4, move=1, move_fire=0, range=6, dice=[3, 2, 2, 2, 1, 1], los=False, gain=False),
+}
+INF = KINDS['inf']
+def K(u): return KINDS[u['kind']]
+BR = [(0,9,'inf'),(2,9,'inf'),(4,9,'inf'),(5,9,'inf'),(6,9,'inf'),(9,9,'mg'),(10,9,'inf'),(11,9,'inf'),(5,10,'mor')]
+GE = [(0,1,'inf'),(2,1,'inf'),(3,1,'mg'),(6,1,'inf'),(7,1,'inf'),(9,1,'inf'),(10,1,'inf'),(11,1,'inf'),(6,0,'mor')]
+OBJ = [((1,4),None,False), ((5,4),None,False), ((10,5),None,False)]  # (hex, side or None = either, permanent) — mirrors Scenarios.demo
 FACES = ['soldier','soldier','burst','hq','flag','deadly']
 
 def terr(c): return ROWS[c[1]][c[0]] if inmap(c) else '.'
@@ -73,14 +80,15 @@ class Game:
         s.units = {}
         i = 1
         for side, pos in (('br', BR), ('ge', GE)):
-            for p in pos: s.units[i] = dict(id=i, side=side, pos=p, str=4); i += 1
+            for p in pos: s.units[i] = dict(id=i, side=side, pos=(p[0], p[1]), kind=(p[2] if len(p) > 2 else 'inf'), str=4); i += 1
         s.deck, s.hand, s.disc = {}, {}, {}
         for side in ('br','ge'):
             d = deck(); s.rng.shuffle(d); s.hand[side] = d[:4]; s.deck[side] = d[4:]; s.disc[side] = []
         s.active = 'br'; s.turn = 1; s.phase = 'card'; s.card = None
         s.ordered, s.moved, s.attacked, s.osec = set(), {}, set(), {}
+        s.pending, s.fury = None, set()
         s.medals = {'br': 0, 'ge': 0}; s.hq = {'br': 2, 'ge': 2}; s.winner = None; s.medals_to_win = medals
-        s.stats = Counter()
+        s.stats = Counter(); s.obj_holder = {}
     def at(s, c):
         for u in s.units.values():
             if u['pos'] == c: return u
@@ -108,7 +116,7 @@ class Game:
             for n in nbrs(p):
                 if not inmap(n) or s.at(n): continue
                 nc = c + 1
-                if nc > INF['move'] or (n in best and best[n] <= nc): continue
+                if nc > K(u)['move'] or (n in best and best[n] <= nc): continue
                 best[n] = nc; fr.append((n, nc))
         return best
     def los(s, a, b):
@@ -117,36 +125,62 @@ class Game:
         return True
     def preview(s, u, t):
         r = dist(u['pos'], t['pos'])
-        if t['side'] == u['side'] or r < 1 or r > INF['range']: return None
-        if r > 1 and not s.los(u['pos'], t['pos']): return None
+        if t['side'] == u['side'] or r < 1 or r > K(u)['range']: return None
+        if r > 1 and K(u)['los'] and not s.los(u['pos'], t['pos']): return None
         close = r == 1
         pen = T[terr(u['pos'])][1] if s.moved.get(u['id'], 0) > 0 else 0
-        n = INF['dice'][r-1] - pen
+        n = K(u)['dice'][r-1] - pen
         if n <= 0: return None
         tt = T[terr(t['pos'])]
         iS = tt[3] if close else tt[2]; iF = tt[5] if close else tt[4]
         if close and terr(t['pos']) == 'h' and terr(u['pos']) == 'h': iS = 0
         eh, rc, ec = odds(n, close, iS, iF, t['str'])
-        return dict(a=u['id'], t=t['id'], n=n, close=close, iS=iS, iF=iF, eh=eh, rc=rc, ec=ec)
+        return dict(a=u['id'], t=t['id'], tpos=t['pos'], n=n, close=close, iS=iS, iF=iF, eh=eh, rc=rc, ec=ec)
     def adj_enemies(s, u): return [t for t in s.units.values() if t['side'] != u['side'] and dist(t['pos'], u['pos']) == 1]
     def attacks(s, uid):
         u = s.units.get(uid)
-        if not u or not s.can_act(u) or uid in s.attacked or s.moved.get(uid, 0) > INF['move_fire']: return []
+        if not u or s.pending or not s.can_act(u): return []
+        fury = uid in s.fury
+        if not fury and (uid in s.attacked or s.moved.get(uid, 0) > K(u)['move_fire']): return []
         adj = s.adj_enemies(u)
-        cands = adj if adj else [t for t in s.units.values() if t['side'] != u['side']]
+        cands = adj if (adj or fury) else [t for t in s.units.values() if t['side'] != u['side']]
         return [p for p in (s.preview(u, t) for t in cands) if p]
     def apply(s, cmd):
         assert not s.winner
         k = cmd[0]
-        if k == 'card':
+        if s.pending and k not in ('advance', 'hold'): s.pending = None
+        if k == 'advance':
+            uid, to, f = s.pending; assert uid == cmd[1] and not s.at(to)
+            s.units[uid]['pos'] = to; s.pending = None; s.stats['advances'] += 1
+            if f: s.fury.add(uid)
+        elif k == 'hold':
+            s.pending = None
+        elif k == 'card':
             assert s.phase == 'card'; s.card = s.hand[s.active].pop(cmd[1]); s.phase = 'act'
         elif k == 'move':
             uid, to = cmd[1], cmd[2]; m = s.moves(uid); assert to in m, cmd
             assert not s.attacked; s.order(uid); s.units[uid]['pos'] = to; s.moved[uid] = m[to]; s.stats['moves'] += 1
         elif k == 'attack':
-            p = cmd[1]; s.order(p['a']); s.attacked.add(p['a']); s.resolve(p)
+            p = cmd[1]; a = p['a']; was_fury = a in s.attacked and a in s.fury
+            if was_fury: s.stats['fury'] += 1
+            s.order(a); s.attacked.add(a); s.fury.discard(a); s.resolve(p)
+            u = s.units.get(a)
+            if (p['close'] and not s.winner and u and K(u)['gain'] and not s.at(p['tpos'])
+                    and not (s.moved.get(a, 0) > 0 and T[terr(u['pos'])][0])):
+                s.pending = (a, p['tpos'], not was_fury)
         elif k == 'end':
             assert s.phase == 'act'; s.end_turn()
+        if not s.winner: s.update_objectives()
+    def update_objectives(s):
+        for i, (h, side, perm) in enumerate(OBJ):
+            occ = s.at(h); holder = s.obj_holder.get(i)
+            want = occ['side'] if (occ and (side is None or occ['side'] == side)) else None
+            if holder == want or (perm and holder): continue
+            if holder: s.medals[holder] -= 1
+            if want: s.medals[want] += 1; s.stats['obj_taken'] += 1
+            s.obj_holder[i] = want
+        for sd in (s.active, 'ge' if s.active == 'br' else 'br'):
+            if not s.winner and s.medals[sd] >= s.medals_to_win: s.winner = sd
     def inflict(s, tid, hits):
         t = s.units[tid]; t['str'] -= hits; s.stats['hits'] += hits
         if t['str'] > 0: return False
@@ -172,6 +206,7 @@ class Game:
     def end_turn(s):
         side = s.active; s.disc[side].append(s.card); s.card = None
         s.ordered, s.moved, s.attacked, s.osec = set(), {}, set(), {}
+        s.pending, s.fury = None, set()
         while len(s.hand[side]) < 4:
             if not s.deck[side]:
                 s.deck[side] = s.disc[side]; s.disc[side] = []; s.rng.shuffle(s.deck[side])
@@ -187,6 +222,7 @@ def pos_score(g, h, enemies):
 
 def ai(g):
     me = g.active; enemies = [u for u in g.units.values() if u['side'] != me]
+    if g.pending: return ('advance', g.pending[0])
     if g.phase == 'card':
         def cs(c):
             mine = [u for u in g.units.values() if u['side'] == me and any(sector_ok(x, u['pos'][0], me) for x in c[0])]
@@ -203,6 +239,7 @@ def ai(g):
     if best: return ('attack', best[0])
     bm = None
     for u in [u for u in g.units.values() if u['side'] == me]:
+        if g.attacked: break
         m = g.moves(u['id'])
         if not m: continue
         cur = pos_score(g, u['pos'], enemies)

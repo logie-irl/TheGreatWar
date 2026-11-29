@@ -24,6 +24,7 @@ struct BattleView: View {
                             .background(Capsule().fill(Color.red.opacity(0.35)))
                             .padding(.bottom, 12)
                     }
+                    if let pa = vm.advanceOffer { advancePrompt(pa) }
                     if let w = vm.state.winner { victoryBanner(w) }
                 }
                 if rightOpen { rightPanel.frame(width: 290).transition(.move(edge: .trailing)) }
@@ -117,6 +118,9 @@ struct BattleView: View {
                     statRow("Ignores (ranged)", "\(t.rules.ignoreSoldiersRanged) soldier · \(t.rules.ignoreFlagsRanged) flag")
                     statRow("Ignores (close)", "\(t.rules.ignoreSoldiersClose) soldier · \(t.rules.ignoreFlagsClose) flag")
                     statRow("Blocks sight", t.rules.blocksLOS ? "Yes" : "No")
+                    if let o = vm.state.objectives.first(where: { $0.coord == h }) {
+                        statRow("Objective", o.name + (o.permanent ? " (permanent)" : " (temporary)"))
+                    }
                     statRow("Your sectors", vm.state.sectors(of: h, for: vm.viewingSide).map(\.rawValue.capitalized).joined(separator: " + "))
                     if let p = vm.attackPreview(on: h) {
                         sectionTitle("Attack preview")
@@ -210,6 +214,25 @@ struct BattleView: View {
     }
 
     // MARK: Overlays
+
+    private func advancePrompt(_ pa: PendingAdvance) -> some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("GAIN GROUND?").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                Text(pa.battleFury ? "Advance into the green hex and make one more close combat (Battle Fury)."
+                                   : "Advance into the green hex.")
+                    .font(Palette.body(12)).foregroundStyle(Palette.text)
+            }
+            Button("Advance") { vm.advance() }
+                .keyboardShortcut("a", modifiers: [])
+                .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            Button("Hold") { vm.holdGround() }
+                .keyboardShortcut("h", modifiers: [])
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.78)))
+        .padding(.bottom, 52)
+    }
 
     private func victoryBanner(_ w: Side) -> some View {
         VStack(spacing: 10) {

@@ -5,7 +5,7 @@ import Foundation
 /// Per eligible unit it compares: firing in place, moving within move-and-fire range then firing,
 /// or a full move to advance. Each option is scored by expected damage, kill chance, advance
 /// and the change in expected incoming fire ("exposure"). Tuned against a Python mirror of the
-/// engine (Tools/sim): beats the Phase 1 greedy AI ~60/40 from either side.
+/// engine (Tools/sim): beats the greedy baseline AI ~71% of games on the demo scenario.
 public enum SimpleAI {
     public struct Weights: Sendable {
         public var risk = 0.35       // penalty per expected incoming hit
@@ -20,6 +20,10 @@ public enum SimpleAI {
         let me = s.activeSide
         let enemies = s.units.filter { $0.side != me }
         guard !enemies.isEmpty else { return .endTurn }
+
+        if let pa = s.pendingAdvance, let u = s.unit(pa.unitID), u.side == me {
+            return shouldAdvance(pa, unit: u, in: s) ? .advance(unitID: u.id) : .holdGround
+        }
 
         if s.phase == .playCard {
             let hand = s.hand(me)
@@ -37,7 +41,8 @@ public enum SimpleAI {
             } else if best == nil || v > best!.value { best = (v, c) }
         }
 
-        for u in s.units where u.side == me && GameEngine.canAct(u, in: s) && !s.attacked.contains(u.id) {
+        for u in s.units where u.side == me && GameEngine.canAct(u, in: s)
+            && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id)) {
             let baseExposure = exposure(of: u, at: u.position, in: s)
             let (fireHere, target) = bestAttack(for: u, at: u.position, movedCost: nil, in: s)
             if let target, fireHere > w.minAttack {
@@ -58,10 +63,36 @@ public enum SimpleAI {
                     v = advance * 1.5 - w.risk * (exp - baseExposure) - (fireHere > w.minAttack ? fireHere : 0)
                 }
                 v += Double(s.map.terrain(at: hex).rules.ignoreSoldiersRanged) * 0.1
+                v += objectiveValue(of: u, at: hex, in: s) - objectiveValue(of: u, at: u.position, in: s)
                 if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
             }
         }
         return bestMove?.command ?? best?.command ?? .endTurn
+    }
+
+    /// Advance when it earns a Battle Fury attack on an adjacent enemy, or the new hex is at least as safe.
+    static func shouldAdvance(_ pa: PendingAdvance, unit u: BattleUnit, in s: GameState) -> Bool {
+        if pa.battleFury && s.units.contains(where: { $0.side != u.side && $0.position.distance(to: pa.to) == 1 }) {
+            return true
+        }
+        if s.objectives.contains(where: { $0.coord == pa.to }) { return true }
+        let coverTo = s.map.terrain(at: pa.to).rules.ignoreSoldiersRanged
+        let coverHere = s.map.terrain(at: u.position).rules.ignoreSoldiersRanged
+        return coverTo >= coverHere && exposure(of: u, at: pa.to, in: s) <= exposure(of: u, at: u.position, in: s) + 0.3
+    }
+
+    /// Reward for standing on (or approaching) objective hexes; denying the enemy counts too.
+    static func objectiveValue(of u: BattleUnit, at hex: HexCoord, in s: GameState) -> Double {
+        var v = 0.0
+        for o in s.objectives {
+            let mine = o.side == nil || o.side == u.side
+            if hex == o.coord {
+                v += mine ? 1.5 : 0.6
+            } else if mine {
+                v -= 0.05 * Double(hex.distance(to: o.coord))
+            }
+        }
+        return v
     }
 
     static func attackValue(_ p: AttackPreview) -> Double {

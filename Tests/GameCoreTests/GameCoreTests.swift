@@ -66,6 +66,10 @@ final class EngineTests: XCTestCase {
         UnitPlacement(side: side, kind: .infantry, col: c, row: r, strength: s)
     }
 
+    func unit(_ k: UnitKind, _ side: Side, _ c: Int, _ r: Int, _ s: Int? = nil) -> UnitPlacement {
+        UnitPlacement(side: side, kind: k, col: c, row: r, strength: s)
+    }
+
     func testMustPlayCardFirst() {
         var s = newGame([inf(.british, 2, 2), inf(.german, 8, 2)])
         XCTAssertThrowsError(try GameEngine.apply(.move(unitID: 1, to: HexCoord(3, 2)), to: &s)) {
@@ -252,6 +256,111 @@ final class EngineTests: XCTestCase {
 
     func testBaseDeckHasFortySectionCards() {
         XCTAssertEqual(CardLibrary.makeDeck(from: CardLibrary.standard).count, 40)
+    }
+
+    func testGainingGroundAndBattleFury() throws {
+        var exercised = false
+        for seed in UInt64(1)...200 {
+            // British at (5,5) attacks a 1-figure German at (5,4); another German waits at (5,3).
+            var s = newGame([inf(.british, 5, 5), inf(.german, 5, 4, 1), inf(.german, 5, 3)], seed: seed)
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            guard s.unit(2) == nil else { continue }
+            XCTAssertEqual(s.pendingAdvance, PendingAdvance(unitID: 1, to: HexCoord(5, 4), battleFury: true))
+            XCTAssertTrue(GameEngine.attackOptions(for: 1, in: s).isEmpty, "no attacks while the offer is open")
+            try GameEngine.apply(.advance(unitID: 1), to: &s)
+            XCTAssertEqual(s.unit(1)?.position, HexCoord(5, 4))
+            let fury = GameEngine.attackOptions(for: 1, in: s)
+            XCTAssertEqual(fury.map(\.targetID), [3])
+            XCTAssertTrue(fury.allSatisfy(\.isClose))
+            try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s)
+            if let pa = s.pendingAdvance {
+                XCTAssertFalse(pa.battleFury, "only one Battle Fury")
+                try GameEngine.apply(.holdGround, to: &s)
+            }
+            XCTAssertThrowsError(try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s))
+            exercised = true
+            break
+        }
+        XCTAssertTrue(exercised)
+    }
+
+    func testAdvanceOfferLapsesOnOtherCommand() throws {
+        for seed in UInt64(1)...200 {
+            var s = newGame([inf(.british, 5, 5), inf(.german, 5, 4, 1), inf(.german, 0, 0)], seed: seed)
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            guard s.pendingAdvance != nil else { continue }
+            try GameEngine.apply(.endTurn, to: &s)
+            XCTAssertNil(s.pendingAdvance)
+            XCTAssertThrowsError(try GameEngine.apply(.advance(unitID: 1), to: &s))
+            return
+        }
+        XCTFail("no advance offered in 200 seeds")
+    }
+
+    func testMachineGunsAndMortarsCannotGainGroundOrFireAfterMoving() throws {
+        for seed in UInt64(1)...200 {
+            var s = newGame([unit(.machineGun, .british, 5, 5), inf(.german, 5, 4, 1)], seed: seed)
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            XCTAssertNil(s.pendingAdvance)
+        }
+        var s = newGame([unit(.machineGun, .british, 5, 8), inf(.german, 5, 4)])
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        XCTAssertEqual(Set(GameEngine.legalMoves(for: 1, in: s).values), [1], "machine guns move 1")
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 7)), to: &s)
+        XCTAssertTrue(GameEngine.attackOptions(for: 1, in: s).isEmpty)
+    }
+
+    func testMachineGunDiceAndMortarIgnoresLineOfSight() throws {
+        var s = newGame([unit(.machineGun, .british, 5, 8), unit(.mortar, .british, 3, 8),
+                         inf(.british, 3, 6), inf(.german, 5, 5), inf(.german, 3, 3)])
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        let mg = try XCTUnwrap(GameEngine.attackOptions(for: 1, in: s).first { $0.targetID == 4 })
+        XCTAssertEqual(mg.range, 3)
+        XCTAssertEqual(mg.dice, 3)
+        // Mortar fires over the friendly unit standing in between: range 5, 1 die.
+        XCTAssertFalse(GameEngine.lineOfSight(from: HexCoord(3, 8), to: HexCoord(3, 3), in: s))
+        let mortar = try XCTUnwrap(GameEngine.attackOptions(for: 2, in: s).first { $0.targetID == 5 })
+        XCTAssertEqual(mortar.range, 5)
+        XCTAssertEqual(mortar.dice, 1)
+    }
+
+    func testTemporaryObjectiveFollowsOccupant() throws {
+        var sc = miniScenario([inf(.british, 5, 6), inf(.german, 0, 0)])
+        sc.objectiveHexes = [ObjectiveHex(name: "Ruins", col: 5, row: 5, side: nil, permanent: false)]
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        XCTAssertEqual(s.medalCount(.british), 0)
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
+        XCTAssertEqual(s.medalCount(.british), 1)
+        try GameEngine.apply(.endTurn, to: &s)
+        try GameEngine.apply(.playCard(s.hand(.german)[0].id), to: &s)
+        try GameEngine.apply(.endTurn, to: &s)
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 7)), to: &s)
+        XCTAssertEqual(s.medalCount(.british), 0, "temporary medal lost when the hex is vacated")
+    }
+
+    func testPermanentObjectiveAndObjectiveVictory() throws {
+        var sc = miniScenario([inf(.british, 5, 6), inf(.german, 0, 0)])
+        sc.medalsToWin = 1
+        sc.objectiveHexes = [ObjectiveHex(name: "Hill", col: 5, row: 5, side: .british, permanent: true)]
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
+        XCTAssertEqual(s.winner, .british)
+    }
+
+    func testObjectiveForOtherSideGivesNoMedal() throws {
+        var sc = miniScenario([inf(.german, 5, 4), inf(.british, 0, 10)])
+        sc.firstSide = .german
+        sc.objectiveHexes = [ObjectiveHex(name: "Trench", col: 5, row: 5, side: .british, permanent: false)]
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        try GameEngine.apply(.playCard(s.hand(.german)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
+        XCTAssertEqual(s.medalCount(.german), 0)
     }
 
     func testDieFaceDistribution() {

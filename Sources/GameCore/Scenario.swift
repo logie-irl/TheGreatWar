@@ -1,5 +1,15 @@
 import Foundation
 
+/// A hex that awards a Victory Medal while (temporary) or once (permanent) occupied.
+public struct ObjectiveHex: Codable, Sendable, Equatable {
+    public var name: String
+    public var col: Int
+    public var row: Int
+    public var side: Side?        // nil = either side may claim it
+    public var permanent: Bool
+    public var coord: HexCoord { HexCoord(col, row) }
+}
+
 public struct UnitPlacement: Codable, Sendable {
     public var side: Side
     public var kind: UnitKind
@@ -22,6 +32,7 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var medalsToWin: Int
     public var firstSide: Side
     public var startingHQ: Int? = nil
+    public var objectiveHexes: [ObjectiveHex]? = nil
 
     public static let legend: [Character: Terrain] = [
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,
@@ -44,12 +55,18 @@ public enum Scenarios {
     /// "Ridge 104" — an original demonstration scenario (fictional location).
     /// Germans hold the top edge (row 0), British the bottom edge.
     public static let demo: ScenarioDefinition = {
-        let german: [(Int, Int)] = [(0, 1), (2, 1), (3, 1), (6, 1), (7, 1), (9, 1), (10, 1), (11, 1)]
-        let british: [(Int, Int)] = [(0, 9), (2, 9), (4, 9), (5, 9), (6, 9), (9, 9), (10, 9), (11, 9)]
+        let german: [(Int, Int, UnitKind)] = [(0, 1, .infantry), (2, 1, .infantry), (3, 1, .machineGun), (6, 1, .infantry),
+                                              (7, 1, .infantry), (9, 1, .infantry), (10, 1, .infantry), (11, 1, .infantry),
+                                              (6, 0, .mortar)]
+        let british: [(Int, Int, UnitKind)] = [(0, 9, .infantry), (2, 9, .infantry), (4, 9, .infantry), (5, 9, .infantry),
+                                               (6, 9, .infantry), (9, 9, .machineGun), (10, 9, .infantry), (11, 9, .infantry),
+                                               (5, 10, .mortar)]
         return ScenarioDefinition(
             name: "Ridge 104 (Demonstration)",
             introduction: "Spring 1917. A British brigade must cross shell-torn ground to break a German trench line. An original scenario for testing the engine.",
-            objectives: ["First side to earn 5 Victory Medals wins.", "A medal is earned for each enemy unit destroyed."],
+            objectives: ["First side to earn 5 Victory Medals wins.",
+                         "1 medal for each enemy unit destroyed.",
+                         "1 temporary medal for each objective hex you occupy (the Ruins and two shell craters in no-man's land); lost if you leave it."],
             width: 12, height: 11,
             rows: [
                 "..f..hh..b..",
@@ -64,8 +81,13 @@ public enum Scenarios {
                 "ttt.ttt..ttt",
                 "..b..ff..h.."
             ],
-            units: british.map { UnitPlacement(side: .british, kind: .infantry, col: $0.0, row: $0.1, strength: nil) }
-                 + german.map { UnitPlacement(side: .german, kind: .infantry, col: $0.0, row: $0.1, strength: nil) },
-            handSize: 4, medalsToWin: 5, firstSide: .british, startingHQ: 2)
+            units: british.map { UnitPlacement(side: .british, kind: $0.2, col: $0.0, row: $0.1, strength: nil) }
+                 + german.map { UnitPlacement(side: .german, kind: $0.2, col: $0.0, row: $0.1, strength: nil) },
+            handSize: 4, medalsToWin: 5, firstSide: .british, startingHQ: 2,
+            objectiveHexes: [
+                ObjectiveHex(name: "West Crater", col: 1, row: 4, side: nil, permanent: false),
+                ObjectiveHex(name: "The Ruins", col: 5, row: 4, side: nil, permanent: false),
+                ObjectiveHex(name: "East Crater", col: 10, row: 5, side: nil, permanent: false)
+            ])
     }()
 }

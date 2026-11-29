@@ -88,7 +88,7 @@ public enum GameEngine {
             hands[side] = Array(deck.prefix(n))
             decks[side] = Array(deck.dropFirst(n))
         }
-        return GameState(
+        var state = GameState(
             scenarioName: scenario.name, map: scenario.makeMap(), units: units,
             rules: MatchRules(handSize: scenario.handSize, medalsToWin: scenario.medalsToWin, firstSide: scenario.firstSide),
             activeSide: scenario.firstSide, turn: 1, phase: .playCard,
@@ -97,6 +97,10 @@ public enum GameEngine {
             medals: [.british: 0, .german: 0],
             hq: [.british: scenario.startingHQ ?? 0, .german: scenario.startingHQ ?? 0], rng: rng,
             log: ["Battle begins: \(scenario.name)."], history: [], seed: seed, winner: nil)
+        state.objectives = scenario.objectiveHexes ?? []
+        var ignored: [GameEvent] = []
+        updateObjectives(&state, &ignored)
+        return state
     }
 
     // MARK: Queries (used by UI and AI; never mutate)
@@ -157,7 +161,7 @@ public enum GameEngine {
         let def = attacker.kind.def
         let range = attacker.position.distance(to: target.position)
         guard target.side != attacker.side, range >= 1, range <= def.range,
-              range == 1 || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
+              range == 1 || !def.needsLOS || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
         let close = range == 1
         let base = def.diceByRange[range - 1]
         let here = s.map.terrain(at: attacker.position).rules
@@ -181,10 +185,12 @@ public enum GameEngine {
     }
 
     public static func attackOptions(for unitID: Int, in s: GameState) -> [AttackPreview] {
-        guard let u = s.unit(unitID), canAct(u, in: s),
-              !s.attacked.contains(u.id), (s.moved[u.id] ?? 0) <= u.kind.def.moveAndFire else { return [] }
+        guard s.pendingAdvance == nil, let u = s.unit(unitID), canAct(u, in: s) else { return [] }
+        let fury = s.battleFury.contains(u.id)
+        guard fury || (!s.attacked.contains(u.id) && (s.moved[u.id] ?? 0) <= u.kind.def.moveAndFire) else { return [] }
         let adjacent = adjacentEnemies(of: u, in: s)
-        let candidates = adjacent.isEmpty ? s.units.filter { $0.side != u.side } : adjacent
+        // Battle Fury is a close combat only.
+        let candidates = (adjacent.isEmpty && !fury) ? s.units.filter { $0.side != u.side } : adjacent
         return candidates.compactMap { preview(attacker: u, target: $0, in: s) }
     }
 
@@ -194,6 +200,14 @@ public enum GameEngine {
     public static func apply(_ command: Command, to s: inout GameState) throws -> [GameEvent] {
         guard s.winner == nil else { throw RuleError.gameOver }
         var events: [GameEvent] = []
+
+        // An unanswered Gaining Ground offer lapses when the player does anything else.
+        if s.pendingAdvance != nil {
+            switch command {
+            case .advance, .holdGround: break
+            default: s.pendingAdvance = nil
+            }
+        }
 
         switch command {
         case .playCard(let cardID):
@@ -218,22 +232,45 @@ public enum GameEngine {
 
         case .attack(let uid, let tid):
             let u = try actingUnit(uid, in: s)
-            guard !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
-            guard (s.moved[uid] ?? 0) <= u.kind.def.moveAndFire else { throw RuleError.movedTooFar }
+            let isFury = s.attacked.contains(uid) && s.battleFury.contains(uid)
+            guard isFury || !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
+            guard isFury || (s.moved[uid] ?? 0) <= u.kind.def.moveAndFire else { throw RuleError.movedTooFar }
             guard let t = s.unit(tid), t.side != u.side else { throw RuleError.illegalTarget }
             let range = u.position.distance(to: t.position)
-            guard range >= 1, range <= u.kind.def.range else { throw RuleError.illegalTarget }
+            guard range >= 1, range <= u.kind.def.range, !isFury || range == 1 else { throw RuleError.illegalTarget }
             if range > 1 && !adjacentEnemies(of: u, in: s).isEmpty { throw RuleError.mustCloseCombat }
             guard let p = preview(attacker: u, target: t, in: s) else { throw RuleError.noLineOfSight }
             order(uid, &s, &events)
             s.attacked.insert(uid)
+            s.battleFury.remove(uid)
             resolveAttack(p, side: u.side, &s, &events)
+            // Gaining Ground: after a close combat that empties the defender's hex, the attacker may advance.
+            if p.isClose, s.winner == nil, let a = s.unit(uid), a.kind.def.canGainGround,
+               s.unit(at: p.target) == nil,
+               !((s.moved[uid] ?? 0) > 0 && s.map.terrain(at: a.position).rules.stopsMovement) {
+                s.pendingAdvance = PendingAdvance(unitID: uid, to: p.target, battleFury: !isFury)
+                events.append(.advanceOffered(id: uid, to: p.target))
+            }
+
+        case .advance(let uid):
+            guard let pa = s.pendingAdvance, pa.unitID == uid, s.unit(at: pa.to) == nil,
+                  let i = s.units.firstIndex(where: { $0.id == uid }) else { throw RuleError.noAdvance }
+            let from = s.units[i].position
+            s.units[i].position = pa.to
+            if pa.battleFury { s.battleFury.insert(uid) }
+            s.pendingAdvance = nil
+            events.append(.unitAdvanced(id: uid, from: from, to: pa.to, battleFury: pa.battleFury))
+
+        case .holdGround:
+            guard s.pendingAdvance != nil else { throw RuleError.noAdvance }
+            s.pendingAdvance = nil
 
         case .endTurn:
             guard s.phase == .act else { throw RuleError.mustPlayCard }
             endTurn(&s, &events)
         }
 
+        if s.winner == nil { updateObjectives(&s, &events) }
         s.history.append(command)
         s.log.append(contentsOf: events.map(\.description))
         return events
@@ -286,6 +323,30 @@ public enum GameEngine {
         }
     }
 
+    /// Re-evaluates objective medals after any change of position. Temporary medals follow the
+    /// occupant; permanent medals stay with the first side to claim them.
+    static func updateObjectives(_ s: inout GameState, _ e: inout [GameEvent]) {
+        for (i, o) in s.objectives.enumerated() {
+            let holder = s.objectiveHolders[i]
+            var claimant: Side? = nil
+            if let occ = s.unit(at: o.coord), o.side == nil || o.side == occ.side { claimant = occ.side }
+            if holder == claimant || (o.permanent && holder != nil) { continue }
+            if let h = holder {
+                s.medals[h, default: 0] -= 1
+                e.append(.objectiveLost(name: o.name, side: h))
+            }
+            if let c = claimant {
+                s.medals[c, default: 0] += 1
+                e.append(.objectiveTaken(name: o.name, side: c))
+            }
+            s.objectiveHolders[i] = claimant
+        }
+        for side in [s.activeSide, s.activeSide.opponent] where s.winner == nil && s.medalCount(side) >= s.rules.medalsToWin {
+            s.winner = side
+            e.append(.gameWon(side: side))
+        }
+    }
+
     /// Returns true if the unit was destroyed.
     private static func inflict(_ id: Int, _ hits: Int, by side: Side, _ s: inout GameState, _ e: inout [GameEvent]) -> Bool {
         guard let i = s.units.firstIndex(where: { $0.id == id }) else { return true }
@@ -309,6 +370,8 @@ public enum GameEngine {
         s.activeCard = nil
         s.ordered = []
         s.orderSectors = [:]
+        s.pendingAdvance = nil
+        s.battleFury = []
         s.moved = [:]
         s.attacked = []
         var hand = s.hand(side)

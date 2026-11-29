@@ -16,6 +16,7 @@ final class BattleScene: SKScene {
     private let sectorLayer = SKNode()
     private let gridLayer = SKNode()
     private let highlightLayer = SKNode()
+    private let objectiveLayer = SKNode()
     private let unitLayer = SKNode()
     private let fxLayer = SKNode()
     private let cam = SKCameraNode()
@@ -29,7 +30,7 @@ final class BattleScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.10, green: 0.11, blue: 0.09, alpha: 1)
         addChild(world)
-        for (z, layer) in [terrainLayer, sectorLayer, gridLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
+        for (z, layer) in [terrainLayer, sectorLayer, gridLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
             layer.zPosition = CGFloat(z * 10)
             world.addChild(layer)
         }
@@ -155,6 +156,30 @@ final class BattleScene: SKScene {
 
         highlightLayer.removeAllChildren()
         sectorLayer.removeAllChildren()
+        objectiveLayer.removeAllChildren()
+        for (i, o) in state.objectives.enumerated() {
+            let holder = state.objectiveHolders[i]
+            let ringColor = holder.map(Palette.sideColor) ?? SKColor(red: 0.9, green: 0.8, blue: 0.45, alpha: 1)
+            let ring = SKShapeNode(path: Self.hexPath(radius: Self.hexSize - 5))
+            ring.position = Self.center(o.coord)
+            ring.strokeColor = ringColor
+            ring.lineWidth = 3
+            ring.glowWidth = 2
+            ring.fillColor = ringColor.withAlphaComponent(0.10)
+            objectiveLayer.addChild(ring)
+            let medal = SKShapeNode(circleOfRadius: 8)
+            medal.position = CGPoint(x: Self.center(o.coord).x, y: Self.center(o.coord).y + Self.hexSize * 0.62)
+            medal.fillColor = ringColor
+            medal.strokeColor = SKColor(white: 0, alpha: 0.7)
+            medal.lineWidth = 1.5
+            objectiveLayer.addChild(medal)
+            let star = SKLabelNode(text: "★")
+            star.fontSize = 10
+            star.fontColor = .black
+            star.verticalAlignmentMode = .center
+            star.position = medal.position
+            objectiveLayer.addChild(star)
+        }
         if let map {
             for c in map.allCoords where state.sectors(of: c, for: state.activeSide).contains(where: { sectors.contains($0) }) {
                 let s = SKShapeNode(path: Self.hexPath(radius: Self.hexSize - 1))

@@ -5,6 +5,7 @@ import GameCore
 final class UnitNode: SKNode {
     let unitID: Int
     let side: Side
+    let kind: UnitKind
     private(set) var strength: Int = 0
     private let figures = SKNode()
     private let ring: SKShapeNode
@@ -18,6 +19,7 @@ final class UnitNode: SKNode {
     init(unit: BattleUnit) {
         unitID = unit.id
         side = unit.side
+        kind = unit.kind
         ring = SKShapeNode(ellipseOf: CGSize(width: 50, height: 34))
         orderedMark = SKShapeNode(circleOfRadius: 5)
         super.init()
@@ -56,7 +58,8 @@ final class UnitNode: SKNode {
         strength = unit.strength
         figures.removeAllChildren()
         for i in 0..<min(strength, Self.slots.count) {
-            let f = Self.figure(side: side)
+            // Weapon teams: the first figure is the gun or mortar, the rest are crew.
+            let f = (i == 0 && kind != .infantry) ? Self.weapon(kind) : Self.figure(side: side)
             f.position = Self.slots[i]
             figures.addChild(f)
         }
@@ -80,6 +83,35 @@ final class UnitNode: SKNode {
         rifle.fillColor = SKColor(red: 0.25, green: 0.18, blue: 0.1, alpha: 1)
         rifle.strokeColor = .clear
         n.addChild(rifle)
+        return n
+    }
+
+    private static func weapon(_ kind: UnitKind) -> SKNode {
+        let n = SKNode()
+        let metal = SKColor(red: 0.22, green: 0.23, blue: 0.22, alpha: 1)
+        if kind == .machineGun {
+            let body = SKShapeNode(rectOf: CGSize(width: 12, height: 7), cornerRadius: 2)
+            body.fillColor = metal; body.strokeColor = .black
+            n.addChild(body)
+            let barrel = SKShapeNode(rect: CGRect(x: -1, y: 3, width: 2.4, height: 14))
+            barrel.fillColor = metal; barrel.strokeColor = .clear
+            n.addChild(barrel)
+            for dx in [-5.0, 5.0] {
+                let leg = SKShapeNode(rect: CGRect(x: dx - 0.8, y: -9, width: 1.6, height: 6))
+                leg.fillColor = metal; leg.strokeColor = .clear
+                n.addChild(leg)
+            }
+        } else {
+            let plate = SKShapeNode(ellipseOf: CGSize(width: 12, height: 5))
+            plate.fillColor = metal; plate.strokeColor = .black
+            plate.position = CGPoint(x: 0, y: -5)
+            n.addChild(plate)
+            let tube = SKShapeNode(rectOf: CGSize(width: 4.5, height: 16), cornerRadius: 1.5)
+            tube.fillColor = metal; tube.strokeColor = .black
+            tube.zRotation = -0.45
+            tube.position = CGPoint(x: 2, y: 2)
+            n.addChild(tube)
+        }
         return n
     }
 

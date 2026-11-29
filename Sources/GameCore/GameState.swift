@@ -28,7 +28,11 @@ public struct GameState: Codable, Sendable {
     public var orderSectors: [Int: Sector] = [:]   // which card sector each ordered unit used
     public var moved: [Int: Int]          // unit id -> hexes moved this turn
     public var attacked: Set<Int>
+    public var pendingAdvance: PendingAdvance? = nil
+    public var battleFury: Set<Int> = []    // units entitled to one bonus close combat
     public var medals: [Side: Int]
+    public var objectives: [ObjectiveHex] = []
+    public var objectiveHolders: [Int: Side] = [:]   // objective index -> side currently credited
     public var hq: [Side: Int]
     public var rng: SeededRNG
     public var log: [String]

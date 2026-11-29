@@ -55,6 +55,8 @@ final class GameViewModel: ObservableObject {
     var isHumanTurn: Bool { !isAITurn && state.winner == nil }
     var visibleHand: [CommandCard] { handHidden ? [] : state.hand(viewingSide) }
     var selectedUnit: BattleUnit? { selectedUnitID.flatMap { state.unit($0) } }
+    /// A Gaining Ground offer the human player must answer.
+    var advanceOffer: PendingAdvance? { isHumanTurn && !handHidden ? state.pendingAdvance : nil }
 
     var phaseDescription: String {
         if let w = state.winner { return "Battle over — \(w.displayName) victorious" }
@@ -99,6 +101,17 @@ final class GameViewModel: ObservableObject {
 
     func revealHand() { handHidden = false }
 
+    func advance() {
+        guard let pa = advanceOffer else { return }
+        selectedUnitID = pa.unitID
+        send(.advance(unitID: pa.unitID))
+    }
+
+    func holdGround() {
+        guard advanceOffer != nil else { return }
+        send(.holdGround)
+    }
+
     func deselect() {
         selectedUnitID = nil
         refresh()
@@ -106,6 +119,7 @@ final class GameViewModel: ObservableObject {
 
     func hexClicked(_ c: HexCoord) {
         guard isHumanTurn, !handHidden else { return }
+        if let pa = advanceOffer, c == pa.to { advance(); return }
         if let sel = selectedUnitID {
             if moves[c] != nil { send(.move(unitID: sel, to: c)); return }
             if let p = attackPreview(on: c) { send(.attack(unitID: sel, targetID: p.targetID)); return }
@@ -153,7 +167,7 @@ final class GameViewModel: ObservableObject {
             summarise(events)
             message = ""
             if case .endTurn = cmd { selectedUnitID = nil; save() }
-            if let id = selectedUnitID, state.unit(id) == nil
+            if let id = selectedUnitID, state.pendingAdvance?.unitID != id, state.unit(id) == nil
                 || (GameEngine.legalMoves(for: id, in: state).isEmpty && GameEngine.attackOptions(for: id, in: state).isEmpty) {
                 selectedUnitID = nil
             }
@@ -173,6 +187,7 @@ final class GameViewModel: ObservableObject {
             case .unitHit(let id, let h, let r): parts.append("#\(id) loses \(h) figure(s), \(r) left.")
             case .hqGained(_, let n): parts.append("+\(n) HQ.")
             case .unitRetreated(let id, _, _): parts.append("#\(id) fell back.")
+            case .unitAdvanced(let id, _, _, let fury): parts.append("#\(id) gained ground\(fury ? " and may attack again (Battle Fury)" : "").")
             case .retreatBlocked(let id): parts.append("#\(id) could not retreat (+1 casualty).")
             case .unitDestroyed(let id, _): parts.append("#\(id) destroyed — medal awarded.")
             default: break
@@ -189,6 +204,7 @@ final class GameViewModel: ObservableObject {
             moves = [:]
             attacks = []
         }
+        if let pa = advanceOffer { moves[pa.to] = 0 }
         scene.sync(state: state, moves: Set(moves.keys), targets: Set(attacks.map(\.target)),
                    selected: selectedUnit?.position, sectors: state.activeCard?.sectors ?? [])
     }

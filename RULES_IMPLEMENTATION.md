@@ -43,8 +43,16 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 | Move 1 and battle, or move 2 and not battle | ✅ |
 | Close combat 3 dice. Ranged 2 / 1 / 1 at range 2 / 3 / 4 | ✅ |
 | A unit adjacent to an enemy must close-combat and cannot fire at range | ✅ |
-| Gaining Ground (optional advance after a successful close combat; not machine guns or mortars, not after a move-stopping hex) and Battle Fury (infantry may then make one more close combat) | ❌ Needs a UI choice. Next up |
+| Gaining Ground: optional advance after a close combat that empties the defender's hex. Not machine guns or mortars. Not a unit that moved this turn into a move-stopping hex | ✅ An "Advance / Hold" prompt; the offer lapses if you do anything else. ⚠ We read "units that stop on terrain that ends their movement" as "moved into such a hex this turn" |
+| Battle Fury: after gaining ground, infantry may make one bonus close combat | ✅ One per turn. A Battle Fury attack can gain ground again, but without a second Fury (⚠ check) |
 | Battle back | ⚠ Sources mention it only as a Combat card effect. Not implemented |
+
+## Machine guns and mortars
+| Rule | Status |
+|---|---|
+| Machine gun: move 1 and no battle that turn. Range 5: 3 dice at range 2–3, 1 die at range 4–5, 3 in close combat. Needs LOS | ✅ ⚠ Strength 4 (weapon + 3 crew) assumed from the figure count |
+| Mortar: move 1 and no battle that turn. Range 6: 2 dice at range 2–4, 1 die at range 5–6, 3 in close combat. **No LOS needed** | ✅ |
+| Machine Gun Cross Fire: machine guns ordered together combine dice on one target | ❌ |
 
 ## Terrain (`Terrain.rules`)
 | Terrain | Movement | Attacker | Ranged: defender ignores | Close: defender ignores | LOS | Status |
@@ -85,11 +93,11 @@ Rulebook confirms forest and buildings: −1 die on the turn of entry, none if t
 | Rule | Status |
 |---|---|
 | 1 medal per unit eliminated. First to the scenario target wins immediately | ✅ |
-| Objective medals (temporary and permanent) | ❌ |
+| Objective medals: temporary (lost when the hex is vacated) or permanent; claimable by one side or by either | ✅ Re-checked after every command. Reaching the medal target through an objective wins immediately |
 
 ## Expansion notes (for later phases)
 - **French Army (Exp. 2):** infantry are 4-figure units; MG and mortar teams are 1 weapon plus 3 crew; adds Bombers and other Special Personnel; reserve artillery tokens at strength 2/3 and 4/5 (strength caps HQ spent on targeting dice); bunkers are permanent, stronger than trenches, and adjacent bunkers form a fort; fortified-position/wire markers; French/German medals, including medals placed on the map for objectives. A component list is not a rules source, so verify each item before implementing it.
 - **Saint Chamond tank:** moves up to 2 with a bog-down check per hex. Dice 4 adjacent, then 3/2/1/1 at range 2–5. Deadly hits at ranges 2–3. Always ignores 1 flag. Worth 2 medals. Can join an MG barrage card but not crossfire. Implies `UnitTypeDef` needs a per-unit medal value, flags ignored, Deadly-at-range bands and a movement check.
 
 ## Not yet implemented
-Combat cards (hand limit 5, at most 1 per turn, played in the phase printed on the card), HQ spending, machine guns (range 5: 3/3/1/1 at ranges 2–5, move 1 and no fire, crossfire), mortars (range 6, no LOS needed), reserve and off-board artillery (targeting dice bought with HQ, template, bull's-eyes on doubles), No-Man's-Land shelling at setup, special personnel and Bombers, tanks.
+Combat cards (hand limit 5, at most 1 per turn, played in the phase printed on the card), HQ spending, Machine Gun Cross Fire, wire clearing, tactic cards, reserve and off-board artillery (targeting dice bought with HQ, template, bull's-eyes on doubles), No-Man's-Land shelling at setup, special personnel and Bombers, tanks.

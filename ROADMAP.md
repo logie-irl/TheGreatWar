@@ -8,14 +8,20 @@
 - [x] Original demo scenario "Ridge 104"
 - [x] Heuristic AI opponent (async) and hotseat mode with a hand-over screen
 - [x] Autosave and continue, plus command history replay
-- [x] XCTest rules suite (29 tests)
+- [x] XCTest rules suite (36 tests)
 - [x] Mechanics updated from rules research (dice faces, terrain, close combat, HQ symbols)
 - [x] Planning AI tuned with the Python simulator (`Tools/sim`)
 - [ ] **Build and run `swift test` on a Mac, then fix any compile errors** ← next step
 - [ ] Undo of moves before dice are rolled
 
 ## Phase 2: Rules completeness
-Phase gate (all moves before combat), Take Ground and Battle Fury, wire clearing, mine craters, combat cards with timing windows, HQ tokens, machine guns, mortars, reserve artillery, terrain restrictions, scenario special rules.
+- [x] Movement before battle, real section-card deck, top/bottom board
+- [x] Gaining Ground and Battle Fury
+- [x] Machine guns and mortars
+- [x] Objective medals (temporary/permanent)
+- [ ] Machine Gun Cross Fire, wire clearing, mine craters
+- [ ] Tactic cards (18), combat cards (40) with timing windows, HQ spending
+- [ ] Reserve artillery, scenario special rules
 
 ## Phase 3: Visual modernisation
 Isometric tilt and lighting, shaders for mud and water, explosion and smoke particles, weather, audio, animated dice, camera easing.
