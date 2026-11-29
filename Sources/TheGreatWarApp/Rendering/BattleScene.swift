@@ -156,7 +156,7 @@ final class BattleScene: SKScene {
         highlightLayer.removeAllChildren()
         sectorLayer.removeAllChildren()
         if let map {
-            for c in map.allCoords where state.sectors(of: c).contains(where: { sectors.contains($0) }) {
+            for c in map.allCoords where state.sectors(of: c, for: state.activeSide).contains(where: { sectors.contains($0) }) {
                 let s = SKShapeNode(path: Self.hexPath(radius: Self.hexSize - 1))
                 s.position = Self.center(c)
                 s.fillColor = SKColor(red: 0.9, green: 0.8, blue: 0.5, alpha: 0.06)

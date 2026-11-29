@@ -31,7 +31,8 @@ def ai(g, risk=0.35, push=0.25):
     me = g.active
     if g.phase == 'card': return sim.ai(g)
     enemies = [u for u in g.units.values() if u['side'] != me]
-    best = None  # (value, cmd)
+    best = None  # (value, cmd) best attack
+    bm = None    # best move — all movement precedes battle
     for u in [u for u in g.units.values() if u['side'] == me and g.can_act(u)]:
         if u['id'] in g.attacked: continue
         base_exp = exposure(g, u, u['pos'])
@@ -52,5 +53,5 @@ def ai(g, risk=0.35, push=0.25):
             else:
                 val = adv * 1.5 - risk * (exp - base_exp) - (v if v > 0.15 else 0)
             val += T[terr(h)][2] * 0.1
-            if val > 0.2 and (not best or val > best[0]): best = (val, ('move', u['id'], h))
-    return best[1] if best else ('end',)
+            if val > 0.2 and (not bm or val > bm[0]): bm = (val, ('move', u['id'], h))
+    return bm[1] if bm else (best[1] if best else ('end',))

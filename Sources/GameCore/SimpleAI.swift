@@ -27,9 +27,14 @@ public enum SimpleAI {
             return .playCard(best.id)
         }
 
+        // All movement precedes all battle, so moves are chosen first; attacks are
+        // only issued once no worthwhile move remains.
         var best: (value: Double, command: Command)?
+        var bestMove: (value: Double, command: Command)?
         func consider(_ v: Double, _ c: Command) {
-            if best == nil || v > best!.value { best = (v, c) }
+            if case .move = c {
+                if bestMove == nil || v > bestMove!.value { bestMove = (v, c) }
+            } else if best == nil || v > best!.value { best = (v, c) }
         }
 
         for u in s.units where u.side == me && GameEngine.canAct(u, in: s) && !s.attacked.contains(u.id) {
@@ -56,7 +61,7 @@ public enum SimpleAI {
                 if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
             }
         }
-        return best?.command ?? .endTurn
+        return bestMove?.command ?? best?.command ?? .endTurn
     }
 
     static func attackValue(_ p: AttackPreview) -> Double {
@@ -91,9 +96,9 @@ public enum SimpleAI {
 
     static func cardScore(_ c: CommandCard, _ s: GameState, _ me: Side, _ enemies: [BattleUnit]) -> Double {
         let mine = s.units.filter { u in
-            u.side == me && c.sectors.contains { $0.contains(col: u.position.col, mapWidth: s.map.width) }
+            u.side == me && c.sectors.contains { $0.contains(col: u.position.col, mapWidth: s.map.width, for: me) }
         }
         let engaged = mine.filter { u in enemies.contains { $0.position.distance(to: u.position) <= 4 } }
-        return Double(min(c.count, engaged.count)) * 1.0 + Double(min(c.count, mine.count)) * 0.3
+        return Double(min(c.totalOrders, engaged.count)) * 1.0 + Double(min(c.totalOrders, mine.count)) * 0.3
     }
 }

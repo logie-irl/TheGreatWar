@@ -1,6 +1,8 @@
 # Rules implementation status
 
 ## Sources checked (2026-11-29)
+- **Primary: the base-game Rules & Scenarios PDF** (commandsandcolors.net downloads). Its extracted text confirmed: the 12×11 board; hexes cut by a section line belong to both sections; all movement before any battle; infantry, machine gun and mortar stats; the terrain table; Gaining Ground and Battle Fury; a 58-card command deck (40 section cards and 18 tactic cards); a 40-card combat deck with a default hand limit of 5.
+- The Units, Terrain and reference-card PDFs did not extract cleanly. Use the rulebook instead.
 - commandsandcolors.net/thegreatwar: the fan site's rules index. The article text could not be fetched, only the titles. The titles confirm a five-phase turn, HQ tokens, Reserve Artillery, Special Personnel, Combat Cards and Tactic Cards.
 - A community rules summary (S. McDougall, v1.0, July 2015) and a rulebook digest on rulespal.com. Both are **secondary sources**, so every value below still needs checking against the PSC rulebook (Centenary Edition) and its errata.
 - Nothing is copied from these sources: rules are re-expressed as data and code, and card names and text are original.
@@ -10,7 +12,7 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 ## Turn sequence
 | Rule | Status |
 |---|---|
-| Phases: play card → order → move → battle → end turn | ⚠ The engine lets you order, move and battle **per unit** in any order. The sources say all movement must finish before any combat. Planned for Phase 2 as an explicit phase gate (it affects AI and UI flow). |
+| Phases: play card → order → move → battle → end turn | ✅ Once any unit battles, no further movement is allowed that turn. Units can still be ordered when they battle; the order limit is still enforced |
 | End of turn: discard the Command card and draw 1 | ✅ |
 | End of turn: either draw a Combat card or take 2 HQ. You may also discard a Combat card for 1 HQ | ❌ Waits for Combat cards |
 | A card that orders no units skips straight to end of turn | ✅ (the player simply ends the turn) |
@@ -18,8 +20,9 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 ## Command cards
 | Rule | Status |
 |---|---|
-| Section cards order 1, 2, 3 or all units in one section | ✅ Original placeholder deck with that structure (4 kinds × 3 sections) plus an "any sector" card |
-| Tactic cards (18 in the base game) | ❌ |
+| Section cards: Recon 1, Probe 2, Attack 3, Assault all (per section); Recon in Force 1 per section; Forward 2 per section; Out Flanked 2 per flank | ✅ The 40 section cards use the real card names and ids, with paraphrased text. ⚠ Copies per card are **assumed**: Recon 2/4/2, Probe 4/5/4, Attack 3/4/3, Assault 2/1/2, Recon in Force 2, Forward 1, Out Flanked 1. Verify against a physical deck |
+| Recon: draw two, keep one (unless a medal was taken this turn) | ❌ |
+| Tactic cards (18): Artillery Bombard ×2, Big Show, Counter Attack ×2, Direct From HQ ×3, Infantry Assault ×3, Replacements, Rush & Rotation, Strike First, Storm of Fire ×3, Whistles & Bugle Calls | ❌ Each needs its own engine support. Not yet in the deck |
 | Some cards have an HQ cost | ⚠ The secondary sources disagree. Not implemented |
 | Section boundaries and hexes that belong to two sections | ⚠ Columns 0–4, 3–8 and 7–11 on a 12-wide map. Check the official board's section lines |
 
@@ -40,7 +43,7 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 | Move 1 and battle, or move 2 and not battle | ✅ |
 | Close combat 3 dice. Ranged 2 / 1 / 1 at range 2 / 3 / 4 | ✅ |
 | A unit adjacent to an enemy must close-combat and cannot fire at range | ✅ |
-| Take Ground and Battle Fury after a successful close combat | ❌ Needs a UI choice |
+| Gaining Ground (optional advance after a successful close combat; not machine guns or mortars, not after a move-stopping hex) and Battle Fury (infantry may then make one more close combat) | ❌ Needs a UI choice. Next up |
 | Battle back | ⚠ Sources mention it only as a Combat card effect. Not implemented |
 
 ## Terrain (`Terrain.rules`)
@@ -53,11 +56,11 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 | Hill | free | n/a | 1 soldier | 1 soldier (none if attacker also on a hill) | ⚠ elevation LOS not modelled | ⚠ |
 | Trench | free | n/a | 2 soldiers, 2 flags | 1 soldier, 1 flag | clear | ✅ |
 | Shell crater | free | n/a | 1 soldier, 1 flag | same | clear | ✅ |
-| Wire | stops | −1 die after entering | n/a | n/a | clear | ⚠ Infantry may clear wire instead of battling: ❌ |
+| Wire | stops | soldier units −1 die | n/a | n/a | clear | ⚠ Penalty currently applies only on entry; the rulebook implies it applies while in wire. Clearing wire instead of battling: ❌ |
 | Mine crater | stops; must stop again on exit | n/a | 1 soldier, 1 flag | same | clear | ❌ not yet a terrain type |
 | Communication trench, Bunker, Road | — | — | — | — | — | ⚠ **Custom, not base-game terrain.** Kept for the editor. Comm. trench = trench, bunker = heavy cover |
 
-⚠ "−1 die after entering" is our reading of "may still battle with 1 fewer die" (the penalty applies on the turn the unit enters). Verify.
+Rulebook confirms forest and buildings: −1 die on the turn of entry, none if the unit was already there. Scenario-only terrain: sunken lane (ignores 1 soldier and 1 flag), fortified building (ignores 2 soldiers and 2 flags).
 
 ## Line of sight
 | Rule | Status |
@@ -76,7 +79,7 @@ Legend: ✅ matches sources · ⚠ implemented, but uncertain or simplified · �
 | 1 figure lost per hex that cannot be retreated | ✅ |
 | The owner chooses between the available hexes | ⚠ Picked automatically (best cover, then the row nearer the centre) |
 | Bolster Morale | ❌ |
-| Board orientation: our armies face each other left↔right, not top↔bottom | ⚠ Presentation choice. Rules are the same |
+| Board orientation: armies on the top and bottom edges; each player's left/right sectors seen from their own side | ✅ |
 
 ## Victory
 | Rule | Status |

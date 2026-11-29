@@ -18,6 +18,13 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Combat odds are now exact multinomial maths, checked against brute force to 1e-15.
 - 24 XCTest cases.
 
+### 2026-11-29: session 1, continued (rulebook PDF and the user's card links)
+- First Mac build: GameCore and the tests compiled. Renamed `Unit` to `BattleUnit`.
+- Card pictures: the user drops photos into Application Support/TheGreatWar/CardArt as `<card-id>.png`, optionally with a `cards.json`. These files are never committed.
+- **Board reoriented:** Germans at the top, British at the bottom. Retreats go along the rows. Sectors are mirrored for the top player. Demo map redrawn with trench lines on rows 1 and 9.
+- **The rulebook PDF was readable via WebFetch.** It confirmed dice, infantry, terrain and the 12×11 board. Added the phase rule (no movement after any battle) and the real 40 section cards, including per-sector cards such as Recon in Force, Forward and Out Flanked. Copies per card are assumed.
+- Simulator, planning vs planning: British 57%, median 27 turns, about 16 close combats per game.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
@@ -28,4 +35,4 @@ Read `ARCHITECTURE.md` first. Hard rules:
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.
 2. Play a full game against the AI and note problems.
-3. Phase 2: phase gate, Take Ground, Combat cards and HQ economy, machine guns and mortars, then artillery.
+3. Phase 2: Gaining Ground and Battle Fury, wire clearing, tactic cards, combat cards (40 cards, about 12 timing windows) and the HQ economy, machine guns and mortars, then artillery.

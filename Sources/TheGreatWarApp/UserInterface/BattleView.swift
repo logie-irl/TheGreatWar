@@ -117,7 +117,7 @@ struct BattleView: View {
                     statRow("Ignores (ranged)", "\(t.rules.ignoreSoldiersRanged) soldier · \(t.rules.ignoreFlagsRanged) flag")
                     statRow("Ignores (close)", "\(t.rules.ignoreSoldiersClose) soldier · \(t.rules.ignoreFlagsClose) flag")
                     statRow("Blocks sight", t.rules.blocksLOS ? "Yes" : "No")
-                    statRow("Sectors", vm.state.sectors(of: h).map(\.rawValue.capitalized).joined(separator: " + "))
+                    statRow("Your sectors", vm.state.sectors(of: h, for: vm.viewingSide).map(\.rawValue.capitalized).joined(separator: " + "))
                     if let p = vm.attackPreview(on: h) {
                         sectionTitle("Attack preview")
                         attackCard(p)
@@ -290,7 +290,7 @@ struct CardView: View {
             Text(card.text).font(Palette.body(10)).foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Text(card.count >= 99 ? "ORDERS ALL" : "ORDERS \(card.count)").font(Palette.title(10)).foregroundStyle(Palette.accent)
+            Text(card.count >= 99 ? "ORDERS ALL" : card.perSector ? "\(card.count) PER SECTOR" : "ORDERS \(card.count)").font(Palette.title(10)).foregroundStyle(Palette.accent)
         }
         .padding(9)
         .frame(width: 128, height: 112, alignment: .topLeading)

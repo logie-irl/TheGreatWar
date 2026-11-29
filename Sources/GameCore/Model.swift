@@ -60,8 +60,10 @@ public enum Side: String, Codable, CaseIterable, Sendable {
     case british, german
     public var opponent: Side { self == .british ? .german : .british }
     public var displayName: String { self == .british ? "British Army" : "Imperial German Army" }
-    /// Direction (in x) a retreating unit of this side moves.
-    public var retreatDirection: Double { self == .british ? -1 : 1 }
+    /// Armies face each other across the long edges: Germans at the top (row 0), British at the bottom.
+    public var baselineAtTop: Bool { self == .german }
+    /// Row step towards this side's own baseline (retreat direction).
+    public var retreatRowStep: Int { baselineAtTop ? -1 : 1 }
 }
 
 public enum UnitKind: String, Codable, Sendable {
@@ -105,6 +107,8 @@ public struct CardDefinition: Codable, Sendable {
     public var sectors: [Sector]
     public var count: Int
     public var copies: Int
+    /// true: `count` units may be ordered in EACH listed sector (e.g. one per sector).
+    public var perSector: Bool? = nil
 }
 
 public struct CommandCard: Codable, Identifiable, Sendable {
@@ -115,26 +119,33 @@ public struct CommandCard: Codable, Identifiable, Sendable {
     public var text: String
     public var sectors: [Sector]
     public var count: Int
+    public var perSector: Bool = false
+
+    /// Maximum units this card can order in total.
+    public var totalOrders: Int { perSector ? count * sectors.count : count }
 }
 
 public enum CardLibrary {
-    /// Original placeholder cards. Replace by loading authorised data later.
-    /// Original placeholder cards modelled on the published section-card structure (1, 2, 3 or all units).
+    /// Base-game section cards (mechanics only; effect text is paraphrased). 40 cards.
+    /// ⚠ Copies per card are not stated in the rules we could read: distribution assumed,
+    /// verify against a physical deck (edit cards.json to correct). Tactic cards are not yet implemented.
     static let json = #"""
     [
-     {"id":"scout_left","name":"Scout the Left","text":"Order 1 unit in the left sector.","sectors":["left"],"count":1,"copies":2},
-     {"id":"raid_left","name":"Trench Raid Left","text":"Order 2 units in the left sector.","sectors":["left"],"count":2,"copies":3},
-     {"id":"advance_left","name":"Advance Left","text":"Order 3 units in the left sector.","sectors":["left"],"count":3,"copies":2},
-     {"id":"over_top_left","name":"Over the Top Left","text":"Order every unit in the left sector.","sectors":["left"],"count":99,"copies":1},
-     {"id":"scout_centre","name":"Scout the Centre","text":"Order 1 unit in the centre sector.","sectors":["centre"],"count":1,"copies":2},
-     {"id":"raid_centre","name":"Trench Raid Centre","text":"Order 2 units in the centre sector.","sectors":["centre"],"count":2,"copies":3},
-     {"id":"advance_centre","name":"Advance Centre","text":"Order 3 units in the centre sector.","sectors":["centre"],"count":3,"copies":2},
-     {"id":"over_top_centre","name":"Over the Top Centre","text":"Order every unit in the centre sector.","sectors":["centre"],"count":99,"copies":1},
-     {"id":"scout_right","name":"Scout the Right","text":"Order 1 unit in the right sector.","sectors":["right"],"count":1,"copies":2},
-     {"id":"raid_right","name":"Trench Raid Right","text":"Order 2 units in the right sector.","sectors":["right"],"count":2,"copies":3},
-     {"id":"advance_right","name":"Advance Right","text":"Order 3 units in the right sector.","sectors":["right"],"count":3,"copies":2},
-     {"id":"over_top_right","name":"Over the Top Right","text":"Order every unit in the right sector.","sectors":["right"],"count":99,"copies":1},
-     {"id":"coordinated","name":"Coordinated Push","text":"Order up to 3 units in any sectors.","sectors":["left","centre","right"],"count":3,"copies":2}
+     {"id":"recon_left","name":"Recon Left","text":"Order 1 unit in your left sector.","sectors":["left"],"count":1,"copies":2},
+     {"id":"recon_centre","name":"Recon Centre","text":"Order 1 unit in your centre sector.","sectors":["centre"],"count":1,"copies":4},
+     {"id":"recon_right","name":"Recon Right","text":"Order 1 unit in your right sector.","sectors":["right"],"count":1,"copies":2},
+     {"id":"probe_left","name":"Probe Left","text":"Order 2 units in your left sector.","sectors":["left"],"count":2,"copies":4},
+     {"id":"probe_centre","name":"Probe Centre","text":"Order 2 units in your centre sector.","sectors":["centre"],"count":2,"copies":5},
+     {"id":"probe_right","name":"Probe Right","text":"Order 2 units in your right sector.","sectors":["right"],"count":2,"copies":4},
+     {"id":"attack_left","name":"Attack Left","text":"Order 3 units in your left sector.","sectors":["left"],"count":3,"copies":3},
+     {"id":"attack_centre","name":"Attack Centre","text":"Order 3 units in your centre sector.","sectors":["centre"],"count":3,"copies":4},
+     {"id":"attack_right","name":"Attack Right","text":"Order 3 units in your right sector.","sectors":["right"],"count":3,"copies":3},
+     {"id":"assault_left","name":"Assault Left","text":"Order every unit in your left sector.","sectors":["left"],"count":99,"copies":2},
+     {"id":"assault_centre","name":"Assault Centre","text":"Order every unit in your centre sector.","sectors":["centre"],"count":99,"copies":1},
+     {"id":"assault_right","name":"Assault Right","text":"Order every unit in your right sector.","sectors":["right"],"count":99,"copies":2},
+     {"id":"recon_in_force","name":"Recon in Force","text":"Order 1 unit in each sector.","sectors":["left","centre","right"],"count":1,"copies":2,"perSector":true},
+     {"id":"forward","name":"Forward","text":"Order 2 units in each sector.","sectors":["left","centre","right"],"count":2,"copies":1,"perSector":true},
+     {"id":"out_flanked","name":"Out Flanked","text":"Order 2 units on each flank.","sectors":["left","right"],"count":2,"copies":1,"perSector":true}
     ]
     """#
 
@@ -154,7 +165,8 @@ public enum CardLibrary {
     public static func makeDeck(from defs: [CardDefinition]) -> [CommandCard] {
         defs.flatMap { d in
             (1...max(1, d.copies)).map { n in
-                CommandCard(id: "\(d.id)#\(n)", name: d.name, text: d.text, sectors: d.sectors, count: d.count)
+                CommandCard(id: "\(d.id)#\(n)", name: d.name, text: d.text, sectors: d.sectors, count: d.count,
+                            perSector: d.perSector ?? false)
             }
         }
     }
@@ -202,7 +214,7 @@ public enum GameEvent: Codable, Sendable {
 public enum RuleError: Error, LocalizedError, Equatable {
     case gameOver, cardAlreadyPlayed, mustPlayCard, cardNotInHand
     case notYourUnit, cannotOrder, illegalMove, illegalTarget, noLineOfSight
-    case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat
+    case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted
 
     public var errorDescription: String? {
         switch self {
@@ -219,6 +231,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .movedTooFar: return "Units that move more than one hex cannot attack."
         case .alreadyMoved: return "That unit has already moved."
         case .mustCloseCombat: return "A unit adjacent to the enemy may only attack an adjacent unit."
+        case .battleStarted: return "All movement must be finished before any battle begins."
         }
     }
 }

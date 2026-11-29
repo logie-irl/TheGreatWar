@@ -42,26 +42,27 @@ public struct ScenarioDefinition: Codable, Sendable {
 
 public enum Scenarios {
     /// "Ridge 104" — an original demonstration scenario (fictional location).
+    /// Germans hold the top edge (row 0), British the bottom edge.
     public static let demo: ScenarioDefinition = {
-        let british: [(Int, Int)] = [(0, 2), (1, 3), (1, 4), (0, 5), (1, 6), (0, 7), (1, 8), (2, 9)]
-        let german: [(Int, Int)] = [(11, 2), (10, 3), (10, 4), (11, 5), (10, 6), (11, 7), (10, 8), (9, 9)]
+        let german: [(Int, Int)] = [(0, 1), (2, 1), (3, 1), (6, 1), (7, 1), (9, 1), (10, 1), (11, 1)]
+        let british: [(Int, Int)] = [(0, 9), (2, 9), (4, 9), (5, 9), (6, 9), (9, 9), (10, 9), (11, 9)]
         return ScenarioDefinition(
             name: "Ridge 104 (Demonstration)",
-            introduction: "Spring 1917. A British brigade must break a German salient across shell-torn ground. An original scenario for testing the engine.",
+            introduction: "Spring 1917. A British brigade must cross shell-torn ground to break a German trench line. An original scenario for testing the engine.",
             objectives: ["First side to earn 5 Victory Medals wins.", "A medal is earned for each enemy unit destroyed."],
             width: 12, height: 11,
             rows: [
-                "..ff.=...hh.",
-                ".f...=..b.h.",
-                "tt...=.o..tt",
-                ".....=.wwo..",
-                "....o=ww....",
-                "tt..r=.w.btt",
-                ".....=ww.o..",
-                "tt...=..w.kk",
-                ".f...=..r.f.",
-                ".ff..=...hh.",
-                "..f..=.....h"
+                "..f..hh..b..",
+                "tttt..tt.ttt",
+                ".o..w..o.w..",
+                "..ww.oo.ww..",
+                ".o...r...o.f",
+                "f..o..oo..o.",
+                "..o..r..o...",
+                "..ww.o..ww.o",
+                ".w..o..w..o.",
+                "ttt.ttt..ttt",
+                "..b..ff..h.."
             ],
             units: british.map { UnitPlacement(side: .british, kind: .infantry, col: $0.0, row: $0.1, strength: nil) }
                  + german.map { UnitPlacement(side: .german, kind: .infantry, col: $0.0, row: $0.1, strength: nil) },

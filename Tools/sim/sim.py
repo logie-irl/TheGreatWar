@@ -3,15 +3,15 @@ import random, itertools, sys
 from collections import Counter
 
 W, H = 12, 11
-ROWS = ["..ff.=...hh.", ".f...=..b.h.", "tt...=.o..tt", ".....=.wwo..", "....o=ww....",
-        "tt..r=.w.btt", ".....=ww.o..", "tt...=..w.kk", ".f...=..r.f.", ".ff..=...hh.", "..f..=.....h"]
+ROWS = ["..f..hh..b..", "tttt..tt.ttt", ".o..w..o.w..", "..ww.oo.ww..", ".o...r...o.f", "f..o..oo..o.",
+        "..o..r..o...", "..ww.o..ww.o", ".w..o..w..o.", "ttt.ttt..ttt", "..b..ff..h.."]
 # stop, attackerPenalty, ignS ranged, ignS close, ignF ranged, ignF close, blocksLOS
 T = {'.': (0,0,0,0,0,0,0), 't': (0,0,2,1,2,1,0), 'c': (0,0,2,1,2,1,0), 'w': (1,1,0,0,0,0,0), 'o': (0,0,1,1,1,1,0),
      'f': (1,1,1,1,0,0,1), 'h': (0,0,1,1,0,0,0), 'b': (1,1,1,1,1,1,1), 'r': (1,0,1,1,1,1,1), 'k': (1,0,2,2,2,2,0),
      '=': (0,0,0,0,0,0,0)}
 INF = dict(strength=4, move=2, move_fire=1, range=4, dice=[3, 2, 1, 1])
-BR = [(0,2),(1,3),(1,4),(0,5),(1,6),(0,7),(1,8),(2,9)]
-GE = [(11,2),(10,3),(10,4),(11,5),(10,6),(11,7),(10,8),(9,9)]
+BR = [(0,9),(2,9),(4,9),(5,9),(6,9),(9,9),(10,9),(11,9)]
+GE = [(0,1),(2,1),(3,1),(6,1),(7,1),(9,1),(10,1),(11,1)]
 FACES = ['soldier','soldier','burst','hq','flag','deadly']
 
 def terr(c): return ROWS[c[1]][c[0]] if inmap(c) else '.'
@@ -38,15 +38,16 @@ def line(a, b):
     if n == 0: return [a]
     A, B = cube(a), cube(b)
     return [rnd(A[0]+(B[0]-A[0])*i/n+1e-6, A[1]+(B[1]-A[1])*i/n+1e-6, A[2]+(B[2]-A[2])*i/n-2e-6) for i in range(n+1)]
-def sector_ok(sec, col):
+def sector_ok(sec, col, side='br'):
+    if side == 'ge': col = W - 1 - col   # top player's left = bottom player's right
     third = W // 3
     return {'left': col <= third, 'centre': third-1 <= col <= 2*third, 'right': col >= 2*third-1}[sec]
 
-def deck():
+def deck():  # (sectors, count, perSector) — mirrors CardLibrary.json
     d = []
-    for s in ['left','centre','right']:
-        d += [([s],1)]*2 + [([s],2)]*3 + [([s],3)]*2 + [([s],99)]
-    d += [(['left','centre','right'],3)]*2
+    for c, copies in ((1, (2,4,2)), (2, (4,5,4)), (3, (3,4,3)), (99, (2,1,2))):
+        for s, n in zip(['left','centre','right'], copies): d += [([s], c, False)] * n
+    d += [(['left','centre','right'], 1, True)] * 2 + [(['left','centre','right'], 2, True)] + [(['left','right'], 2, True)]
     return d
 
 def score(faces, close, iS, iF):
@@ -77,7 +78,7 @@ class Game:
         for side in ('br','ge'):
             d = deck(); s.rng.shuffle(d); s.hand[side] = d[:4]; s.deck[side] = d[4:]; s.disc[side] = []
         s.active = 'br'; s.turn = 1; s.phase = 'card'; s.card = None
-        s.ordered, s.moved, s.attacked = set(), {}, set()
+        s.ordered, s.moved, s.attacked, s.osec = set(), {}, set(), {}
         s.medals = {'br': 0, 'ge': 0}; s.hq = {'br': 2, 'ge': 2}; s.winner = None; s.medals_to_win = medals
         s.stats = Counter()
     def at(s, c):
@@ -86,11 +87,20 @@ class Game:
     def can_act(s, u):
         if s.winner or s.phase != 'act' or u['side'] != s.active: return False
         if u['id'] in s.ordered: return True
-        if len(s.ordered) >= s.card[1]: return False
-        return any(sector_ok(sec, u['pos'][0]) for sec in s.card[0])
+        return s.slot(u) is not None
+    def slot(s, u):
+        secs, cnt, per = s.card
+        mine = [x for x in secs if sector_ok(x, u['pos'][0], u['side'])]
+        if per: return next((x for x in mine if list(s.osec.values()).count(x) < cnt), None)
+        return mine[0] if mine and len(s.ordered) < cnt else None
+    def order(s, uid):
+        if uid in s.ordered: return
+        sl = s.slot(s.units[uid])
+        if sl: s.osec[uid] = sl
+        s.ordered.add(uid)
     def moves(s, uid):
         u = s.units.get(uid)
-        if not u or not s.can_act(u) or uid in s.moved or uid in s.attacked: return {}
+        if not u or not s.can_act(u) or uid in s.moved or s.attacked: return {}
         best, fr = {}, [(u['pos'], 0)]
         while fr:
             p, c = fr.pop(0)
@@ -132,9 +142,9 @@ class Game:
             assert s.phase == 'card'; s.card = s.hand[s.active].pop(cmd[1]); s.phase = 'act'
         elif k == 'move':
             uid, to = cmd[1], cmd[2]; m = s.moves(uid); assert to in m, cmd
-            s.ordered.add(uid); s.units[uid]['pos'] = to; s.moved[uid] = m[to]; s.stats['moves'] += 1
+            assert not s.attacked; s.order(uid); s.units[uid]['pos'] = to; s.moved[uid] = m[to]; s.stats['moves'] += 1
         elif k == 'attack':
-            p = cmd[1]; s.ordered.add(p['a']); s.attacked.add(p['a']); s.resolve(p)
+            p = cmd[1]; s.order(p['a']); s.attacked.add(p['a']); s.resolve(p)
         elif k == 'end':
             assert s.phase == 'act'; s.end_turn()
     def inflict(s, tid, hits):
@@ -152,16 +162,16 @@ class Game:
         for _ in range(f):
             t = s.units.get(p['t'])
             if not t: return
-            d = -1 if t['side'] == 'br' else 1
-            opts = [n for n in nbrs(t['pos']) if inmap(n) and not s.at(n) and (xpos(n) - xpos(t['pos'])) * d > 0]
+            step = 1 if t['side'] == 'br' else -1
+            opts = [n for n in nbrs(t['pos']) if n[1] - t['pos'][1] == step and inmap(n) and not s.at(n)]
             if opts:
-                t['pos'] = max(opts, key=lambda n: (T[terr(n)][2], -n[1])); s.stats['retreats'] += 1
+                t['pos'] = max(opts, key=lambda n: (T[terr(n)][2], -n[0])); s.stats['retreats'] += 1
             else:
                 s.stats['blocked'] += 1
                 if s.inflict(t['id'], 1): return
     def end_turn(s):
         side = s.active; s.disc[side].append(s.card); s.card = None
-        s.ordered, s.moved, s.attacked = set(), {}, set()
+        s.ordered, s.moved, s.attacked, s.osec = set(), {}, set(), {}
         while len(s.hand[side]) < 4:
             if not s.deck[side]:
                 s.deck[side] = s.disc[side]; s.disc[side] = []; s.rng.shuffle(s.deck[side])
@@ -179,9 +189,10 @@ def ai(g):
     me = g.active; enemies = [u for u in g.units.values() if u['side'] != me]
     if g.phase == 'card':
         def cs(c):
-            mine = [u for u in g.units.values() if u['side'] == me and any(sector_ok(x, u['pos'][0]) for x in c[0])]
+            mine = [u for u in g.units.values() if u['side'] == me and any(sector_ok(x, u['pos'][0], me) for x in c[0])]
             eng = [u for u in mine if any(dist(e['pos'], u['pos']) <= 4 for e in enemies)]
-            return min(c[1], len(eng)) + 0.3 * min(c[1], len(mine))
+            tot = c[1] * len(c[0]) if c[2] else c[1]
+            return min(tot, len(eng)) + 0.3 * min(tot, len(mine))
         hand = g.hand[me]; best = max(range(len(hand)), key=lambda i: cs(hand[i]))
         return ('card', best)
     best = None

@@ -62,8 +62,9 @@ final class GameViewModel: ObservableObject {
         case .playCard: return "1 · Play a Command Card"
         case .act:
             let c = state.activeCard
-            let limit = (c?.count ?? 0) >= 99 ? "all" : "\(c?.count ?? 0)"
-            return "2-4 · Order, move & battle (\(state.ordered.count)/\(limit) ordered)"
+            let limit = (c?.count ?? 0) >= 99 ? "all" : "\(c?.totalOrders ?? 0)"
+            let stage = state.attacked.isEmpty ? "Order & move, then battle" : "Battle"
+            return "2-4 · \(stage) (\(state.ordered.count)/\(limit) ordered)"
         }
     }
 
@@ -77,7 +78,7 @@ final class GameViewModel: ObservableObject {
                 let def = u.kind.def
                 return "\(def.name): move \(def.moveAndFire) and battle, or move up to \(def.moveAllowance) without battling. Dice by range 1–\(def.range): \(def.diceByRange.map(String.init).joined(separator: "/")). A unit next to an enemy must close-combat it. Forest, wire, buildings and rubble stop movement."
             }
-            return "Click a highlighted unit in an activated sector. Units marked with a gold dot have already received orders. Press End Turn when finished."
+            return state.attacked.isEmpty ? "Click a highlighted unit in an activated sector to move it. Once any unit battles, no more movement is allowed this turn. Gold dots mark ordered units." : "Battle phase: ordered units that have not yet fought may attack. Press End Turn when finished."
         }
     }
 

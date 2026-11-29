@@ -63,7 +63,14 @@ public struct HexCoord: Hashable, Codable, Sendable {
 public enum Sector: String, Codable, CaseIterable, Sendable {
     case left, centre, right
 
-    /// Sectors overlap by one or two columns so some hexes belong to two sectors.
+    /// Sector membership from a player's own side of the table. The top player faces the
+    /// other way, so their left flank is the bottom player's right flank.
+    public func contains(col: Int, mapWidth width: Int, for side: Side) -> Bool {
+        contains(col: side.baselineAtTop ? width - 1 - col : col, mapWidth: width)
+    }
+
+    /// Board-absolute sectors, as seen from the bottom edge. They overlap by one or two
+    /// columns, so some hexes belong to two sectors.
     public func contains(col: Int, mapWidth width: Int) -> Bool {
         let third = width / 3
         switch self {

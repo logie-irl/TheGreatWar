@@ -26,6 +26,10 @@ final class HexTests: XCTestCase {
         XCTAssertFalse(Sector.right.contains(col: 4, mapWidth: 12))
         XCTAssertTrue(Sector.right.contains(col: 7, mapWidth: 12))
         XCTAssertTrue(Sector.centre.contains(col: 7, mapWidth: 12))
+        // The top player's left flank is the bottom player's right flank.
+        XCTAssertTrue(Sector.left.contains(col: 11, mapWidth: 12, for: .german))
+        XCTAssertFalse(Sector.left.contains(col: 0, mapWidth: 12, for: .german))
+        XCTAssertTrue(Sector.left.contains(col: 0, mapWidth: 12, for: .british))
     }
 }
 
@@ -200,6 +204,54 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(Set(deck.map(\.definitionID)), ["my_card"])
         let s = GameEngine.newGame(scenario: Scenarios.demo, seed: 3, cards: defs)
         XCTAssertEqual(s.hand(.british).count, 3)   // only 3 cards exist
+    }
+
+    func testRetreatIsTowardsOwnBaseline() throws {
+        var checked = 0
+        for seed in UInt64(1)...300 {
+            // British fire on a German unit in mid-board; Germans retreat towards row 0.
+            var s = newGame([inf(.british, 5, 8), inf(.german, 5, 6)], seed: seed)
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            let ev = try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            for e in ev {
+                if case .unitRetreated(_, let from, let to) = e {
+                    XCTAssertEqual(to.row, from.row - 1)
+                    checked += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    func testNoMovementAfterBattleBegins() throws {
+        var s = newGame([inf(.british, 2, 2), inf(.german, 3, 2), inf(.british, 6, 6), inf(.german, 11, 10)])
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+        XCTAssertTrue(GameEngine.legalMoves(for: 3, in: s).isEmpty)
+        XCTAssertThrowsError(try GameEngine.apply(.move(unitID: 3, to: HexCoord(6, 5)), to: &s)) {
+            XCTAssertEqual($0 as? RuleError, .battleStarted)
+        }
+    }
+
+    func testPerSectorCardOrdersOneUnitInEachSector() throws {
+        let rif = [CardDefinition(id: "rif", name: "RiF", text: "", sectors: [.left, .centre, .right],
+                                  count: 1, copies: 6, perSector: true)]
+        var s = GameEngine.newGame(scenario: miniScenario([
+            inf(.british, 0, 9), inf(.british, 1, 9),      // left only
+            inf(.british, 5, 9), inf(.british, 10, 9),     // centre only, right only
+            inf(.german, 6, 0)]), seed: 1, cards: rif)
+        try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(0, 8)), to: &s)
+        XCTAssertThrowsError(try GameEngine.apply(.move(unitID: 2, to: HexCoord(1, 8)), to: &s)) {
+            XCTAssertEqual($0 as? RuleError, .cannotOrder, "left already used")
+        }
+        try GameEngine.apply(.move(unitID: 3, to: HexCoord(5, 8)), to: &s)
+        try GameEngine.apply(.move(unitID: 4, to: HexCoord(10, 8)), to: &s)
+        XCTAssertEqual(s.ordered.count, 3)
+    }
+
+    func testBaseDeckHasFortySectionCards() {
+        XCTAssertEqual(CardLibrary.makeDeck(from: CardLibrary.standard).count, 40)
     }
 
     func testDieFaceDistribution() {

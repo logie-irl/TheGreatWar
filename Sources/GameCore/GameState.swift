@@ -25,6 +25,7 @@ public struct GameState: Codable, Sendable {
     public var discards: [Side: [CommandCard]]
     public var activeCard: CommandCard?
     public var ordered: Set<Int>
+    public var orderSectors: [Int: Sector] = [:]   // which card sector each ordered unit used
     public var moved: [Int: Int]          // unit id -> hexes moved this turn
     public var attacked: Set<Int>
     public var medals: [Side: Int]
@@ -41,7 +42,7 @@ public struct GameState: Codable, Sendable {
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
     public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }
 
-    public func sectors(of c: HexCoord) -> [Sector] {
-        Sector.allCases.filter { $0.contains(col: c.col, mapWidth: map.width) }
+    public func sectors(of c: HexCoord, for side: Side) -> [Sector] {
+        Sector.allCases.filter { $0.contains(col: c.col, mapWidth: map.width, for: side) }
     }
 }

@@ -93,7 +93,7 @@ public enum GameEngine {
             rules: MatchRules(handSize: scenario.handSize, medalsToWin: scenario.medalsToWin, firstSide: scenario.firstSide),
             activeSide: scenario.firstSide, turn: 1, phase: .playCard,
             hands: hands, decks: decks, discards: [.british: [], .german: []],
-            activeCard: nil, ordered: [], moved: [:], attacked: [],
+            activeCard: nil, ordered: [], orderSectors: [:], moved: [:], attacked: [],
             medals: [.british: 0, .german: 0],
             hq: [.british: scenario.startingHQ ?? 0, .german: scenario.startingHQ ?? 0], rng: rng,
             log: ["Battle begins: \(scenario.name)."], history: [], seed: seed, winner: nil)
@@ -102,10 +102,21 @@ public enum GameEngine {
     // MARK: Queries (used by UI and AI; never mutate)
 
     public static func canAct(_ u: BattleUnit, in s: GameState) -> Bool {
-        guard s.winner == nil, s.phase == .act, u.side == s.activeSide, let card = s.activeCard else { return false }
+        guard s.winner == nil, s.phase == .act, u.side == s.activeSide, s.activeCard != nil else { return false }
         if s.ordered.contains(u.id) { return true }
-        guard s.ordered.count < card.count else { return false }
-        return card.sectors.contains { $0.contains(col: u.position.col, mapWidth: s.map.width) }
+        return orderSlot(for: u, in: s) != nil
+    }
+
+    /// The card sector a new order for `u` would use, or nil if the card can't order it.
+    /// Per-sector cards (e.g. one unit in each sector) track capacity per sector; a unit on a
+    /// hex shared by two sectors uses whichever still has capacity.
+    public static func orderSlot(for u: BattleUnit, in s: GameState) -> Sector? {
+        guard let card = s.activeCard else { return nil }
+        let mine = card.sectors.filter { $0.contains(col: u.position.col, mapWidth: s.map.width, for: u.side) }
+        if card.perSector {
+            return mine.first { sec in s.orderSectors.values.filter { $0 == sec }.count < card.count }
+        }
+        return s.ordered.count < card.count ? mine.first : nil
     }
 
     public static func eligibleUnits(in s: GameState) -> [BattleUnit] {
@@ -114,8 +125,8 @@ public enum GameEngine {
 
     /// Reachable hexes and their movement cost.
     public static func legalMoves(for unitID: Int, in s: GameState) -> [HexCoord: Int] {
-        guard let u = s.unit(unitID), canAct(u, in: s),
-              s.moved[u.id] == nil, !s.attacked.contains(u.id) else { return [:] }
+        guard let u = s.unit(unitID), canAct(u, in: s), s.attacked.isEmpty,
+              s.moved[u.id] == nil else { return [:] }
         let allowance = u.kind.def.moveAllowance
         var best: [HexCoord: Int] = [:]
         var frontier: [(HexCoord, Int)] = [(u.position, 0)]
@@ -197,8 +208,8 @@ public enum GameEngine {
 
         case .move(let uid, let to):
             let u = try actingUnit(uid, in: s)
+            guard s.attacked.isEmpty else { throw RuleError.battleStarted }
             guard s.moved[uid] == nil else { throw RuleError.alreadyMoved }
-            guard !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
             guard let cost = legalMoves(for: uid, in: s)[to] else { throw RuleError.illegalMove }
             order(uid, &s, &events)
             if let i = s.units.firstIndex(where: { $0.id == uid }) { s.units[i].position = to }
@@ -238,7 +249,10 @@ public enum GameEngine {
     }
 
     private static func order(_ id: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
-        if s.ordered.insert(id).inserted { e.append(.unitOrdered(id: id)) }
+        guard !s.ordered.contains(id), let u = s.unit(id) else { return }
+        if let slot = orderSlot(for: u, in: s) { s.orderSectors[id] = slot }
+        s.ordered.insert(id)
+        e.append(.unitOrdered(id: id))
     }
 
     private static func resolveAttack(_ p: AttackPreview, side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
@@ -252,15 +266,16 @@ public enum GameEngine {
             e.append(.hqGained(side: side, amount: o.hq))
         }
         if o.hits > 0, inflict(p.targetID, o.hits, by: side, &s, &e) { return }
-        // Each remaining flag: retreat one hex towards own side; each hex that cannot be taken costs one figure.
+        // Each remaining flag: retreat one hex towards own baseline (never sideways);
+        // each hex that cannot be taken costs one figure.
         for _ in 0..<o.flags {
             guard let t = s.unit(p.targetID) else { return }
-            let dir = t.side.retreatDirection
+            let step = t.side.retreatRowStep
             let options = t.position.neighbors().filter {
-                s.map.contains($0) && s.unit(at: $0) == nil && ($0.xPos - t.position.xPos) * dir > 0
+                $0.row - t.position.row == step && s.map.contains($0) && s.unit(at: $0) == nil
             }
             if let dest = options.max(by: {
-                (s.map.terrain(at: $0).rules.ignoreSoldiersRanged, -$0.row) < (s.map.terrain(at: $1).rules.ignoreSoldiersRanged, -$1.row)
+                (s.map.terrain(at: $0).rules.ignoreSoldiersRanged, -$0.col) < (s.map.terrain(at: $1).rules.ignoreSoldiersRanged, -$1.col)
             }) {
                 if let i = s.units.firstIndex(where: { $0.id == t.id }) { s.units[i].position = dest }
                 e.append(.unitRetreated(id: t.id, from: t.position, to: dest))
@@ -293,6 +308,7 @@ public enum GameEngine {
         if let c = s.activeCard { s.discards[side, default: []].append(c) }
         s.activeCard = nil
         s.ordered = []
+        s.orderSectors = [:]
         s.moved = [:]
         s.attacked = []
         var hand = s.hand(side)

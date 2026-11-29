@@ -8,7 +8,7 @@
 - [x] Original demo scenario "Ridge 104"
 - [x] Heuristic AI opponent (async) and hotseat mode with a hand-over screen
 - [x] Autosave and continue, plus command history replay
-- [x] XCTest rules suite (24 tests)
+- [x] XCTest rules suite (29 tests)
 - [x] Mechanics updated from rules research (dice faces, terrain, close combat, HQ symbols)
 - [x] Planning AI tuned with the Python simulator (`Tools/sim`)
 - [ ] **Build and run `swift test` on a Mac, then fix any compile errors** ← next step
