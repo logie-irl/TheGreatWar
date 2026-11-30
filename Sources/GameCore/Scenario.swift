@@ -33,6 +33,7 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var firstSide: Side
     public var startingHQ: Int? = nil
     public var objectiveHexes: [ObjectiveHex]? = nil
+    public var startingCombatCards: Int? = nil   // default 2 each
 
     public static let legend: [Character: Terrain] = [
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,

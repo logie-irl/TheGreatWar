@@ -175,25 +175,34 @@ enum DiceArt {
 
 /// Small, persistent blood marks where units take hits. Subtle, darkened red, never over units.
 enum BloodArt {
+    static let blood = SKColor(red: 0.42, green: 0.05, blue: 0.04, alpha: 1)
+    static let fresh = SKColor(red: 0.62, green: 0.06, blue: 0.05, alpha: 1)
+
+    /// A pool of blood left on the ground. Bigger hits leave bigger pools.
     static func splatter(at p: CGPoint, amount: Int, in layer: SKNode) {
         let node = SKNode()
         node.position = CGPoint(x: p.x + .random(in: -16...16), y: p.y + .random(in: -12...8))
         let rng = SeededRNGBox(seed: UInt64.random(in: 1...UInt64.max))
-        let base = SKColor(red: 0.42, green: 0.05, blue: 0.04, alpha: 1)
-        let pools = min(1 + amount, 4)
-        for _ in 0..<pools {
-            let r = 2.4 + rng.unit() * 3.2
-            let blob = SKShapeNode(path: Blob.path(radius: r, squash: 0.7, jag: 0.5, points: 9, rng: rng))
-            blob.fillColor = base.withAlphaComponent(0.55 + rng.unit() * 0.25)
+        let pools = min(2 + amount, 6)
+        for i in 0..<pools {
+            let r = (i == 0 ? 5.5 : 2.6) + rng.unit() * (3.4 + CGFloat(amount))
+            let blob = SKShapeNode(path: Blob.path(radius: r, squash: 0.65, jag: 0.55, points: 10, rng: rng))
+            blob.fillColor = blood.withAlphaComponent(0.6 + rng.unit() * 0.3)
             blob.strokeColor = .clear
-            blob.position = CGPoint(x: rng.spread(7), y: rng.spread(5))
+            blob.position = CGPoint(x: rng.spread(9), y: rng.spread(6))
             node.addChild(blob)
         }
-        for _ in 0..<(3 + amount * 2) {
-            let d = SKShapeNode(circleOfRadius: 0.5 + rng.unit() * 0.9)
-            d.fillColor = base.withAlphaComponent(0.7)
+        // Smears dragged across the ground and fine spatter.
+        for _ in 0..<min(amount, 3) {
+            let a = rng.unit() * .pi * 2, len = 8 + rng.unit() * 14
+            let smear = SoldierArt.stroke(.zero, CGPoint(x: cos(a) * len, y: sin(a) * len * 0.6), blood.withAlphaComponent(0.55), width: 2 + rng.unit() * 2)
+            node.addChild(smear)
+        }
+        for _ in 0..<(6 + amount * 4) {
+            let d = SKShapeNode(circleOfRadius: 0.5 + rng.unit() * 1.2)
+            d.fillColor = blood.withAlphaComponent(0.75)
             d.strokeColor = .clear
-            let a = rng.unit() * .pi * 2, dist = 6 + rng.unit() * 9
+            let a = rng.unit() * .pi * 2, dist = 6 + rng.unit() * 16
             d.position = CGPoint(x: cos(a) * dist, y: sin(a) * dist * 0.7)
             node.addChild(d)
         }
@@ -201,6 +210,66 @@ enum BloodArt {
         layer.addChild(node)
         node.run(.fadeIn(withDuration: 0.25))
         // Keep the battlefield readable: only the most recent marks stay.
-        if layer.children.count > 90 { layer.children.first?.removeFromParent() }
+        while layer.children.count > 120 { layer.children.first?.removeFromParent() }
+    }
+
+    /// A red mist and droplets thrown from a unit as it takes hits.
+    static func spray(at p: CGPoint, hits: Int, away dir: CGVector, in layer: SKNode, speed: Double) {
+        guard speed > 0 else { return }
+        let mist = SoftTextures.sprite(SoftTextures.puff, color: fresh, diameter: 22 + CGFloat(hits) * 8, alpha: 0.55)
+        mist.position = p
+        mist.setScale(0.4)
+        layer.addChild(mist)
+        mist.run(.sequence([.group([.scale(to: 1.5, duration: 0.5 / speed), .fadeOut(withDuration: 0.6 / speed)]), .removeFromParent()]))
+        let len = max(0.001, hypot(dir.dx, dir.dy))
+        let ux = dir.dx / len, uy = dir.dy / len
+        for _ in 0..<(8 + hits * 6) {
+            let d = SKShapeNode(circleOfRadius: .random(in: 0.8...2.0))
+            d.fillColor = fresh
+            d.strokeColor = .clear
+            d.position = CGPoint(x: p.x + .random(in: -6...6), y: p.y + .random(in: -2...8))
+            layer.addChild(d)
+            let reach = CGFloat.random(in: 10...34)
+            let dx = ux * reach + .random(in: -12...12), dy = uy * reach * 0.6 + .random(in: -6...6)
+            let t = Double.random(in: 0.25...0.5) / speed
+            let up = SKAction.moveBy(x: dx / 2, y: dy / 2 + .random(in: 6...14), duration: t / 2)
+            up.timingMode = .easeOut
+            let down = SKAction.moveBy(x: dx / 2, y: dy / 2 - .random(in: 6...14), duration: t / 2)
+            down.timingMode = .easeIn
+            d.run(.sequence([up, down, .fadeOut(withDuration: 1.2 / speed), .removeFromParent()]))
+        }
+    }
+
+    /// A unit wiped out: a heavy burst of blood and earth.
+    static func gore(at p: CGPoint, in layer: SKNode, decals: SKNode, speed: Double) {
+        spray(at: p, hits: 4, away: CGVector(dx: 0, dy: 0), in: layer, speed: speed)
+        if speed > 0 {
+            for _ in 0..<6 {
+                let chunk = SKShapeNode(path: Blob.path(radius: .random(in: 1.4...2.6), squash: 0.8, jag: 0.6, points: 7,
+                                                         rng: SeededRNGBox(seed: UInt64.random(in: 1...UInt64.max))))
+                chunk.fillColor = SKColor(red: 0.30, green: 0.04, blue: 0.04, alpha: 1)
+                chunk.strokeColor = .clear
+                chunk.position = p
+                layer.addChild(chunk)
+                let dx = CGFloat.random(in: -40...40), dy = CGFloat.random(in: -26...26)
+                let t = Double.random(in: 0.45...0.7) / speed
+                let arc = SKAction.group([.moveBy(x: dx, y: dy, duration: t), .rotate(byAngle: .random(in: -6...6), duration: t),
+                                          .sequence([.moveBy(x: 0, y: 18, duration: t / 2), .moveBy(x: 0, y: -18, duration: t / 2)])])
+                chunk.run(.sequence([arc, .fadeOut(withDuration: 2.5 / speed), .removeFromParent()]))
+            }
+        }
+        splatter(at: p, amount: 4, in: decals)
+        splatter(at: CGPoint(x: p.x + .random(in: -14...14), y: p.y + .random(in: -10...10)), amount: 2, in: decals)
+    }
+
+    /// A helmet left lying where a unit was destroyed.
+    static func droppedHelmet(_ side: Side, at p: CGPoint, in layer: SKNode) {
+        let h = SoldierArt.head(side, front: false, y: 0)
+        // Keep only the helmet (drop the head shape, which is the first child).
+        h.children.first?.removeFromParent()
+        h.position = CGPoint(x: p.x + .random(in: -14...14), y: p.y + .random(in: -10...6))
+        h.zRotation = .random(in: -2.6...2.6)
+        h.alpha = 0.9
+        layer.addChild(h)
     }
 }

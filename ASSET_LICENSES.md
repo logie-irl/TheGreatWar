@@ -3,6 +3,8 @@
 | Asset | Source | Licence |
 |---|---|---|
 | Terrain art, unit figures, effects | Procedural vector drawing in `Rendering/` (original code): `SoldierArt`, `TrenchArt`, `CraterArt`, `Effects`, `SoftTextures` | Project-owned |
+| Union Jack and Iron Cross emblems | Drawn in code in `Rendering/Emblems.swift` from the public-domain national designs | Public domain designs, project-owned drawing |
+| Combat card faces | SwiftUI gradients and SF Symbols in `UserInterface/CombatCardViews.swift`; effect text paraphrased | Project-owned |
 | Command card illustrations and frames | Procedural SwiftUI Canvas drawing in `UserInterface/CardViews.swift` (original) | Project-owned |
 | Card titles | Base-game card titles (short names, used as identifiers so user photos map to cards). Effect text is paraphrased, and no publisher wording or art is included | Titles only |
 | Card names and text (`CardLibrary.json`) | Original placeholder text | Project-owned |

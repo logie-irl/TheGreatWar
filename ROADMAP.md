@@ -20,7 +20,8 @@
 - [x] Machine guns and mortars
 - [x] Objective medals (temporary/permanent)
 - [ ] Machine Gun Cross Fire, wire clearing, mine craters
-- [ ] Tactic cards (18), combat cards (40) with timing windows, HQ spending
+- [x] Combat cards: 12 of 28 kinds, with timing windows, reactions and the HQ economy (costs ⚠ placeholder)
+- [ ] Tactic cards (18), the remaining combat cards
 - [ ] Reserve artillery, scenario special rules
 
 ## Phase 3: Visual modernisation

@@ -8,12 +8,14 @@ struct BattleView: View {
     var onExit: () -> Void
     @AppStorage("panel.sidebar") private var sidebarOpen = true
     @AppStorage("panel.hand") private var showHand = true
+    @AppStorage("panel.combat") private var showCombat = true
     @AppStorage("panel.unit") private var showUnit = true
     @AppStorage("panel.phase") private var showPhase = true
     @AppStorage("panel.objectives") private var showObjectives = false
     @AppStorage("panel.lastCombat") private var showLastCombat = true
     @AppStorage("panel.log") private var showLog = false
     @State private var previewCard: CommandCard?
+    @State private var previewCombat: CombatCard?
     @State private var dragCard: CommandCard?
     @State private var dragLocation: CGPoint = .zero
     @State private var battlefieldFrame: CGRect = .zero
@@ -91,8 +93,29 @@ struct BattleView: View {
                         .allowsHitTesting(false)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
+                    if let c = previewCombat, dragCard == nil {
+                        CombatCardFace(card: c)
+                            .scaleEffect(1.8)
+                            .frame(width: CardFace.size.width * 1.8, height: CardFace.size.height * 1.8)
+                            .shadow(color: .black.opacity(0.7), radius: 24, y: 10)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
                     if vm.introPlaying { bombardmentTitle }
+                    if let b = vm.cardBanner { cardBannerView(b) }
                     if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }
+                    if let r = vm.reactionOffer { VStack { Spacer(); reactionPrompt(r) } }
+                    if vm.awaitingEnemyReaction {
+                        VStack { Spacer(); Text("Enemy deciding whether to answer…").font(Palette.body(12)).foregroundStyle(Palette.text)
+                            .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Color.black.opacity(0.7))).padding(.bottom, 52) }
+                            .allowsHitTesting(false)
+                    }
+                    if vm.outOfOrders && !vm.endTurnChoiceOpen && vm.advanceOffer == nil {
+                        VStack { Spacer(); HStack { Spacer(); outOfOrdersButton } }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if vm.endTurnChoiceOpen { endTurnChoice }
                     if let w = vm.state.winner { victoryBanner(w) }
                 }
                 .clipped()
@@ -119,6 +142,9 @@ struct BattleView: View {
         .overlay { if vm.handHidden { handoverCurtain } }
         .animation(.easeInOut(duration: 0.2), value: sidebarOpen)
         .animation(.easeOut(duration: 0.12), value: previewCard?.id)
+        .animation(.easeOut(duration: 0.12), value: previewCombat?.id)
+        .animation(.spring(duration: 0.35), value: vm.outOfOrders)
+        .animation(.easeInOut(duration: 0.25), value: vm.cardBanner)
         .animation(.easeInOut(duration: 0.5), value: vm.introPlaying)
         .onAppear { vm.scene.setInsets(left: 0, right: 0) }
     }
@@ -133,7 +159,7 @@ struct BattleView: View {
             Divider().frame(height: 18)
             Label("Turn \(vm.state.turn)", systemImage: "clock").help("Current turn")
             HStack(spacing: 6) {
-                Circle().fill(Palette.side(vm.state.activeSide)).frame(width: 10, height: 10)
+                SideEmblem(side: vm.state.activeSide, height: 12)
                 Text(vm.state.activeSide.displayName)
             }.help("Active player")
             if vm.aiThinking { ProgressView().controlSize(.small) }
@@ -141,7 +167,7 @@ struct BattleView: View {
             medalTrack(.british)
             medalTrack(.german)
             Label("HQ \(vm.state.hqCount(vm.viewingSide))", systemImage: "star.square").foregroundStyle(Palette.accent)
-                .help("HQ tokens (spent on Combat Cards and artillery in Phase 2)")
+                .help("HQ tokens: pay for Combat Cards. Earned from HQ dice and at the end of your turn.")
             Menu {
                 Toggle("Show grid (G)", isOn: $vm.showGrid)
                 Picker("Combat animations", selection: $vm.animationSpeed) {
@@ -166,7 +192,7 @@ struct BattleView: View {
 
     private func medalTrack(_ side: Side) -> some View {
         HStack(spacing: 3) {
-            Text(side == .british ? "GB" : "DE").font(Palette.title(11)).foregroundStyle(Palette.side(side))
+            SideEmblem(side: side, height: 12)
             ForEach(0..<vm.state.rules.medalsToWin, id: \.self) { i in
                 Image(systemName: i < vm.state.medalCount(side) ? "medal.fill" : "medal")
                     .foregroundStyle(i < vm.state.medalCount(side) ? Palette.accent : Palette.dim.opacity(0.5))
@@ -189,6 +215,7 @@ struct BattleView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     collapsible("Command cards", isOpen: $showHand) { handSection }
+                    collapsible("Combat cards · \(vm.state.hqCount(vm.mode == .vsAI ? vm.humanSide : vm.state.activeSide)) HQ", isOpen: $showCombat) { combatSection }
                     collapsible("Unit & terrain", isOpen: $showUnit) { unitSection }
                     collapsible("Objectives", isOpen: $showObjectives) {
                         ForEach(vm.scenario.objectives, id: \.self) {
@@ -260,8 +287,28 @@ struct BattleView: View {
                 }
                 Text("Deck \(vm.state.decks[vm.viewingSide]?.count ?? 0)\nDiscard \(vm.state.discards[vm.viewingSide]?.count ?? 0)")
                     .font(Palette.body(10)).foregroundStyle(Palette.dim)
-                Text("Combat cards: Phase 2").font(Palette.body(9)).foregroundStyle(Palette.dim.opacity(0.7))
             }
+        }
+    }
+
+    /// Combat cards in hand: hover to read, click to play, aim or arm.
+    private var combatSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if vm.combatHand.isEmpty {
+                Text("No combat cards. Draw one at the end of your turn instead of taking HQ.")
+                    .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(vm.combatHand) { c in
+                let blocker = vm.combatCardBlocker(c)
+                CombatCardRow(card: c, blocker: blocker, active: c.id == vm.targetingCardID || c.id == vm.armedCardID)
+                    .onHover { inside in
+                        if inside { previewCombat = c } else if previewCombat?.id == c.id { previewCombat = nil }
+                    }
+                    .onTapGesture { vm.useCombatCard(c) }
+                    .help(blocker ?? "Click to play \(c.name)")
+            }
+            Text("Deck \(vm.state.combatDeck.count) · Discard \(vm.state.combatDiscard.count) · hand limit \(vm.state.rules.combatHandLimit)")
+                .font(Palette.body(10)).foregroundStyle(Palette.dim)
         }
     }
 
@@ -273,8 +320,8 @@ struct BattleView: View {
                     .keyboardShortcut(.escape, modifiers: [])
                 Button { vm.endTurn() } label: { Text("End Turn").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.return, modifiers: [.command])
-                    .disabled(!vm.isHumanTurn || vm.state.phase != .act)
-                    .help("End your turn and draw a card (⌘↩)")
+                    .disabled(!vm.isHumanTurn || vm.state.phase != .act || vm.state.pendingReaction != nil)
+                    .help("End your turn: draw a combat card or take HQ (⌘↩)")
                     .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
             }
         }
@@ -286,7 +333,10 @@ struct BattleView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let u = vm.selectedUnit {
                     let def = u.kind.def
-                    Text(u.name).font(Palette.title(16)).foregroundStyle(Palette.side(u.side))
+                    HStack(spacing: 8) {
+                        SideEmblem(side: u.side, height: 13)
+                        Text(u.name).font(Palette.title(16)).foregroundStyle(Palette.side(u.side))
+                    }
                     statRow("Strength", "\(u.strength) / \(def.maxStrength)")
                     statRow("Movement", "\(def.moveAllowance) hexes")
                     statRow("Range", "\(def.range) hexes")
@@ -386,8 +436,73 @@ struct BattleView: View {
         .padding(.bottom, 52)
     }
 
+    private func cardBannerView(_ text: String) -> some View {
+        VStack {
+            Text(text.uppercased()).font(Palette.title(18)).tracking(2).foregroundStyle(Palette.accent)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .background(Capsule().fill(Color(red: 0.25, green: 0.05, blue: 0.05).opacity(0.85)))
+                .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.6), lineWidth: 1))
+                .padding(.top, 18)
+            Spacer()
+        }
+        .allowsHitTesting(false)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    /// Pops up when no unit has a move or attack left.
+    private var outOfOrdersButton: some View {
+        Button { vm.endTurn() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("NO ORDERS LEFT").font(Palette.title(11)).foregroundStyle(Palette.dim)
+                HStack(spacing: 8) {
+                    Text("End Turn").font(Palette.title(18))
+                    Image(systemName: "arrow.right.circle.fill").font(.system(size: 18))
+                }
+                .foregroundStyle(Palette.text)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.45, green: 0.38, blue: 0.2)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.accent, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.6), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.return, modifiers: [])
+        .help("Every unit has done what it can. End your turn (↩)")
+        .padding(20)
+    }
+
+    private func reactionPrompt(_ r: PendingReaction) -> some View {
+        let card = vm.combatHand.first { $0.id == r.cardID }
+        return HStack(spacing: 14) {
+            if let card { HQBadge(cost: card.hqCost, size: 34) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text((card?.name ?? "Answer").uppercased() + "?").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                Text(r.kind == .battleBack ? "Your unit held in close combat. Battle back with 1 extra die."
+                                           : "Your unit held under fire. Fire back with 2 extra dice.")
+                    .font(Palette.body(12)).foregroundStyle(Palette.text)
+            }
+            Button("Play it") { vm.react() }
+                .keyboardShortcut("y", modifiers: [])
+                .buttonStyle(.borderedProminent).tint(Color(red: 0.5, green: 0.12, blue: 0.1))
+            Button("Let it pass") { vm.declineReaction() }
+                .keyboardShortcut("n", modifiers: [])
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.82)))
+        .padding(.bottom, 52)
+    }
+
+    /// End of turn: draw a combat card or take HQ, and optionally turn a card in for 1 HQ.
+    private var endTurnChoice: some View {
+        EndTurnChoiceView(vm: vm)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.opacity(0.45))
+            .transition(.opacity)
+    }
+
     private func victoryBanner(_ w: Side) -> some View {
         VStack(spacing: 10) {
+            SideEmblem(side: w, height: 40)
             Text("VICTORY").font(Palette.title(44)).foregroundStyle(Palette.accent)
             Text("\(w.displayName) carries the field.").font(Palette.body(16)).foregroundStyle(Palette.text)
             Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
@@ -401,6 +516,7 @@ struct BattleView: View {
         ZStack {
             Color.black.opacity(0.92)
             VStack(spacing: 14) {
+                SideEmblem(side: vm.state.activeSide, height: 36)
                 Text("PASS CONTROL").font(Palette.title(28)).foregroundStyle(Palette.accent)
                 Text("\(vm.state.activeSide.displayName) to command.").font(Palette.body(16)).foregroundStyle(Palette.text)
                 Button("Reveal hand") { vm.revealHand() }.buttonStyle(.borderedProminent)
@@ -416,5 +532,77 @@ struct BattleView: View {
     private func statRow(_ k: String, _ v: String) -> some View {
         HStack { Text(k).foregroundStyle(Palette.dim); Spacer(); Text(v).foregroundStyle(Palette.text) }
             .font(Palette.body(12))
+    }
+}
+
+/// The end-of-turn panel. Default (Return) is to draw while there is room, else take HQ.
+struct EndTurnChoiceView: View {
+    @ObservedObject var vm: GameViewModel
+    @State private var turnIn: String? = nil
+
+    private var side: Side { vm.state.activeSide }
+    private var logistics: CombatCard? {
+        vm.state.combatPlayedOnOwnTurn ? nil : vm.state.combatHand(side).first { $0.effect == .improvedLogistics }
+    }
+    private var canTurnIn: Bool { !vm.state.combatPlayedOnOwnTurn && !vm.state.combatHand(side).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("END OF TURN").font(Palette.title(20)).foregroundStyle(Palette.accent)
+            Text("Replenish: draw a Combat Card, or take HQ tokens to pay for the cards you hold. You have \(vm.state.hqCount(side)) HQ.")
+                .font(Palette.body(12)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button { vm.confirmEndTurn(EndTurnChoice(takeHQ: false, turnInCardID: turnIn)) } label: {
+                    choiceLabel("Draw a card", vm.canDrawCombatCard ? "\(vm.state.combatHand(side).count)/\(vm.state.rules.combatHandLimit) in hand" : "Hand full")
+                }
+                .disabled(!vm.canDrawCombatCard)
+                .keyboardShortcut(vm.canDrawCombatCard ? KeyEquivalent.return : KeyEquivalent("d"), modifiers: [])
+                Button { vm.confirmEndTurn(EndTurnChoice(takeHQ: true, turnInCardID: turnIn)) } label: {
+                    choiceLabel("Take 2 HQ", "Bank tokens for later")
+                }
+                .keyboardShortcut(vm.canDrawCombatCard ? KeyEquivalent("h") : KeyEquivalent.return, modifiers: [])
+                if let l = logistics, turnIn != l.id {
+                    Button { vm.confirmEndTurn(EndTurnChoice(takeHQ: true, logisticsCardID: l.id)) } label: {
+                        choiceLabel("Take 4 HQ", "Play Improved Logistics")
+                    }
+                    .disabled(turnIn != nil)
+                }
+            }
+            .buttonStyle(.plain)
+            if canTurnIn {
+                Text("ALSO TURN IN A CARD FOR +1 HQ (OPTIONAL)").font(Palette.title(10)).foregroundStyle(Palette.dim)
+                HStack(spacing: 6) {
+                    ForEach(vm.state.combatHand(side)) { c in
+                        Button { turnIn = turnIn == c.id ? nil : c.id } label: {
+                            Text(c.name).font(Palette.body(11))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(turnIn == c.id ? Palette.accent.opacity(0.45) : Color.white.opacity(0.08)))
+                                .foregroundStyle(Palette.text)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Keep playing (Esc)") { vm.endTurnChoiceOpen = false }
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.08, green: 0.08, blue: 0.07).opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1))
+        .shadow(color: .black.opacity(0.7), radius: 20, y: 8)
+    }
+
+    private func choiceLabel(_ title: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Palette.title(15)).foregroundStyle(Palette.text)
+            Text(sub).font(Palette.body(10)).foregroundStyle(Palette.dim)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.45, green: 0.38, blue: 0.2).opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.accent.opacity(0.6), lineWidth: 1))
     }
 }

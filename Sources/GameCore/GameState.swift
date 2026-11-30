@@ -9,6 +9,7 @@ public struct MatchRules: Codable, Sendable {
     public var handSize: Int
     public var medalsToWin: Int
     public var firstSide: Side
+    public var combatHandLimit: Int = 5
 }
 
 /// The complete, authoritative, serialisable game state.
@@ -34,6 +35,15 @@ public struct GameState: Codable, Sendable {
     public var objectives: [ObjectiveHex] = []
     public var objectiveHolders: [Int: Side] = [:]   // objective index -> side currently credited
     public var hq: [Side: Int]
+    // Combat cards: one shared deck and discard pile; each side keeps a hidden hand.
+    public var combatHands: [Side: [CombatCard]] = [:]
+    public var combatDeck: [CombatCard] = []
+    public var combatDiscard: [CombatCard] = []
+    public var combatPlayedOnOwnTurn = false     // the active side has played its one card this turn
+    public var combatPlayedOnEnemyTurn = false   // the other side has played its one reaction this turn
+    public var effects: Set<CombatEffect> = []   // card effects active for the rest of this turn
+    public var attackCount: [Int: Int] = [:]     // attacks made this turn (barrages allow two)
+    public var pendingReaction: PendingReaction? = nil
     public var rng: SeededRNG
     public var log: [String]
     public var history: [Command]         // full command record for replays
@@ -45,6 +55,7 @@ public struct GameState: Codable, Sendable {
     public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
     public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }
+    public func combatHand(_ side: Side) -> [CombatCard] { combatHands[side] ?? [] }
 
     public func sectors(of c: HexCoord, for side: Side) -> [Sector] {
         Sector.allCases.filter { $0.contains(col: c.col, mapWidth: map.width, for: side) }

@@ -59,7 +59,7 @@ let allSectorsCard = [CardDefinition(id: "all", name: "All", text: "", sectors: 
 final class EngineTests: XCTestCase {
 
     func newGame(_ u: [UnitPlacement], rows: [String]? = nil, seed: UInt64 = 1) -> GameState {
-        GameEngine.newGame(scenario: miniScenario(u, rows: rows), seed: seed, cards: allSectorsCard)
+        GameEngine.newGame(scenario: miniScenario(u, rows: rows), seed: seed, cards: allSectorsCard, combatCards: [])
     }
 
     func inf(_ side: Side, _ c: Int, _ r: Int, _ s: Int? = nil) -> UnitPlacement {
@@ -243,7 +243,7 @@ final class EngineTests: XCTestCase {
         var s = GameEngine.newGame(scenario: miniScenario([
             inf(.british, 0, 9), inf(.british, 1, 9),      // left only
             inf(.british, 5, 9), inf(.british, 10, 9),     // centre only, right only
-            inf(.german, 6, 0)]), seed: 1, cards: rif)
+            inf(.german, 6, 0)]), seed: 1, cards: rif, combatCards: [])
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         try GameEngine.apply(.move(unitID: 1, to: HexCoord(0, 8)), to: &s)
         XCTAssertThrowsError(try GameEngine.apply(.move(unitID: 2, to: HexCoord(1, 8)), to: &s)) {
@@ -330,7 +330,7 @@ final class EngineTests: XCTestCase {
     func testTemporaryObjectiveFollowsOccupant() throws {
         var sc = miniScenario([inf(.british, 5, 6), inf(.german, 0, 0)])
         sc.objectiveHexes = [ObjectiveHex(name: "Ruins", col: 5, row: 5, side: nil, permanent: false)]
-        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard, combatCards: [])
         XCTAssertEqual(s.medalCount(.british), 0)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
@@ -347,7 +347,7 @@ final class EngineTests: XCTestCase {
         var sc = miniScenario([inf(.british, 5, 6), inf(.german, 0, 0)])
         sc.medalsToWin = 1
         sc.objectiveHexes = [ObjectiveHex(name: "Hill", col: 5, row: 5, side: .british, permanent: true)]
-        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard, combatCards: [])
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
         XCTAssertEqual(s.winner, .british)
@@ -357,7 +357,7 @@ final class EngineTests: XCTestCase {
         var sc = miniScenario([inf(.german, 5, 4), inf(.british, 0, 10)])
         sc.firstSide = .german
         sc.objectiveHexes = [ObjectiveHex(name: "Trench", col: 5, row: 5, side: .british, permanent: false)]
-        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard)
+        var s = GameEngine.newGame(scenario: sc, seed: 1, cards: allSectorsCard, combatCards: [])
         try GameEngine.apply(.playCard(s.hand(.german)[0].id), to: &s)
         try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 5)), to: &s)
         XCTAssertEqual(s.medalCount(.german), 0)

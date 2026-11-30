@@ -95,9 +95,39 @@ Rulebook confirms forest and buildings: −1 die on the turn of entry, none if t
 | 1 medal per unit eliminated. First to the scenario target wins immediately | ✅ |
 | Objective medals: temporary (lost when the hex is vacated) or permanent; claimable by one side or by either | ✅ Re-checked after every command. Reaching the medal target through an objective wins immediately |
 
+## Combat cards and HQ (`CombatCards.swift`)
+Source: the fan-site page "Combat Cards: Phase of Play and Effect" (28 cards, 39 copies) and the rulebook's HQ section. Twelve cards are implemented (20 copies). The rest need systems that don't exist yet (artillery, tanks, wire, special personnel).
+
+| Rule | Implementation |
+|---|---|
+| One shared deck; discards reshuffle when it runs out | `combatDeck`, `combatDiscard`, `drawCombatCard` |
+| Hand limit 5 | `MatchRules.combatHandLimit` |
+| One card on your own turn, one on the opponent's | `combatPlayedOnOwnTurn`, `combatPlayedOnEnemyTurn` |
+| End of turn: draw 1 card or take 2 HQ | `.endTurnChoosing(EndTurnChoice)`; `.endTurn` = draw if there is room, else HQ |
+| Turn in 1 card for 1 HQ if no card was played this turn | `EndTurnChoice.turnInCardID` |
+| HQ from HQ dice faces | unchanged |
+| Common pool limit on HQ tokens | ⚠ not modelled |
+
+| Card | Copies | HQ ⚠ | Timing | Effect as implemented |
+|---|---|---|---|---|
+| Machine Gun Barrage | 3 | 2 | with command card | Your machine guns roll +1 die and may attack twice; they may not move |
+| Mortar Barrage | 2 | 2 | with command card | Your mortars roll +1 die and may make a second, ranged, attack |
+| Messenger Pigeons | 1 | 2 | with a single-section card | 1 extra unit in each other section |
+| Gas Attack | 1 | 2 | with command card | Your ranged fire this turn: the target can't ignore flags |
+| Three on a Match | 1 | 1 | with command card | 1 die at any enemy unit; Soldier/Burst = 1 hit |
+| Physician | 1 | 0 + 1 per figure | with command card | Restore 1 figure per HQ spent |
+| Stretcher Bearer | 1 | 3 | with command card | Remove any unit; no medal |
+| Hand Grenade | 1 | 1 | with your close combat | +2 dice |
+| Lice | 1 | 1 | with your attack | Target can't ignore flags |
+| Butt & Bayonet | 5 | 1 | reaction to enemy close combat | If the unit is still in its hex, battle back with +1 die |
+| Return Fire | 2 | 1 | reaction to enemy ranged fire | If the unit is still in its hex and not adjacent to an enemy, fire back with +2 dice |
+| Improved Logistics | 1 | 0 | end of turn | Take 4 HQ instead of 2 |
+
+⚠ **HQ costs are placeholders.** The sources checked don't list them. ⚠ Butt & Bayonet and Return Fire are offered whenever the defender holds the card, can pay, and stayed in its hex. Whether the published card also requires the unit to have taken no hits is not verified.
+
 ## Expansion notes (for later phases)
 - **French Army (Exp. 2):** infantry are 4-figure units; MG and mortar teams are 1 weapon plus 3 crew; adds Bombers and other Special Personnel; reserve artillery tokens at strength 2/3 and 4/5 (strength caps HQ spent on targeting dice); bunkers are permanent, stronger than trenches, and adjacent bunkers form a fort; fortified-position/wire markers; French/German medals, including medals placed on the map for objectives. A component list is not a rules source, so verify each item before implementing it.
 - **Saint Chamond tank:** moves up to 2 with a bog-down check per hex. Dice 4 adjacent, then 3/2/1/1 at range 2–5. Deadly hits at ranges 2–3. Always ignores 1 flag. Worth 2 medals. Can join an MG barrage card but not crossfire. Implies `UnitTypeDef` needs a per-unit medal value, flags ignored, Deadly-at-range bands and a movement check.
 
 ## Not yet implemented
-Combat cards (hand limit 5, at most 1 per turn, played in the phase printed on the card), HQ spending, Machine Gun Cross Fire, wire clearing, tactic cards, reserve and off-board artillery (targeting dice bought with HQ, template, bull's-eyes on doubles), No-Man's-Land shelling at setup, special personnel and Bombers, tanks.
+The remaining 16 combat cards, Machine Gun Cross Fire, wire clearing, tactic cards, reserve and off-board artillery (targeting dice bought with HQ, template, bull's-eyes on doubles), No-Man's-Land shelling at setup, special personnel and Bombers, tanks.

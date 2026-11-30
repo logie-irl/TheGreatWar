@@ -23,6 +23,16 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var selectedCardID: String? = nil
     /// True while the opening bombardment plays; the player takes control afterwards.
     @Published private(set) var introPlaying = false
+    /// A combat card waiting for the player to click its target unit.
+    @Published private(set) var targetingCardID: String? = nil
+    /// Hand Grenade / Lice: added to the player's next attack.
+    @Published private(set) var armedCardID: String? = nil
+    /// The end-of-turn choice (draw a combat card or take HQ) is open.
+    @Published var endTurnChoiceOpen = false
+    /// True when none of the player's units can still move or attack this turn.
+    @Published private(set) var outOfOrders = false
+    /// Briefly names a combat card as it is played (by either side).
+    @Published private(set) var cardBanner: String? = nil
     @Published var showGrid = true { didSet { scene.showGrid = showGrid } }
     @Published var animationSpeed: Double = 1 { didSet { scene.animationSpeed = animationSpeed } }
 
@@ -69,8 +79,32 @@ final class GameViewModel: ObservableObject {
     // MARK: Derived
 
     var viewingSide: Side { mode == .vsAI ? humanSide : state.activeSide }
-    var isAITurn: Bool { mode == .vsAI && state.activeSide != humanSide && state.winner == nil }
-    var isHumanTurn: Bool { !isAITurn && state.winner == nil && !introPlaying }
+    var isAITurn: Bool {
+        mode == .vsAI && state.activeSide != humanSide && state.winner == nil && state.pendingReaction?.side != humanSide
+    }
+    /// The AI defender is deciding whether to answer the human's attack.
+    var awaitingEnemyReaction: Bool {
+        mode == .vsAI && state.pendingReaction.map { $0.side != humanSide } ?? false
+    }
+    var isHumanTurn: Bool { !isAITurn && state.winner == nil && !introPlaying && !awaitingEnemyReaction }
+    /// A Butt & Bayonet / Return Fire offer the human must answer (possibly during the enemy's turn).
+    var reactionOffer: PendingReaction? {
+        guard let r = state.pendingReaction, !introPlaying else { return nil }
+        if mode == .vsAI { return r.side == humanSide ? r : nil }
+        return r
+    }
+    /// The combat cards of the player at the screen.
+    var combatHand: [CombatCard] {
+        guard !handHidden else { return [] }
+        return state.combatHand(mode == .vsAI ? humanSide : (state.pendingReaction?.side ?? state.activeSide))
+    }
+    var targetingCard: CombatCard? { targetingCardID.flatMap { id in combatHand.first { $0.id == id } } }
+    var armedCard: CombatCard? { armedCardID.flatMap { id in combatHand.first { $0.id == id } } }
+    /// Valid targets for the card being aimed.
+    var combatTargetIDs: Set<Int> {
+        guard let c = targetingCard else { return [] }
+        return Set(GameEngine.combatTargets(c, in: state).map(\.id))
+    }
     var canPlayCards: Bool {
         isHumanTurn && !handHidden && state.phase == .playCard && viewingSide == state.activeSide
     }
@@ -141,7 +175,11 @@ final class GameViewModel: ObservableObject {
 
     var contextHelp: String {
         if state.winner != nil { return "Start a new battle from the menu." }
+        if reactionOffer != nil { return "Your unit held its ground. You may answer with a combat card, or let it pass." }
+        if awaitingEnemyReaction { return "The enemy is deciding whether to answer your attack…" }
         if isAITurn { return "The enemy is issuing orders…" }
+        if let c = targetingCard { return "\(c.name): click a highlighted unit to target it. Esc to cancel." }
+        if let c = armedCard { return "\(c.name) is armed: your next \(c.timing == .beforeOwnCloseCombat ? "close combat" : "attack") uses it. Click the card again to disarm." }
         switch state.phase {
         case .playCard:
             if selectedCard != nil {
@@ -185,10 +223,83 @@ final class GameViewModel: ObservableObject {
         if let c = selectedCard { playCard(c) }
     }
 
+    /// Open the end-of-turn choice (draw a combat card or take HQ).
     func endTurn() {
+        guard isHumanTurn, state.phase == .act, state.pendingReaction == nil else { return }
+        targetingCardID = nil
+        armedCardID = nil
+        endTurnChoiceOpen = true
+    }
+
+    /// Room to draw another combat card at the end of the turn.
+    var canDrawCombatCard: Bool {
+        state.combatHand(state.activeSide).count < state.rules.combatHandLimit
+            && !(state.combatDeck.isEmpty && state.combatDiscard.isEmpty)
+    }
+
+    func confirmEndTurn(_ choice: EndTurnChoice) {
         guard isHumanTurn else { return }
-        send(.endTurn)
+        endTurnChoiceOpen = false
+        send(.endTurnChoosing(choice))
         if mode == .hotseat && state.winner == nil { handHidden = true }
+    }
+
+    // MARK: Combat cards
+
+    /// Why a combat card can't be used right now (nil if it can).
+    func combatCardBlocker(_ c: CombatCard) -> String? {
+        let side = state.activeSide
+        switch c.timing {
+        case .afterEnemyCloseCombat, .afterEnemyRangedCombat:
+            return "Played when the enemy attacks one of your units and it holds its ground."
+        case .endOfTurn:
+            return "Choose it when you end your turn and take HQ."
+        default: break
+        }
+        guard isHumanTurn else { return "Not your turn." }
+        if state.phase == .playCard { return "Play a Command Card first." }
+        if state.combatPlayedOnOwnTurn { return "You have already played a combat card this turn." }
+        if state.hqCount(side) < c.hqCost { return "Needs \(c.hqCost) HQ (you have \(state.hqCount(side)))." }
+        if c.timing == .withCommand {
+            if !GameEngine.canPlayWithCommand(in: state) { return "Play it with your Command Card, before ordering any unit." }
+            if c.effect == .messengerPigeons {
+                guard let a = state.activeCard, a.sectors.count == 1, a.count < 99, !a.perSector else {
+                    return "Only with a single-section card (Recon, Probe or Attack)."
+                }
+            }
+            if c.effect == .physician && state.hqCount(side) < 1 { return "Needs HQ to spend on recovered figures." }
+            if c.effect.targetsUnit && GameEngine.combatTargets(c, in: state).isEmpty { return "No valid target." }
+        }
+        return nil
+    }
+
+    func useCombatCard(_ c: CombatCard) {
+        if let why = combatCardBlocker(c) { message = why; return }
+        switch c.timing {
+        case .withCommand:
+            if c.effect.targetsUnit {
+                targetingCardID = targetingCardID == c.id ? nil : c.id
+                selectedUnitID = nil
+                refresh()
+            } else {
+                send(.playCombatCard(cardID: c.id, targetID: nil))
+            }
+        case .beforeOwnCloseCombat, .beforeOwnCombat:
+            armedCardID = armedCardID == c.id ? nil : c.id
+            refresh()
+        default:
+            break
+        }
+    }
+
+    func react() {
+        guard let r = reactionOffer else { return }
+        send(.react(cardID: r.cardID))
+    }
+
+    func declineReaction() {
+        guard reactionOffer != nil else { return }
+        send(.declineReaction)
     }
 
     func revealHand() { handHidden = false }
@@ -207,15 +318,37 @@ final class GameViewModel: ObservableObject {
     func deselect() {
         selectedUnitID = nil
         selectedCardID = nil
+        targetingCardID = nil
+        armedCardID = nil
+        endTurnChoiceOpen = false
         refresh()
     }
 
     func hexClicked(_ c: HexCoord) {
-        guard isHumanTurn, !handHidden else { return }
+        guard isHumanTurn, !handHidden, state.pendingReaction == nil else { return }
         if let pa = advanceOffer, c == pa.to { advance(); return }
+        if let card = targetingCard {
+            if let u = state.unit(at: c), combatTargetIDs.contains(u.id) {
+                targetingCardID = nil
+                send(.playCombatCard(cardID: card.id, targetID: u.id))
+            } else {
+                targetingCardID = nil
+                message = "\(card.name) not played."
+                refresh()
+            }
+            return
+        }
         if let sel = selectedUnitID {
             if moves[c] != nil { send(.move(unitID: sel, to: c)); return }
-            if let p = attackPreview(on: c) { send(.attack(unitID: sel, targetID: p.targetID)); return }
+            if let p = attackPreview(on: c) {
+                if let card = armedCard, p.isClose || card.timing == .beforeOwnCombat {
+                    armedCardID = nil
+                    send(.attackWithCard(unitID: sel, targetID: p.targetID, cardID: card.id))
+                } else {
+                    send(.attack(unitID: sel, targetID: p.targetID))
+                }
+                return
+            }
         }
         if let u = state.unit(at: c), u.side == state.activeSide {
             if state.phase == .playCard { message = RuleError.mustPlayCard.localizedDescription; return }
@@ -259,7 +392,7 @@ final class GameViewModel: ObservableObject {
             scene.play(events: events)
             summarise(events)
             message = ""
-            if case .endTurn = cmd { selectedUnitID = nil; save() }
+            if cmd.endsTurn { selectedUnitID = nil; targetingCardID = nil; armedCardID = nil; save() }
             if let id = selectedUnitID, state.pendingAdvance?.unitID != id, state.unit(id) == nil
                 || (GameEngine.legalMoves(for: id, in: state).isEmpty && GameEngine.attackOptions(for: id, in: state).isEmpty) {
                 selectedUnitID = nil
@@ -269,6 +402,34 @@ final class GameViewModel: ObservableObject {
         }
         refresh()
         if isAITurn { runAI() }
+        if awaitingEnemyReaction { runAIReaction() }
+    }
+
+    /// The AI defender answers the human's attack after the dice have landed.
+    private func runAIReaction() {
+        Task { @MainActor in
+            let pause = max(0.3, self.scene.busyRemaining + (self.animationSpeed > 0 ? 0.4 / self.animationSpeed : 0))
+            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            guard self.awaitingEnemyReaction else { return }
+            let cmd = SimpleAI.reaction(in: self.state)
+            do {
+                let events = try GameEngine.apply(cmd, to: &self.state)
+                self.scene.play(events: events)
+                self.summarise(events)
+            } catch {
+                self.message = "AI error: \(error.localizedDescription)"
+                _ = try? GameEngine.apply(.declineReaction, to: &self.state)
+            }
+            self.refresh()
+        }
+    }
+
+    private func showBanner(_ text: String) {
+        cardBanner = text
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if self.cardBanner == text { self.cardBanner = nil }
+        }
     }
 
     private func summarise(_ events: [GameEvent]) {
@@ -287,6 +448,18 @@ final class GameViewModel: ObservableObject {
             case .unitAdvanced(let id, _, _, let fury): parts.append("#\(id) gained ground\(fury ? " and may attack again (Battle Fury)" : "").")
             case .retreatBlocked(let id): parts.append("#\(id) could not retreat (+1 casualty).")
             case .unitDestroyed(let id, _): parts.append("#\(id) destroyed — medal awarded.")
+            case .combatCardPlayed(let side, let name):
+                showBanner("\(side.displayName): \(name)")
+                parts.append("\(side.displayName) plays \(name).")
+            case .combatCardRolled(let name, let t, let f):
+                lastRoll = f.map(DieFace.init(roll:))
+                lastRollClose = false
+                parts.append("\(name) on #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
+            case .unitRecovered(let id, let n): parts.append("#\(id) recovers \(n) figure(s).")
+            case .unitRemoved(let id): parts.append("#\(id) carried from the field — no medal.")
+            case .hqTaken(let side, let n): parts.append("\(side.displayName) takes \(n) HQ.")
+            case .reactionOffered(let side, let d):
+                if mode == .hotseat || side == humanSide { parts.append("#\(d) may answer with a combat card.") }
             default: break
             }
         }
@@ -294,9 +467,17 @@ final class GameViewModel: ObservableObject {
     }
 
     private func refresh() {
+        outOfOrders = computeOutOfOrders()
+        if targetingCard != nil {
+            let targets = state.units.filter { combatTargetIDs.contains($0.id) }.map(\.position)
+            moves = [:]
+            attacks = []
+            scene.sync(state: state, moves: [], targets: Set(targets), selected: nil, sectors: state.activeCard?.sectors ?? [])
+            return
+        }
         if let id = selectedUnitID {
             moves = GameEngine.legalMoves(for: id, in: state)
-            attacks = GameEngine.attackOptions(for: id, in: state)
+            attacks = GameEngine.attackOptions(for: id, in: state, modifiers: AttackModifiers.forCard(armedCard?.effect))
         } else {
             moves = [:]
             attacks = []
@@ -316,6 +497,14 @@ final class GameViewModel: ObservableObject {
                    selected: selectedUnit?.position, sectors: state.activeCard?.sectors ?? [])
     }
 
+    /// Nothing left to do this turn: every unit that could act has neither a move nor an attack.
+    private func computeOutOfOrders() -> Bool {
+        guard isHumanTurn, !handHidden, state.phase == .act, state.pendingAdvance == nil, state.pendingReaction == nil
+        else { return false }
+        let mine = GameEngine.eligibleUnits(in: state).filter { $0.side == state.activeSide }
+        return !mine.contains { !GameEngine.legalMoves(for: $0.id, in: state).isEmpty || !GameEngine.attackOptions(for: $0.id, in: state).isEmpty }
+    }
+
     private func runAI() {
         guard !aiThinking else { return }
         aiThinking = true
@@ -333,7 +522,7 @@ final class GameViewModel: ObservableObject {
                     let events = try GameEngine.apply(cmd, to: &self.state)
                     self.scene.play(events: events)
                     self.summarise(events)
-                    if case .endTurn = cmd { self.save() }
+                    if cmd.endsTurn { self.save() }
                 } catch {
                     self.message = "AI error: \(error.localizedDescription)"
                     break
@@ -341,6 +530,15 @@ final class GameViewModel: ObservableObject {
                 self.refresh()
             }
             self.aiThinking = false
+        }
+    }
+}
+
+extension Command {
+    var endsTurn: Bool {
+        switch self {
+        case .endTurn, .endTurnChoosing: return true
+        default: return false
         }
     }
 }

@@ -16,6 +16,7 @@ final class BattleScene: SKScene {
     private let world = SKNode()
     private let terrainLayer = SKNode()
     private let decalLayer = SKNode()     // persistent marks: blood
+    private let corpseLayer = SKNode()    // the fallen stay where they fell
     private let sectorLayer = SKNode()
     private let gridLayer = SKNode()
     private let sectorLineLayer = SKNode()
@@ -25,6 +26,8 @@ final class BattleScene: SKScene {
     private let fxLayer = SKNode()
     private let cam = SKCameraNode()
     private var unitNodes: [Int: UnitNode] = [:]
+    /// Units carried off (Stretcher Bearer) fade away instead of falling.
+    private var evacuated: Set<Int> = []
     private var map: BattleMap?
     private var selecting = false
     private var lastHover: HexCoord?
@@ -45,7 +48,7 @@ final class BattleScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.10, green: 0.11, blue: 0.09, alpha: 1)
         addChild(world)
-        for (z, layer) in [terrainLayer, decalLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
+        for (z, layer) in [terrainLayer, decalLayer, corpseLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
             layer.zPosition = CGFloat(z * 10)
             world.addChild(layer)
         }
@@ -100,6 +103,8 @@ final class BattleScene: SKScene {
         self.map = map
         terrainLayer.removeAllChildren()
         gridLayer.removeAllChildren()
+        decalLayer.removeAllChildren()
+        corpseLayer.removeAllChildren()
         var rng = SeededRNG(seed: 0xC0FFEE)
         for c in map.allCoords {
             let t = map.terrain(at: c)
@@ -200,9 +205,15 @@ final class BattleScene: SKScene {
         let live = Set(state.units.map(\.id))
         let wait = busyRemaining
         for (id, node) in unitNodes where !live.contains(id) {
-            node.run(.sequence([.wait(forDuration: wait),
-                                .group([.fadeOut(withDuration: dur(0.6)), .scale(to: 0.6, duration: dur(0.6))]),
-                                .removeFromParent()]), withKey: "sync")
+            if evacuated.remove(id) != nil {
+                node.run(.sequence([.wait(forDuration: wait),
+                                    .group([.fadeOut(withDuration: dur(0.8)), .moveBy(x: 0, y: -20, duration: dur(0.8))]),
+                                    .removeFromParent()]), withKey: "sync")
+            } else {
+                // Wiped out: every remaining figure falls and is left lying on the field.
+                node.run(.sequence([.wait(forDuration: wait), .run { [weak node] in node?.fallAll() },
+                                    .wait(forDuration: 0.8), .removeFromParent()]), withKey: "sync")
+            }
             unitNodes[id] = nil
         }
         for u in state.units {
@@ -211,6 +222,7 @@ final class BattleScene: SKScene {
                 node = n
             } else {
                 node = UnitNode(unit: u)
+                node.corpseLayer = corpseLayer
                 node.position = Self.center(u.position)
                 unitLayer.addChild(node)
                 unitNodes[u.id] = node
@@ -298,10 +310,12 @@ final class BattleScene: SKScene {
     func play(events: [GameEvent]) {
         let speed = animationSpeed
         var settle = 0.0
+        var lastShooter = CGPoint.zero
         for e in events {
             switch e {
             case .diceRolled(let a, let t, let rolls):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
+                lastShooter = an.position
                 if speed > 0 {
                     Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: speed)
                     let close = hex(at: an.position).flatMap { ah in hex(at: tn.position).map { ah.distance(to: $0) == 1 } } ?? false
@@ -310,15 +324,40 @@ final class BattleScene: SKScene {
                     holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
                 }
             case .unitHit(let id, let hits, _):
-                // A little blood stays where the unit was hit.
+                // Blood sprays away from the shooter and pools where the unit was hit.
                 guard let n = unitNodes[id] else { continue }
                 let p = n.position
-                let layer = decalLayer
-                decalLayer.run(.sequence([.wait(forDuration: settle), .run { BloodArt.splatter(at: p, amount: hits, in: layer) }]))
+                let dir = CGVector(dx: p.x - lastShooter.x, dy: p.y - lastShooter.y)
+                let decals = decalLayer, fx = fxLayer
+                decalLayer.run(.sequence([.wait(forDuration: settle), .run {
+                    BloodArt.spray(at: p, hits: hits, away: dir, in: fx, speed: speed)
+                    BloodArt.splatter(at: p, amount: hits, in: decals)
+                }]))
             case .unitDestroyed(let id, _):
+                if let n = unitNodes[id] {
+                    let p = n.position, layer = fxLayer, decals = decalLayer, side = n.side
+                    fxLayer.run(.sequence([.wait(forDuration: settle), .run {
+                        BloodArt.gore(at: p, in: layer, decals: decals, speed: speed)
+                        BloodArt.droppedHelmet(side, at: p, in: decals)
+                        if speed > 0 { Effects.smokePuff(at: p, in: layer, speed: speed) }
+                    }]))
+                }
+            case .unitRemoved(let id):
+                evacuated.insert(id)
+            case .unitRecovered(let id, _):
                 if speed > 0, let n = unitNodes[id] {
-                    let p = n.position, layer = fxLayer
-                    fxLayer.run(.sequence([.wait(forDuration: settle), .run { Effects.smokePuff(at: p, in: layer, speed: speed) }]))
+                    Effects.puff(at: n.position, in: fxLayer, speed: speed, count: 5,
+                                 color: SKColor(red: 0.95, green: 0.95, blue: 0.9, alpha: 1), rise: 24, size: 10...16)
+                }
+            case .combatCardRolled(_, let t, let rolls):
+                // Three on a Match: a sniper's single die thrown at the target.
+                guard let tn = unitNodes[t] else { continue }
+                lastShooter = CGPoint(x: tn.position.x, y: tn.position.y + (tn.side == .german ? 200 : -200))
+                if speed > 0 {
+                    Effects.tracer(from: lastShooter, to: tn.position, delay: 0, width: 1.2, in: fxLayer, speed: speed)
+                    DiceArt.roll(rolls, from: lastShooter, to: tn.position, close: false, in: fxLayer, speed: speed)
+                    settle = DiceArt.settleTime(speed: speed) + 0.15 / speed
+                    holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
                 }
             default: break
             }

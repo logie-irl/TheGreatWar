@@ -1,0 +1,142 @@
+import AppKit
+import SpriteKit
+import SwiftUI
+import GameCore
+
+/// National emblems, drawn in code: the Union Jack for the British and the Iron Cross for the Germans.
+/// Both designs are public domain. Rendered once to images and shared by SpriteKit and SwiftUI.
+enum Emblems {
+    /// The British flag (2:1).
+    static let unionJack: NSImage = render(size: CGSize(width: 60, height: 30), scale: 4) { ctx, r in drawUnionJack(ctx, r) }
+    /// The Iron Cross on its own (square, transparent background).
+    static let ironCross: NSImage = render(size: CGSize(width: 40, height: 40), scale: 4) { ctx, r in drawIronCross(ctx, r) }
+    /// A German field flag: the Iron Cross on white (2:1, to match the British flag on the battlefield).
+    static let germanFlag: NSImage = render(size: CGSize(width: 60, height: 30), scale: 4) { ctx, r in
+        ctx.setFillColor(CGColor(red: 0.94, green: 0.93, blue: 0.88, alpha: 1))
+        ctx.fill(r)
+        drawIronCross(ctx, CGRect(x: r.midX - 13, y: r.midY - 13, width: 26, height: 26))
+        ctx.setStrokeColor(CGColor(gray: 0.3, alpha: 0.6))
+        ctx.setLineWidth(0.8)
+        ctx.stroke(r.insetBy(dx: 0.4, dy: 0.4))
+    }
+
+    /// The emblem used in the interface for a side.
+    static func emblem(_ side: Side) -> NSImage { side == .british ? unionJack : ironCross }
+    /// The flag a unit carries on the battlefield.
+    static func flag(_ side: Side) -> NSImage { side == .british ? unionJack : germanFlag }
+
+    static let unionJackTexture = SKTexture(image: unionJack)
+    static let germanFlagTexture = SKTexture(image: germanFlag)
+    static func flagTexture(_ side: Side) -> SKTexture { side == .british ? unionJackTexture : germanFlagTexture }
+
+    // MARK: Drawing
+
+    private static func render(size: CGSize, scale: CGFloat, draw: @escaping (CGContext, CGRect) -> Void) -> NSImage {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        if let g = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = g
+            draw(g.cgContext, CGRect(origin: .zero, size: size))
+            g.flushGraphics()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    /// Union Jack on a 60×30 grid: blue field, white saltire with counterchanged red saltire,
+    /// white-fimbriated red cross.
+    private static func drawUnionJack(_ ctx: CGContext, _ r: CGRect) {
+        let sx = r.width / 60, sy = r.height / 30
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * sx, y: r.minY + y * sy) }
+        let blue = CGColor(red: 0.00, green: 0.14, blue: 0.41, alpha: 1)
+        let red = CGColor(red: 0.78, green: 0.06, blue: 0.18, alpha: 1)
+        let white = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.saveGState()
+        ctx.clip(to: r)
+        ctx.setFillColor(blue)
+        ctx.fill(r)
+        // White saltire.
+        ctx.setStrokeColor(white)
+        ctx.setLineWidth(6 * sy)
+        ctx.strokeLineSegments(between: [pt(0, 0), pt(60, 30), pt(0, 30), pt(60, 0)])
+        // Red saltire, offset in each quarter (counterchanged), clipped to that quarter.
+        let centre = pt(30, 15)
+        for corner in [pt(0, 0), pt(60, 0), pt(60, 30), pt(0, 30)] {
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: min(corner.x, centre.x), y: min(corner.y, centre.y),
+                                width: abs(corner.x - centre.x), height: abs(corner.y - centre.y)))
+            let dx = corner.x - centre.x, dy = corner.y - centre.y
+            let len = max(0.001, hypot(dx, dy))
+            // Rotate the offset the same way in every quarter: a pinwheel, as on the real flag.
+            let off = CGPoint(x: -dy / len * sy, y: dx / len * sy)   // y-up: hoist-top red sits below the diagonal
+            ctx.setStrokeColor(red)
+            ctx.setLineWidth(2 * sy)
+            ctx.strokeLineSegments(between: [CGPoint(x: centre.x + off.x - dx, y: centre.y + off.y - dy),
+                                             CGPoint(x: corner.x + off.x + dx, y: corner.y + off.y + dy)])
+            ctx.restoreGState()
+        }
+        // White cross, then red cross.
+        ctx.setFillColor(white)
+        ctx.fill(CGRect(x: r.minX + 25 * sx, y: r.minY, width: 10 * sx, height: r.height))
+        ctx.fill(CGRect(x: r.minX, y: r.minY + 10 * sy, width: r.width, height: 10 * sy))
+        ctx.setFillColor(red)
+        ctx.fill(CGRect(x: r.minX + 27 * sx, y: r.minY, width: 6 * sx, height: r.height))
+        ctx.fill(CGRect(x: r.minX, y: r.minY + 12 * sy, width: r.width, height: 6 * sy))
+        ctx.restoreGState()
+    }
+
+    /// Cross pattée: black arms flaring from a narrow centre, with a white border.
+    private static func drawIronCross(_ ctx: CGContext, _ r: CGRect) {
+        func cross(scale k: CGFloat) -> CGPath {
+            let c = CGPoint(x: r.midX, y: r.midY)
+            let L = r.width * 0.5 * k          // arm length
+            let inner = r.width * 0.08 * k     // half-width at the centre
+            let outer = r.width * 0.25 * k     // half-width at the end
+            let p = CGMutablePath()
+            // Build one arm pointing up, then rotate it four times.
+            for i in 0..<4 {
+                let t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: CGFloat(i) * .pi / 2)
+                let arm = CGMutablePath()
+                arm.move(to: CGPoint(x: -inner, y: inner))
+                arm.addQuadCurve(to: CGPoint(x: -outer, y: L), control: CGPoint(x: -inner * 1.1, y: L * 0.75))
+                arm.addLine(to: CGPoint(x: outer, y: L))
+                arm.addQuadCurve(to: CGPoint(x: inner, y: inner), control: CGPoint(x: inner * 1.1, y: L * 0.75))
+                arm.closeSubpath()
+                p.addPath(arm, transform: t)
+            }
+            p.addRect(CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
+            return p
+        }
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 0)
+        ctx.addPath(cross(scale: 1))
+        ctx.setFillColor(CGColor(red: 0.96, green: 0.95, blue: 0.90, alpha: 1))
+        ctx.fillPath()
+        ctx.addPath(cross(scale: 0.80))
+        ctx.setFillColor(CGColor(red: 0.06, green: 0.06, blue: 0.06, alpha: 1))
+        ctx.fillPath()
+        ctx.restoreGState()
+    }
+}
+
+/// SwiftUI view of a side's emblem. The Union Jack is drawn 2:1; the Iron Cross square.
+struct SideEmblem: View {
+    let side: Side
+    var height: CGFloat = 14
+    var body: some View {
+        Image(nsImage: Emblems.emblem(side))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: side == .british ? height * 2 : height * 1.15, height: side == .british ? height : height * 1.15)
+            .overlay {
+                if side == .british { Rectangle().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5) }
+            }
+            .shadow(color: .black.opacity(0.5), radius: 1, y: 0.5)
+            .accessibilityLabel(side == .british ? "Union Jack" : "Iron Cross")
+    }
+}

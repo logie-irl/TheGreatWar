@@ -48,6 +48,16 @@ Read `ARCHITECTURE.md` first. Hard rules:
 
 - **Card hit-testing bug:** in `HandColumn`, `contentShape` and the gestures were attached after `.offset`, so every card's hit area stayed at the top slot and hovers, clicks and drags went to the wrong card. Fixed by attaching them before `.offset` and `.zIndex`.
 
+### 2026-11-30: session 2, continued (combat cards, gore, flags)
+- GitHub remote: https://github.com/logie-irl/TheGreatWar (was empty; full local history pushed).
+- **Combat cards and the HQ economy** (`CombatCards.swift`, `GameEngine` "Attacks and combat cards" section). One shared 20-card deck, 2 dealt to each side, hand limit 5. One card on your own turn and one on the enemy's. End of turn: draw a card or take 2 HQ (4 with Improved Logistics), and optionally turn in a card for +1 HQ if none was played. Reactions (Butt & Bayonet, Return Fire) set `pendingReaction`, which blocks every command except `.react`/`.declineReaction`. `.endTurn` still works and picks a default (draw if there is room, else HQ).
+- **HQ costs are placeholders (⚠).** The published card lists don't print them; ask the user to read the costs off their physical cards.
+- The AI uses combat cards (`SimpleAI.combatCardChoice`, `withAttackCard`, `reaction`, `endTurnCommand`).
+- UI: a "Combat cards · N HQ" sidebar section (hover to read big, click to play/aim/arm); a reaction prompt (Y/N); an end-of-turn choice panel; a "No orders left: End Turn" button that pops up when no unit can move or attack (`outOfOrders`); a banner naming each combat card as it is played.
+- Gore: bodies stay on the field (`corpseLayer`, capped at 160 nodes); blood sprays away from the shooter; bigger pools and smears; a burst and a dropped helmet when a unit is wiped out. Stretcher Bearer removals fade instead of falling.
+- Flags: `Emblems.swift` draws the Union Jack and the Iron Cross in code. Each unit carries its colours on a staff (German flag = Iron Cross on white); `SideEmblem` is used in the top bar, the unit panel, the victory banner and the hotseat curtain.
+- **Uncompiled.** The new tests are in `Tests/GameCoreTests/CombatCardTests.swift`. The old tests pass `combatCards: []` so random reactions can't interfere.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
@@ -58,4 +68,5 @@ Read `ARCHITECTURE.md` first. Hard rules:
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.
 2. Play a full game against the AI and note problems.
-3. Phase 2 remaining: Machine Gun Cross Fire, wire clearing, tactic cards, combat cards (40 cards, about 12 timing windows) and the HQ economy, reserve artillery.
+3. Phase 2 remaining: Machine Gun Cross Fire, wire clearing, tactic cards, the other 16 combat cards (the ones that need artillery, tanks, wire or special personnel), reserve artillery.
+4. Replace the placeholder combat-card HQ costs with the real ones from the user's cards.

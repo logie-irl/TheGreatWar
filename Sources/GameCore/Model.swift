@@ -192,16 +192,21 @@ public enum CardLibrary {
 
 // MARK: - Commands, events, errors
 
-public enum Command: Codable, Sendable {
+public enum Command: Codable, Sendable, Equatable {
     case playCard(String)
     case move(unitID: Int, to: HexCoord)
     case attack(unitID: Int, targetID: Int)
+    case attackWithCard(unitID: Int, targetID: Int, cardID: String)   // Hand Grenade / Lice
+    case playCombatCard(cardID: String, targetID: Int?)               // cards played with the command card
+    case react(cardID: String)                                        // Butt & Bayonet / Return Fire
+    case declineReaction
+    case endTurnChoosing(EndTurnChoice)
     case advance(unitID: Int)      // accept Gaining Ground
     case holdGround                // decline Gaining Ground
     case endTurn
 }
 
-public enum GameEvent: Codable, Sendable {
+public enum GameEvent: Codable, Sendable, Equatable {
     case cardPlayed(side: Side, card: String)
     case unitOrdered(id: Int)
     case unitMoved(id: Int, from: HexCoord, to: HexCoord)
@@ -217,6 +222,14 @@ public enum GameEvent: Codable, Sendable {
     case objectiveLost(name: String, side: Side)
     case turnEnded(side: Side)
     case gameWon(side: Side)
+    case combatCardPlayed(side: Side, card: String)
+    case combatCardDrawn(side: Side)
+    case hqTaken(side: Side, amount: Int)
+    case cardTurnedIn(side: Side)
+    case combatCardRolled(card: String, target: Int, faces: [Int])
+    case unitRecovered(id: Int, figures: Int)
+    case unitRemoved(id: Int)
+    case reactionOffered(side: Side, defender: Int)
 
     public var description: String {
         switch self {
@@ -233,6 +246,14 @@ public enum GameEvent: Codable, Sendable {
         case .unitAdvanced(let id, _, _, let fury): return "Unit #\(id) gains ground\(fury ? " — Battle Fury!" : ".")"
         case .objectiveTaken(let n, let s): return "\(s.displayName) takes \(n) (+1 medal)."
         case .objectiveLost(let n, let s): return "\(s.displayName) loses \(n) (−1 medal)."
+        case .combatCardPlayed(let s, let c): return "\(s.displayName) plays combat card: \(c)."
+        case .combatCardDrawn(let s): return "\(s.displayName) draws a combat card."
+        case .hqTaken(let s, let n): return "\(s.displayName) takes \(n) HQ."
+        case .cardTurnedIn(let s): return "\(s.displayName) turns in a combat card for 1 HQ."
+        case .combatCardRolled(let c, let t, let f): return "\(c) on #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
+        case .unitRecovered(let id, let n): return "Unit #\(id) recovers \(n) figure(s)."
+        case .unitRemoved(let id): return "Unit #\(id) is carried from the field."
+        case .reactionOffered(let s, let d): return "\(s.displayName) may respond with unit #\(d)."
         case .turnEnded(let s): return "\(s.displayName) ends their turn."
         case .gameWon(let s): return "\(s.displayName) win the battle!"
         }
@@ -243,6 +264,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
     case gameOver, cardAlreadyPlayed, mustPlayCard, cardNotInHand
     case notYourUnit, cannotOrder, illegalMove, illegalTarget, noLineOfSight
     case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted, noAdvance
+    case notInHand, notEnoughHQ, wrongTiming, combatCardAlreadyPlayed, invalidTarget, reactionPending, noReaction, handFull
 
     public var errorDescription: String? {
         switch self {
@@ -261,6 +283,14 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .mustCloseCombat: return "A unit adjacent to the enemy may only attack an adjacent unit."
         case .battleStarted: return "All movement must be finished before any battle begins."
         case .noAdvance: return "No unit may gain ground right now."
+        case .notInHand: return "That combat card is not in your hand."
+        case .notEnoughHQ: return "Not enough HQ tokens to play that card."
+        case .wrongTiming: return "That card can't be played at this moment."
+        case .combatCardAlreadyPlayed: return "Only one combat card may be played per turn (and one in reaction)."
+        case .invalidTarget: return "That is not a valid target for this card."
+        case .reactionPending: return "Waiting for the defender to respond."
+        case .noReaction: return "There is nothing to respond to."
+        case .handFull: return "Your combat card hand is full."
         }
     }
 }

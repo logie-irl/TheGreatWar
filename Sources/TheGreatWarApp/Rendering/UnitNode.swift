@@ -12,6 +12,9 @@ final class UnitNode: SKNode {
     private var figures: [SKNode] = []
     private let ring: SKShapeNode
     private let orderedMark: SKShapeNode
+    /// Where fallen figures are left lying (the battlefield's corpse layer).
+    weak var corpseLayer: SKNode?
+    private var flagStaff: SKNode?
 
     /// Formation slots (index 0 is the weapon for weapon teams).
     private static let infantrySlots: [CGPoint] = [CGPoint(x: -11, y: 7), CGPoint(x: 10, y: 8), CGPoint(x: -9, y: -9), CGPoint(x: 12, y: -8)]
@@ -36,6 +39,23 @@ final class UnitNode: SKNode {
         ring.fillColor = .clear
         ring.position = CGPoint(x: 0, y: -4)
         addChild(ring)
+
+        // The unit's colours on a short staff behind the formation: Union Jack or Iron Cross flag.
+        let staff = SKShapeNode(rect: CGRect(x: -0.6, y: 0, width: 1.2, height: 30))
+        staff.fillColor = SKColor(red: 0.30, green: 0.22, blue: 0.13, alpha: 1)
+        staff.strokeColor = .clear
+        staff.position = CGPoint(x: 3, y: 2)
+        staff.zPosition = -1
+        addChild(staff)
+        let flag = SKSpriteNode(texture: Emblems.flagTexture(side), size: CGSize(width: 16, height: 8))
+        flag.anchorPoint = CGPoint(x: 0, y: 1)
+        flag.position = CGPoint(x: 0.6, y: 30)
+        flag.zPosition = 0.1
+        staff.addChild(flag)
+        let wave = SKAction.sequence([.scaleX(to: 0.86, duration: 0.8), .scaleX(to: 1.0, duration: 0.8)])
+        wave.timingMode = .easeInEaseOut
+        flag.run(.sequence([.wait(forDuration: Double(unit.id % 7) * 0.13), .repeatForever(wave)]))
+        flagStaff = staff
 
         addChild(figuresLayer)
 
@@ -109,12 +129,45 @@ final class UnitNode: SKNode {
         strength = unit.strength
     }
 
+    /// Every remaining figure falls (the unit was wiped out).
+    func fallAll() {
+        for f in figures { topple(f) }
+        figures.removeAll()
+        strength = 0
+        ring.isHidden = true
+        // The colours fall with the last man.
+        flagStaff?.run(.group([.rotate(byAngle: -.pi / 2.2, duration: 0.5), .fadeAlpha(to: 0.0, duration: 1.2)]))
+        orderedMark.isHidden = true
+    }
+
+    /// A figure is hit: it jerks back and falls, and the body stays on the battlefield.
     private func topple(_ f: SKNode) {
         f.removeAllActions()
         let side: CGFloat = f.position.x >= 0 ? -1 : 1
-        let fall = SKAction.group([.rotate(byAngle: side * .pi / 2, duration: 0.35),
-                                   .moveBy(x: -side * 4, y: -4, duration: 0.35)])
+        let jerk = SKAction.moveBy(x: side * -2, y: 3, duration: 0.06)
+        let fall = SKAction.group([.rotate(byAngle: side * .pi / 2 * .random(in: 0.85...1.1), duration: 0.35),
+                                   .moveBy(x: -side * 5, y: -6, duration: 0.35)])
         fall.timingMode = .easeIn
-        f.run(.sequence([fall, .wait(forDuration: 0.9), .fadeOut(withDuration: 0.6), .removeFromParent()]))
+        guard let layer = corpseLayer else {
+            f.run(.sequence([jerk, fall, .wait(forDuration: 0.9), .fadeOut(withDuration: 0.6), .removeFromParent()]))
+            return
+        }
+        f.run(.sequence([jerk, fall, .run { [weak f, weak layer] in
+            guard let f, let layer, f.parent != nil else { return }
+            f.move(toParent: layer)
+            f.zPosition = 0
+            f.alpha = 0.78
+            let pool = SKShapeNode(ellipseOf: CGSize(width: CGFloat.random(in: 10...16), height: CGFloat.random(in: 5...8)))
+            pool.fillColor = BloodArt.blood.withAlphaComponent(0.7)
+            pool.strokeColor = .clear
+            pool.position = CGPoint(x: f.position.x + .random(in: -3...3), y: f.position.y - 3)
+            pool.setScale(0.2)
+            layer.addChild(pool)
+            f.removeFromParent()
+            layer.addChild(f)          // body on top of its own pool
+            pool.run(.scale(to: 1, duration: 1.4))
+            // Keep the field readable: the oldest bodies fade once there are many.
+            while layer.children.count > 160 { layer.children.first?.removeFromParent() }
+        }]))
     }
 }

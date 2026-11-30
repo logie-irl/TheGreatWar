@@ -18,8 +18,9 @@ public enum SimpleAI {
     public static func nextCommand(in s: GameState, weights w: Weights = Weights()) -> Command? {
         guard s.winner == nil else { return nil }
         let me = s.activeSide
+        if s.pendingReaction != nil { return reaction(in: s) }
         let enemies = s.units.filter { $0.side != me }
-        guard !enemies.isEmpty else { return .endTurn }
+        guard !enemies.isEmpty else { return endTurnCommand(in: s) }
 
         if let pa = s.pendingAdvance, let u = s.unit(pa.unitID), u.side == me {
             return shouldAdvance(pa, unit: u, in: s) ? .advance(unitID: u.id) : .holdGround
@@ -30,6 +31,8 @@ public enum SimpleAI {
             guard let best = hand.max(by: { cardScore($0, s, me, enemies) < cardScore($1, s, me, enemies) }) else { return nil }
             return .playCard(best.id)
         }
+
+        if GameEngine.canPlayWithCommand(in: s), let c = combatCardChoice(in: s, enemies: enemies) { return c }
 
         // All movement precedes all battle, so moves are chosen first; attacks are
         // only issued once no worthwhile move remains.
@@ -42,7 +45,7 @@ public enum SimpleAI {
         }
 
         for u in s.units where u.side == me && GameEngine.canAct(u, in: s)
-            && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id)) {
+            && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id) || GameEngine.barrageSecondAttack(u, in: s)) {
             let baseExposure = exposure(of: u, at: u.position, in: s)
             let (fireHere, target) = bestAttack(for: u, at: u.position, movedCost: nil, in: s)
             if let target, fireHere > w.minAttack {
@@ -67,7 +70,88 @@ public enum SimpleAI {
                 if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
             }
         }
-        return bestMove?.command ?? best?.command ?? .endTurn
+        if let m = bestMove?.command { return m }
+        if let b = best?.command { return withAttackCard(b, in: s) }
+        return endTurnCommand(in: s)
+    }
+
+    // MARK: Combat cards
+
+    /// Answer a pending Butt & Bayonet / Return Fire offer: react if the HQ can be spared.
+    public static func reaction(in s: GameState) -> Command {
+        guard let r = s.pendingReaction,
+              let card = s.combatHand(r.side).first(where: { $0.id == r.cardID }),
+              s.hqCount(r.side) >= card.hqCost,
+              let d = s.unit(r.defenderID), let a = s.unit(r.attackerID),
+              GameEngine.preview(attacker: d, target: a, in: s) != nil else { return .declineReaction }
+        return .react(cardID: r.cardID)
+    }
+
+    /// End of turn: draw while the combat hand is thin, otherwise bank HQ (using Improved Logistics if held).
+    static func endTurnCommand(in s: GameState) -> Command {
+        let me = s.activeSide
+        let hand = s.combatHand(me)
+        let canDraw = hand.count < s.rules.combatHandLimit && !(s.combatDeck.isEmpty && s.combatDiscard.isEmpty)
+        if canDraw && (hand.count < 2 || s.hqCount(me) >= 4) { return .endTurnChoosing(EndTurnChoice(takeHQ: false)) }
+        if !s.combatPlayedOnOwnTurn, let l = hand.first(where: { $0.effect == .improvedLogistics }) {
+            return .endTurnChoosing(EndTurnChoice(takeHQ: true, logisticsCardID: l.id))
+        }
+        return .endTurnChoosing(EndTurnChoice(takeHQ: true))
+    }
+
+    /// A "with your command card" play worth its HQ, if any.
+    static func combatCardChoice(in s: GameState, enemies: [BattleUnit]) -> Command? {
+        let me = s.activeSide
+        let hq = s.hqCount(me)
+        var best: (Double, Command)?
+        func offer(_ v: Double, _ c: Command) { if v > 0.6, best == nil || v > best!.0 { best = (v, c) } }
+        let mine = s.units.filter { $0.side == me }
+        for card in s.combatHand(me) where card.timing == .withCommand && card.hqCost <= hq {
+            let cost = Double(card.hqCost) * 0.35
+            switch card.effect {
+            case .machineGunBarrage, .mortarBarrage:
+                let kind: UnitKind = card.effect == .machineGunBarrage ? .machineGun : .mortar
+                let shooters = mine.filter { $0.kind == kind && GameEngine.canAct($0, in: s) && !GameEngine.attackOptions(for: $0.id, in: s).isEmpty }
+                offer(Double(shooters.count) * 1.2 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+            case .threeOnAMatch:
+                if let t = enemies.min(by: { $0.strength < $1.strength }) {
+                    offer((t.strength == 1 ? 1.4 : 0.6) - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
+            case .physician:
+                if let t = mine.max(by: { $0.kind.def.maxStrength - $0.strength < $1.kind.def.maxStrength - $1.strength }),
+                   t.kind.def.maxStrength - t.strength >= 2, hq >= card.hqCost + 2 {
+                    offer(Double(t.kind.def.maxStrength - t.strength) * 0.5, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
+            case .stretcherBearer:
+                // Remove a strong enemy sitting on an objective, or rescue a nearly-dead unit before it yields a medal.
+                if let t = enemies.first(where: { e in s.objectives.contains { $0.coord == e.position } }) {
+                    offer(2.0 + Double(t.strength) * 0.2 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
+            case .gasAttack:
+                let ready = mine.filter { GameEngine.canAct($0, in: s) && $0.kind != .infantry }
+                offer(Double(ready.count) * 0.4 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+            case .messengerPigeons:
+                if let c = s.activeCard, c.sectors.count == 1, c.count < 99, !c.perSector {
+                    offer(1.0 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+                }
+            default: break
+            }
+        }
+        return best?.1
+    }
+
+    /// Upgrade an attack with Hand Grenade (close) or Lice (target in cover) when affordable.
+    static func withAttackCard(_ c: Command, in s: GameState) -> Command {
+        guard case .attack(let uid, let tid) = c, !s.combatPlayedOnOwnTurn,
+              let u = s.unit(uid), let t = s.unit(tid) else { return c }
+        let me = s.activeSide
+        let close = u.position.distance(to: t.position) == 1
+        let flags = close ? s.map.terrain(at: t.position).rules.ignoreFlagsClose : s.map.terrain(at: t.position).rules.ignoreFlagsRanged
+        for card in s.combatHand(me) where card.hqCost <= s.hqCount(me) {
+            if card.effect == .handGrenade && close { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
+            if card.effect == .lice && flags > 0 { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
+        }
+        return c
     }
 
     /// Advance when it earns a Battle Fury attack on an adjacent enemy, or the new hex is at least as safe.
