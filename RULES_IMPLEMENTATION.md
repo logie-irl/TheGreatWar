@@ -20,7 +20,7 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 |---|---|
 | Play card → order → move → battle → end turn; no movement once battle begins | ✅ Battle begins with the first unit combat or the reserve artillery (`battleStarted`) |
 | One shared command deck and discard pile | ✅ (was one deck per side before 2026-11-30) |
-| End of turn: discard the command card, draw a new one, then draw a combat card or take 2 HQ; turn in one combat card for 1 HQ if none was played | ✅ |
+| End of turn: discard the command card, draw a new one, then draw a combat card or take 2 HQ; turn in one combat card for 1 HQ if none was played. Recon Left/Centre/Right: draw two, keep one. Strike First's player draws first | ✅ |
 | Recon cards: draw two, keep one (only one if a Time Pressure medal is taken) | ✅ `pendingReconDraw`, `.keepCommandCard` |
 | Starting assets per side: command cards, combat cards, HQ, reserve artillery strength | ✅ `SideAssets` |
 
@@ -29,7 +29,7 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 |---|---|
 | Section cards: Recon/Probe/Attack 1/2/3, Assault all, Recon in Force, Forward, Out Flanked | ✅ ⚠ Copies per card are assumed (verify against the deck) |
 | Assault and Forward order battlefield units only (not the reserve artillery) | ✅ |
-| Tactic cards (18): Artillery Bombard ×2, Big Show, Counter Attack ×2, Direct From HQ ×3, Infantry Assault ×3, Replacements, Rush & Rotation, Strike First, Storm of Fire ×3, Whistles & Bugle Calls | ❌ Not in the deck yet: the deck is the 40 section cards. **This is the largest remaining gap for "matches the book"** |
+| Tactic cards (18 copies, 10 titles): Artillery Bombard ×2, Big Show, Counter Attack ×2, Direct From HQ ×3, Infantry Assault ×3, Replacements, Rush & Rotation, Strike First, Storm of Fire ×3, Whistles & Bugle Calls | ✅ 2026-11-30. The deck is the full 58 cards (40 section + 18 tactic). Orders are tracked as allowances (`Orders.swift`); a unit on a section line counts once, for either section |
 
 ## Battle dice and combat
 | Rule | Status |
@@ -55,7 +55,7 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 ## Reserve artillery (rulebook pp. 21–23)
 | Rule | Status |
 |---|---|
-| Ordered with one order of a section card (target hex in that section), or by Artillery Bombard | ✅ section cards · ❌ Artillery Bombard (tactic card) |
+| Ordered with one order of a section card (target hex in that section), or by Artillery Bombard | ✅ section cards · ✅ Artillery Bombard (two attacks, HQ paid for the larger one only) |
 | Always the first to battle; no range or LOS limit; any hex | ✅ |
 | Spend up to *strength* HQ, 1 targeting die each | ✅ |
 | Template: target hex plus 1–6 clockwise, arrow toward the enemy baseline | ✅ `templateHexes` |
@@ -92,25 +92,32 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 | Turn Start Temporary Majority (group) | ✅ `majority` (absolute majority = more hexes than the opponent) |
 | Permanent / Turn Start Permanent | ✅ |
 | Line chains ("second line, provided the first is also held") | ✅ `requires` |
-| Breakthrough: exit from the enemy baseline (counts as one hex of movement) | ✅ `.exitBattlefield` ⚠ Rush & Rotation exclusion waits for tactic cards |
+| Breakthrough: exit from the enemy baseline (counts as one hex of movement) | ✅ `.exitBattlefield` ✅ not allowed under Rush & Rotation or Storm of Fire |
 | Time Pressure: after a Recon card, a medal instead of the second card (not the winning medal) | ✅ `.takeTimePressureMedal` |
 
 ## Combat cards
-Twelve of the rulebook's combat cards plus Battle Fury are implemented (22 cards in the deck). ⚠ **HQ costs and copy counts are placeholders**: the rulebook lists each card's phase of play but not its cost.
+All 29 titles (40 cards) are in the deck, from the owner's inventory of the PSC base game (2026-11-30). Costs and copies are checked by `DeckTests`. Rules text on the cards is our own paraphrase.
 
-| Card | Phase (rulebook p. 25–27) | As implemented |
-|---|---|---|
-| Machine Gun Barrage, Mortar Barrage | with the command card | +1 die and a second attack; barraging MGs don't move |
-| Messenger Pigeons | with the command card | 1 extra unit in each other section with a single-section card |
-| Gas Attack | with the command card | ranged targets cannot ignore flags |
-| Three on a Match, Physician, Stretcher Bearer | before ordering units | sniper die / recover figures for HQ / remove a unit, no medal |
-| Hand Grenade | declaring a close combat | +2 dice |
-| Lice | before your combat roll | target cannot ignore flags |
-| Butt & Bayonet | after the enemy's close combat | battle back +1 die; that unit cannot gain ground |
-| Return Fire | after the enemy's ranged combat | fire back +2 dice |
-| Improved Logistics | end of turn, taking HQ | 4 HQ instead of 2 |
-| Battle Fury | after a successful close combat | gain ground and close combat once more |
-| Advance Over The Top, Box Barrage, Counter Intelligence, Combat Card Espionage, Mata Hari Spy, Trench Raid, Reposition, Short Supply, Tactician, Body Armour, Hold at All Costs, Lost Messenger, Shell Shortage, Surprise Ambush, Trench Foot, Wire Cutters | various | ❌ |
+| Rule | Status |
+|---|---|
+| One shared deck and discard pile; hand limit 5 (scenario may override with `combatHandLimit`); reshuffle own discards when empty | ✅ |
+| One combat card per player per turn (active player and defender each); Counter Intelligence lets the recovered card be played as well | ✅ |
+| HQ must be held when the card is committed and is spent once; Lost Messenger returns the opponent's combat card unpaid | ✅ |
+| Reaction windows pause play for Play / Pass at the real decision point: enemy Command card (Hold at All Costs, Lost Messenger), close combat declared (Surprise Ambush, and the Strike First command card), unit moved (Trench Foot), ranged roll (Body Armour), after close combat (Butt & Bayonet), after ranged fire (Return Fire), artillery declared (Shell Shortage) | ✅ `PendingReaction.Window` |
+| Conflicting flag effects: the later card wins (Gas Attack → Hold at All Costs → Lice) | ✅ |
+| End of turn: optional turn-in for 1 HQ if no card was played; then draw 1 card or take 2 HQ (4 with Improved Logistics); a defender does not draw after reacting | ✅ |
+| **Three on a Match**: HQ cost and exact target eligibility | ⚠ **Unresolved.** Placeholder: 1 HQ, any enemy unit. The badge shows "1?" until the printed card is read |
+
+Interpretations to confirm against the printed cards (documented, not invented silently):
+- The window to answer a Command card opens when the active player makes their first card play or order, so a combat card committed "with Command" is already on the table (this is what lets Lost Messenger return it).
+- Hold at All Costs overrides Gas Attack and Box Barrage flags (it is played later); Lice, played later still, overrides Hold at All Costs.
+- Body Armour is offered only when the ranged roll actually scored Soldier hits.
+- Battle Fury applies to units that can gain ground (infantry).
+- Trench Raid: the raider ignores terrain that would stop it and the die lost for entering it; it may return to its starting hex any time after its combat, if that hex is empty.
+- Mata Hari Spy: the victim draws two cards instead of one at the end of their own turns until back to their starting hand size.
+- Short Supply with a single legal baseline hex moves the unit there without asking.
+- Counter Attack copies the opponent's card as it was resolved (including a Tactician change), mirrored left/right.
+- Strike First can be played as a turn's Command card only when no other card can be (it then orders nothing).
 
 ## Rulebook scenarios
 All 16 scenarios are transcribed hex by hex (terrain, wire, craters, units and Bombers, objectives, starting assets, No-Man's-Land rows, special rules) into local JSON files (`LocalContent/Scenarios`, not committed). Read-offs that needed judgement:
@@ -120,4 +127,4 @@ All 16 scenarios are transcribed hex by hex (terrain, wire, craters, units and B
 - ⚠ Scenario 14: the text says Hill 145 has 8 hill hexes; the map shows 7, which is what is used.
 - Front/second/third lines are the trench rows labelled on each map.
 
-What still keeps the scenarios from matching the box exactly: the 18 tactic cards (the deck has only section cards), the 16 missing combat cards, real combat-card HQ costs, Machine Gun Cross Fire, and the player choosing retreat hexes.
+What still keeps the scenarios from matching the box exactly: the Three on a Match cost, Machine Gun Cross Fire, and the player choosing retreat hexes.

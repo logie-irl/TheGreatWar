@@ -6,19 +6,35 @@ import GameCore
 extension CombatEffect {
     var symbol: String {
         switch self {
-        case .machineGunBarrage: return "dot.radiowaves.right"
-        case .mortarBarrage: return "scope"
-        case .messengerPigeons: return "bird.fill"
-        case .gasAttack: return "aqi.medium"
-        case .threeOnAMatch: return "flame.fill"
-        case .physician: return "cross.case.fill"
-        case .stretcherBearer: return "figure.walk.motion"
-        case .handGrenade: return "burst.fill"
-        case .lice: return "ant.fill"
-        case .buttAndBayonet: return "shield.lefthalf.filled"
-        case .returnFire: return "arrow.uturn.backward.circle.fill"
-        case .improvedLogistics: return "shippingbox.fill"
+        case .advanceOverTheTop: return "figure.run"
         case .battleFury: return "bolt.fill"
+        case .bodyArmour: return "shield.fill"
+        case .boxBarrage: return "square.dashed"
+        case .buttAndBayonet: return "shield.lefthalf.filled"
+        case .espionage: return "eye.fill"
+        case .counterIntelligence: return "arrow.uturn.left.square.fill"
+        case .gasAttack: return "aqi.medium"
+        case .handGrenade: return "burst.fill"
+        case .holdAtAllCosts: return "flag.slash.fill"
+        case .improvedLogistics: return "shippingbox.fill"
+        case .lice: return "ant.fill"
+        case .lostMessenger: return "envelope.badge.fill"
+        case .machineGunBarrage: return "dot.radiowaves.right"
+        case .mataHari: return "theatermasks.fill"
+        case .messengerPigeons: return "bird.fill"
+        case .mortarBarrage: return "scope"
+        case .physician: return "cross.case.fill"
+        case .reposition: return "arrow.triangle.swap"
+        case .returnFire: return "arrow.uturn.backward.circle.fill"
+        case .shellShortage: return "minus.circle.fill"
+        case .shortSupply: return "fork.knife"
+        case .stretcherBearer: return "figure.walk.motion"
+        case .surpriseAmbush: return "exclamationmark.triangle.fill"
+        case .tactician: return "map.fill"
+        case .threeOnAMatch: return "flame.fill"
+        case .trenchFoot: return "drop.fill"
+        case .trenchRaid: return "moon.stars.fill"
+        case .wireCutters: return "scissors"
         }
     }
 }
@@ -29,10 +45,16 @@ extension CombatTiming {
         case .withCommand: return "WITH COMMAND CARD"
         case .beforeOwnCloseCombat: return "BEFORE CLOSE COMBAT"
         case .beforeOwnCombat: return "BEFORE YOUR ATTACK"
-        case .afterEnemyCloseCombat: return "ENEMY CLOSE COMBAT"
-        case .afterEnemyRangedCombat: return "ENEMY RANGED FIRE"
-        case .endOfTurn: return "END OF TURN"
         case .afterOwnCloseCombat: return "AFTER YOUR CLOSE COMBAT"
+        case .afterMovement: return "AFTER MOVEMENT"
+        case .endOfTurn: return "END OF TURN"
+        case .onEnemyCommand: return "REACT · ENEMY COMMAND"
+        case .onEnemyCloseCombatDeclared: return "REACT · BEFORE ENEMY ROLLS"
+        case .onEnemyMove: return "REACT · ENEMY MOVES"
+        case .onEnemyRangedRoll: return "REACT · ENEMY RANGED ROLL"
+        case .afterEnemyCloseCombat: return "REACT · ENEMY CLOSE COMBAT"
+        case .afterEnemyRangedCombat: return "REACT · ENEMY RANGED FIRE"
+        case .onEnemyArtillery: return "REACT · ENEMY ARTILLERY"
         }
     }
 }
@@ -42,17 +64,20 @@ private let maroonDark = Color(red: 0.14, green: 0.03, blue: 0.03)
 private let brass = Color(red: 0.86, green: 0.70, blue: 0.38)
 private let parchment = Color(red: 0.92, green: 0.86, blue: 0.72)
 
-/// HQ cost as a red wax seal.
+/// HQ cost as a red wax seal ("1–3" for a variable cost; "?" marks a cost still to be checked).
 struct HQBadge: View {
-    let cost: Int
+    let label: String
     var size: CGFloat = 30
+    init(cost: Int, size: CGFloat = 30) { self.label = "\(cost)"; self.size = size }
+    init(label: String, size: CGFloat = 30) { self.label = label; self.size = size }
     var body: some View {
         ZStack {
             Circle().fill(RadialGradient(colors: [Color(red: 0.75, green: 0.12, blue: 0.10), Color(red: 0.36, green: 0.04, blue: 0.04)],
                                          center: .init(x: 0.4, y: 0.35), startRadius: 0, endRadius: size * 0.6))
             Circle().strokeBorder(brass.opacity(0.8), lineWidth: 1.2)
             VStack(spacing: -2) {
-                Text("\(cost)").font(.system(size: size * 0.45, weight: .black, design: .serif))
+                Text(label).font(.system(size: size * (label.count > 2 ? 0.30 : 0.45), weight: .black, design: .serif))
+                    .minimumScaleFactor(0.6).lineLimit(1)
                 Text("HQ").font(.system(size: size * 0.22, weight: .heavy, design: .serif))
             }
             .foregroundStyle(parchment)
@@ -101,16 +126,17 @@ struct CombatCardFace: View {
                         .shadow(color: .black, radius: 4)
                 }
                 .frame(height: 92)
-                HQBadge(cost: card.hqCost).padding(6)
+                HQBadge(label: card.costLabel).padding(6)
             }
             Text(card.timing.short)
-                .font(.system(size: 8, weight: .heavy, design: .serif)).tracking(0.8)
+                .font(.system(size: 7.5, weight: .heavy, design: .serif)).tracking(0.6)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(brass)
                 .padding(.vertical, 3)
                 .frame(maxWidth: .infinity)
                 .background(Color.black.opacity(0.5))
             Text(card.text)
-                .font(.system(size: 10, design: .serif))
+                .font(.system(size: 9.5, design: .serif))
                 .foregroundStyle(Color(red: 0.18, green: 0.12, blue: 0.08))
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
@@ -138,7 +164,7 @@ struct CombatCardRow: View {
                 Text(card.timing.short.capitalized).font(Palette.body(9)).foregroundStyle(Palette.dim).lineLimit(1)
             }
             Spacer(minLength: 2)
-            HQBadge(cost: card.hqCost, size: 24)
+            HQBadge(label: card.costLabel, size: 24)
         }
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 7).fill(active ? brass.opacity(0.25) : maroonDark.opacity(0.75)))

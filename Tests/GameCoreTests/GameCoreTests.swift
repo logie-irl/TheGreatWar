@@ -266,8 +266,11 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(s.ordered.count, 3)
     }
 
-    func testBaseDeckHasFortySectionCards() {
-        XCTAssertEqual(CardLibrary.makeDeck(from: CardLibrary.standard).count, 40)
+    func testBaseDeckHasFortySectionAndEighteenTacticCards() {
+        let deck = CardLibrary.makeDeck(from: CardLibrary.standard)
+        XCTAssertEqual(deck.count, 58)
+        XCTAssertEqual(deck.filter { !$0.isTactic }.count, 40)
+        XCTAssertEqual(deck.filter(\.isTactic).count, 18)
     }
 
     func testGainingGroundWithoutCardGivesNoBonusAttack() throws {

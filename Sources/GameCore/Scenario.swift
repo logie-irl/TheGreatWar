@@ -45,6 +45,7 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var startingHQ: Int? = nil
     public var objectiveHexes: [ObjectiveHex]? = nil
     public var startingCombatCards: Int? = nil   // default 2 each
+    public var combatHandLimit: Int? = nil       // maximum Combat cards in hand (default 5)
 
     // Rulebook scenario format (all optional so older files still load).
     public var id: String? = nil

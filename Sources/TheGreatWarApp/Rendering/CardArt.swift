@@ -5,7 +5,8 @@ import GameCore
 /// ~/Library/Application Support/TheGreatWar/CardArt/
 ///
 ///   <card-id>.png / .jpg / .jpeg / .heic   picture for that card definition
-///   cards.json                              optional deck replacing the built-in placeholder deck
+///   command-deck.json                       optional Command deck replacing the built-in 58-card deck
+///   (an older cards.json from the 40-card prototype is ignored, so it can't shrink the deck)
 ///
 /// These files stay on the user's Mac and are never bundled or committed (see ASSET_LICENSES.md).
 @MainActor
@@ -14,7 +15,7 @@ final class CardArt {
 
     let folder: URL
     private(set) var deck: [CardDefinition] = CardLibrary.standard
-    private(set) var deckNote: String = "Built-in placeholder deck"
+    private(set) var deckNote: String = "Built-in base-game deck (58 cards)"
     private var cache: [String: NSImage] = [:]
     private var missing: Set<String> = []
 
@@ -28,18 +29,18 @@ final class CardArt {
     func reload() {
         cache = [:]
         missing = []
-        let url = folder.appendingPathComponent("cards.json")
+        let url = folder.appendingPathComponent("command-deck.json")
         if FileManager.default.fileExists(atPath: url.path) {
             do {
                 deck = try CardLibrary.load(from: url)
-                deckNote = "Custom deck: \(deck.count) card types from cards.json"
+                deckNote = "Custom deck: \(deck.count) card types from command-deck.json"
             } catch {
                 deck = CardLibrary.standard
-                deckNote = "cards.json could not be read (\(error.localizedDescription)); using placeholder deck"
+                deckNote = "command-deck.json could not be read (\(error.localizedDescription)); using the built-in deck"
             }
         } else {
             deck = CardLibrary.standard
-            deckNote = "Built-in placeholder deck"
+            deckNote = "Built-in base-game deck (58 cards)"
         }
     }
 

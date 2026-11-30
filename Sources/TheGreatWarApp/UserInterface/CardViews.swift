@@ -6,7 +6,11 @@ import GameCore
 
 /// Which original illustration a command card uses, derived from its definition id.
 enum CardArtKind {
-    case recon, probe, attack, assault, reconInForce, forward, outFlanked, generic
+    case recon, probe, attack, assault, reconInForce, forward, outFlanked, tactic, generic
+
+    init(card: CommandCard) {
+        self = card.isTactic ? .tactic : CardArtKind(definitionID: card.definitionID)
+    }
 
     init(definitionID id: String) {
         switch true {
@@ -24,7 +28,8 @@ enum CardArtKind {
     var category: String {
         switch self {
         case .recon, .probe, .attack, .assault: return "SECTION"
-        case .reconInForce, .forward, .outFlanked: return "ALL SECTIONS"
+        case .reconInForce, .forward, .outFlanked: return "SECTION"
+        case .tactic: return "TACTIC"
         case .generic: return "COMMAND"
         }
     }
@@ -133,6 +138,15 @@ struct CardIllustration: View {
             case .generic:
                 flare(&ctx, CGPoint(x: w * 0.5, y: h * 0.18), r: w * 0.15)
                 wire(&ctx, y: ground, w: w, h: h)
+            case .tactic:
+                // A headquarters dugout at dusk: map table lamp glow and a field telephone line.
+                flare(&ctx, CGPoint(x: w * 0.82, y: h * 0.2), r: w * 0.1)
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: h * 0.45))
+                line.addCurve(to: CGPoint(x: w, y: h * 0.4), control1: CGPoint(x: w * 0.3, y: h * 0.55), control2: CGPoint(x: w * 0.7, y: h * 0.3))
+                ctx.stroke(line, with: .color(Self.ink.opacity(0.8)), lineWidth: 1)
+                parapet(&ctx, w: w, h: h)
+                soldier(w * 0.22, h * 0.86, h * 0.2, lean: 0.1)
             }
 
             // Sector emphasis: a faint brass glow over the part of the scene this card commands.
@@ -263,6 +277,25 @@ struct CardIllustration: View {
     }
 }
 
+extension CommandEffect {
+    /// Symbol shown on Tactic cards.
+    var symbol: String {
+        switch self {
+        case .section: return "flag.fill"
+        case .artilleryBombard: return "scope"
+        case .bigShow: return "dice.fill"
+        case .counterAttack: return "arrow.uturn.backward"
+        case .directFromHQ: return "phone.fill"
+        case .infantryAssault: return "figure.run"
+        case .replacements: return "person.2.fill"
+        case .rushAndRotation: return "arrow.left.arrow.right"
+        case .stormOfFire: return "flame.fill"
+        case .strikeFirst: return "bolt.shield.fill"
+        case .whistlesAndBugleCalls: return "megaphone.fill"
+        }
+    }
+}
+
 // MARK: - Card face
 
 /// A command card: title band, illustration, order medallion, sector strip and effect text.
@@ -276,7 +309,10 @@ struct CardFace: View {
     private static let brassDark = Color(red: 0.50, green: 0.38, blue: 0.18)
     private static let parchment = Color(red: 0.92, green: 0.86, blue: 0.72)
 
-    private var kind: CardArtKind { CardArtKind(definitionID: card.definitionID) }
+    private var kind: CardArtKind { CardArtKind(card: card) }
+    private static let steel = Color(red: 0.62, green: 0.74, blue: 0.84)
+    /// Section cards are brass; Tactic cards are steel-blue so the two families never get confused.
+    private var accent: Color { card.isTactic ? Self.steel : Self.brass }
     private var orderLabel: String {
         if card.count >= 99 { return "ALL" }
         return card.perSector ? "\(card.count)×\(card.sectors.count)" : "\(card.count)"
@@ -294,7 +330,7 @@ struct CardFace: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(LinearGradient(colors: highlighted ? [Color.white, Self.brass] : [Self.brass, Self.brassDark],
+                .strokeBorder(LinearGradient(colors: highlighted ? [Color.white, accent] : [accent, Self.brassDark],
                                              startPoint: .top, endPoint: .bottom), lineWidth: highlighted ? 2.5 : 1.6)
         )
         .shadow(color: highlighted ? Self.brass.opacity(0.7) : .black.opacity(0.55), radius: highlighted ? 12 : 5, y: 3)
@@ -309,43 +345,67 @@ struct CardFace: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
-                .background(LinearGradient(colors: [Color(red: 0.22, green: 0.19, blue: 0.13), Color(red: 0.12, green: 0.10, blue: 0.07)],
+                .background(LinearGradient(colors: card.isTactic
+                                           ? [Color(red: 0.14, green: 0.18, blue: 0.22), Color(red: 0.07, green: 0.09, blue: 0.11)]
+                                           : [Color(red: 0.22, green: 0.19, blue: 0.13), Color(red: 0.12, green: 0.10, blue: 0.07)],
                                            startPoint: .top, endPoint: .bottom))
-                .overlay(alignment: .bottom) { Rectangle().fill(Self.brass.opacity(0.8)).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(accent.opacity(0.8)).frame(height: 1) }
 
             ZStack(alignment: .bottomLeading) {
                 CardIllustration(kind: kind, sectors: card.sectors)
-                    .frame(height: 98)
+                    .frame(height: card.isTactic ? 72 : 90)
                     .clipped()
+                    .overlay {
+                        if card.isTactic {
+                            Image(systemName: card.effect.symbol)
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundStyle(Self.parchment.opacity(0.9))
+                                .shadow(color: .black, radius: 4)
+                        }
+                    }
                 // Order medallion.
                 ZStack {
                     Circle().fill(RadialGradient(colors: [Color(red: 0.30, green: 0.25, blue: 0.15), Color(red: 0.12, green: 0.10, blue: 0.06)],
                                                  center: .center, startRadius: 0, endRadius: 18))
-                    Circle().strokeBorder(Self.brass, lineWidth: 1.6)
-                    Text(orderLabel).font(.system(size: orderLabel.count > 2 ? 9 : 12, weight: .black, design: .serif))
-                        .foregroundStyle(Self.parchment)
+                    Circle().strokeBorder(accent, lineWidth: 1.6)
+                    if card.isTactic {
+                        Text("T").font(.system(size: 13, weight: .black, design: .serif)).foregroundStyle(Self.parchment)
+                    } else {
+                        Text(orderLabel).font(.system(size: orderLabel.count > 2 ? 9 : 12, weight: .black, design: .serif))
+                            .foregroundStyle(Self.parchment)
+                    }
                 }
                 .frame(width: 32, height: 32)
                 .offset(x: 6, y: 14)
             }
             .zIndex(1)
 
-            sectorStrip
-                .padding(.top, 18).padding(.horizontal, 8)
+            Group {
+                if card.isTactic {
+                    Text("TACTIC CARD")
+                        .font(.system(size: 7.5, weight: .heavy, design: .serif)).tracking(1.2)
+                        .foregroundStyle(Color.black.opacity(0.8))
+                        .frame(maxWidth: .infinity).padding(.vertical, 2.5)
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Self.steel))
+                } else {
+                    sectorDiagram
+                }
+            }
+            .padding(.top, 18).padding(.horizontal, 8)
 
             Text(card.text)
-                .font(.system(size: 11, weight: .regular, design: .serif))
+                .font(.system(size: card.isTactic ? 9.5 : 11, weight: .regular, design: .serif))
                 .foregroundStyle(Self.parchment.opacity(0.95))
                 .multilineTextAlignment(.center)
-                .lineLimit(4).minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.55)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 10).padding(.vertical, 4)
+                .padding(.horizontal, 8).padding(.vertical, 3)
 
             HStack {
                 Text("COMMAND"); Spacer(); Text(kind.category)
             }
             .font(.system(size: 7, weight: .bold, design: .serif)).tracking(0.8)
-            .foregroundStyle(Self.brass.opacity(0.75))
+            .foregroundStyle(accent.opacity(0.75))
             .padding(.horizontal, 9).padding(.bottom, 6)
         }
         .background(
@@ -354,21 +414,29 @@ struct CardFace: View {
         )
     }
 
-    private var sectorStrip: some View {
-        HStack(spacing: 3) {
+    /// A small battlefield: Left, Centre and Right, with the orders this card gives in each.
+    private var sectorDiagram: some View {
+        let each = card.ordersAll ? "ALL" : "\(card.count)"
+        return HStack(spacing: 2) {
             ForEach(Sector.allCases, id: \.self) { s in
                 let on = card.sectors.contains(s)
-                Text(s == .left ? "LEFT" : s == .centre ? "CENTRE" : "RIGHT")
-                    .font(.system(size: 7.5, weight: .bold, design: .serif))
-                    .foregroundStyle(on ? Color.black.opacity(0.8) : Self.parchment.opacity(0.35))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 2.5)
-                    .background(RoundedRectangle(cornerRadius: 2)
-                        .fill(on ? AnyShapeStyle(LinearGradient(colors: [Self.brass, Self.brassDark], startPoint: .top, endPoint: .bottom))
-                                 : AnyShapeStyle(Color.white.opacity(0.06))))
+                VStack(spacing: 0) {
+                    Text(on ? each : "–").font(.system(size: 10, weight: .black, design: .serif))
+                    Text(s.displayName.uppercased()).font(.system(size: 6.5, weight: .bold, design: .serif))
+                }
+                .foregroundStyle(on ? Color.black.opacity(0.85) : Self.parchment.opacity(0.3))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 2)
+                    .fill(on ? AnyShapeStyle(LinearGradient(colors: [Self.brass, Self.brassDark], startPoint: .top, endPoint: .bottom))
+                             : AnyShapeStyle(Color.white.opacity(0.06))))
             }
         }
-        .accessibilityLabel("Sectors: " + card.sectors.map(\.rawValue).joined(separator: ", "))
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 3).strokeBorder(Self.brass.opacity(0.45), lineWidth: 0.8))
+        .accessibilityLabel(card.sectors.isEmpty ? "No sections"
+            : "Orders \(card.ordersAll ? "all units" : "\(card.count)")\(card.perSector ? " in each of" : " in") "
+              + card.sectors.map(\.displayName).joined(separator: ", "))
     }
 }
 
@@ -392,6 +460,7 @@ struct HandColumn: View {
     let onDragChanged: (CommandCard, CGPoint) -> Void
     let onDragEnded: (CommandCard, CGPoint) -> Void
     @State private var hoverTask: Task<Void, Never>?
+    @FocusState private var focusedID: String?
 
     static let step: CGFloat = 54
 
@@ -429,6 +498,9 @@ struct HandColumn: View {
                     .contentShape(Rectangle())
                     .onHover { inside in hover(card, inside) }
                     .onTapGesture { onSelect(card) }          // bring to the front of the hand
+                    .focusable()
+                    .focused($focusedID, equals: card.id)
+                    .onKeyPress(.return) { onPlay(card); return .handled }
                     .gesture(
                         // Always draggable: drop in the hand to reorder, on the map to play.
                         DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
@@ -468,6 +540,10 @@ struct HandColumn: View {
             Color.clear.preference(key: HandFrameKey.self, value: g.frame(in: .named(coordinateSpace)))
         })
         .onDisappear { hoverTask?.cancel(); hovered = nil }
+        .onChange(of: focusedID) { _, id in
+            // Keyboard focus raises a card just as hovering does (Tab between cards, Return to play).
+            if let id { hovered = cards.first { $0.id == id } } else if hovered.map({ c in !cards.contains { $0.id == c.id } }) ?? false { hovered = nil }
+        }
     }
 
     /// Hover intent: only preview a card after the pointer rests on it briefly.

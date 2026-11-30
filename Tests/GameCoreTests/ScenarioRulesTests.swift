@@ -258,11 +258,11 @@ final class ScenarioRulesTests: XCTestCase {
         XCTAssertThrowsError(try GameEngine.apply(.artillery(target: HexCoord(5, 2), dice: 1), to: &s))
         XCTAssertTrue(GameEngine.legalMoves(for: 1, in: s).isEmpty, "battle has begun: no more movement")
         // The artillery used one of the Probe card's two orders, in the centre section.
-        XCTAssertEqual(s.orderSectors[GameEngine.artilleryOrderID], .centre)
+        XCTAssertEqual(s.orderEntries.map(\.id), [GameEngine.artilleryOrderID])
         XCTAssertTrue(GameEngine.canAct(s.unit(2)!, in: s))
         var t = s
         t.ordered.insert(1)
-        t.orderSectors[1] = .centre
+        t.orderEntries.append(OrderEntry(id: 1, hex: HexCoord(5, 9), kind: .infantry))
         XCTAssertFalse(GameEngine.canAct(t.unit(2)!, in: t), "no order left for a second unit")
     }
 

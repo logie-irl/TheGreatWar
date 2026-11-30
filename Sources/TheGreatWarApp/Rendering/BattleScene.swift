@@ -561,8 +561,15 @@ final class BattleScene: SKScene {
                 SoundFX.shared.play(.medal, volume: 0.7, delay: settle + 0.2)
             case .gameWon:
                 SoundFX.shared.play(.bugle, volume: 0.9, delay: settle + 0.9)
-            case .cardPlayed, .combatCardPlayed:
+            case .cardPlayed, .combatCardPlayed, .commandCardReaction:
                 SoundFX.shared.play(.cardPlay, volume: 0.8)
+            case .tacticRolled, .extraMoveRolled:
+                SoundFX.shared.play(.diceRattle, volume: 0.7)
+            case .unitReturned(let id, _, _), .unitRelocated(let id, _, _):
+                if speed > 0, let n = unitNodes[id] {
+                    Effects.puff(at: n.position, in: fxLayer, speed: speed, count: 4,
+                                 color: SKColor(red: 0.55, green: 0.5, blue: 0.42, alpha: 1), rise: 12, size: 8...12)
+                }
             case .unitRecovered(let id, _):
                 if speed > 0, let n = unitNodes[id] {
                     Effects.puff(at: n.position, in: fxLayer, speed: speed, count: 5,
@@ -612,6 +619,21 @@ final class BattleScene: SKScene {
     func zoom(by factor: CGFloat) {
         let s = min(3.0, max(0.35, cam.xScale * factor))
         cam.setScale(s)
+    }
+
+    /// Zoom in or out one step from the buttons or keyboard, keeping the view centred on the
+    /// hex under the pointer when there is one. (Camera scale: smaller = closer.)
+    func zoomStep(closer: Bool) {
+        userMovedCamera = true
+        cam.removeAllActions()
+        let s = min(3.0, max(0.35, cam.xScale * (closer ? 0.8 : 1.25)))
+        var actions: [SKAction] = [.scale(to: s, duration: 0.18)]
+        if closer, let h = lastHover {
+            let p = Self.center(h)
+            let target = CGPoint(x: cam.position.x + (p.x - cam.position.x) * 0.35, y: cam.position.y + (p.y - cam.position.y) * 0.35)
+            actions.append(.move(to: target, duration: 0.18))
+        }
+        cam.run(.group(actions))
     }
 
     // MARK: Opening bombardment

@@ -68,6 +68,19 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - The Python simulator in `Tools/sim` has not been updated for any of this.
 - **Uncompiled.** New tests are in `ScenarioRulesTests.swift`; `testInstalledScenariosLoadAndPlay` plays every local scenario AI-vs-AI.
 
+### 2026-11-30: session 3 (both card decks, zoom, turn banner)
+- **Full decks from the owner's inventory:** Command 58 (40 section + 18 tactic, 25 titles) in `Cards.swift`; Combat 40 (29 titles) in `CombatCards.swift`. One definition per title, one instance per copy. `DeckTests` checks titles, copies and costs.
+- **Orders are allowances** (`Orders.swift`): a played card becomes `state.orderPlan` (`OrderAllowance` list + `OrderMode`); `canOrder` does a small matching over `state.orderEntries`, so a unit on a section line counts once for either section. The artillery records pseudo ids -1/-2. `orderSectors`/`orderSlot` are gone.
+- **Engine split:** `GameEngine.swift` (queries, `dispatch`, moves, medals, turn end), `Attacks.swift` (declare → roll → resolve, reaction windows, `react`), `CardPlay.swift` (command cards, tactics, own-turn combat cards, choices, economy), `Artillery.swift`.
+- **Reaction windows:** `PendingReaction.window` + `options` (card ids; Strike First is a Command card id). `attackInProgress` holds a declared attack while the defender decides. The command-card window opens at the active player's first play/order; the waiting command is in `pendingReaction.deferred` and is replayed afterwards.
+- **Choices:** `pendingChoice` (Espionage, Mata Hari, Short Supply; `choosingSide` may be the non-active side), `pendingReplacements`, `pendingExtraMove` (Advance Over the Top), `trenchRaid`.
+- Units have `fullStrength` (cap for Replacements and Physician).
+- UI: tactic cards steel-blue, section diagram on section cards, HQ badge label (`costLabel`, "1?" when unverified), generic reaction prompt, overlays for card options. Zoom buttons and + / − / 0 keys (`BattleScene.zoomStep`). Turn banner (`vm.turnBanner`), coloured active-player pill and map frame, bigger hotseat hand-over screen.
+- The owner said to draw our own card pictures: only data and wording matter. The Application Support CardArt folder is still unreadable from here.
+- ⚠ **Three on a Match** cost/target unverified (placeholder 1 HQ, any enemy unit).
+- Old `cards.json` deck overrides are ignored (file is now `command-deck.json`). Old autosaves do not load.
+- **Uncompiled when written** (no Swift toolchain in the cloud workspace): expect compile fixes on the first Mac build.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
@@ -78,6 +91,5 @@ Read `ARCHITECTURE.md` first. Hard rules:
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.
 2. Play a full game against the AI and note problems.
-3. Phase 2 remaining: Machine Gun Cross Fire, wire clearing, tactic cards, the other 16 combat cards (the ones that need artillery, tanks, wire or special personnel), reserve artillery.
-4. Replace the placeholder combat-card HQ costs with the real ones from the user's cards.
-5. Tactic cards (18), the remaining 16 combat cards, Machine Gun Cross Fire, letting the owner choose retreat hexes.
+3. Read the Three on a Match HQ cost and target off the owner's card.
+4. Machine Gun Cross Fire, letting the owner choose retreat hexes, HQ pool limit.

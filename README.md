@@ -2,7 +2,15 @@
 
 A native macOS tactical wargame prototype inspired by the card-driven, hex-and-sector command system of WWI board wargames. Swift, SwiftUI and SpriteKit. No third-party dependencies.
 
-> Personal development prototype. All art, card text, rules wording and scenarios are original placeholders. See `ASSET_LICENSES.md` and `RULES_IMPLEMENTATION.md`.
+> ## ⚠ Personal use only: not for sale or distribution
+>
+> This is a private, non-commercial hobby project. The owner wrote it for their own use alongside a copy of the board game they own. **It is not for sale, and it may not be sold, distributed, published or used commercially in any form.**
+>
+> *Commands & Colors: The Great War* and all related names, game systems, rules, card titles, scenarios, artwork and trademarks are the property of **PSC Games** and of the game's designer, **Richard Borg**, and/or their licensors. All rights belong to them. This project is not affiliated with, endorsed by, sponsored by or approved by PSC Games or Richard Borg. If you enjoy the game, please buy it from PSC Games.
+>
+> The repository contains no publisher artwork, rulebook text or scenario layouts. Card titles are used only as identifiers. Card rules text is the owner's own paraphrase, and all art is drawn procedurally in code. Rulebook scenario transcriptions stay on the owner's machine (`LocalContent/`, git-ignored). See `ASSET_LICENSES.md` and `RULES_IMPLEMENTATION.md`.
+>
+> If you are a rights holder and would like anything changed or removed, open an issue and it will be dealt with promptly.
 
 ## Requirements
 - macOS 14 or later (the project brief targets macOS 26; raise `platforms` in `Package.swift` once your toolchain supports `.v26`)
@@ -41,14 +49,17 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 - The original demo, *Ridge 104*, is built in.
 - Scenarios transcribed from your own rulebook are personal content and are **not in the repository**. The app reads them from `~/TheGreatWar/LocalContent/Scenarios/` (git-ignored) and from `~/Library/Application Support/TheGreatWar/Scenarios/`. Use **… → Import scenario files** on the battle screen to add more.
 
-## Using pictures of your own cards
-The game can show photos or scans of your own physical cards in place of the drawn placeholders.
-1. In the main menu, choose **Card Pictures…**. This opens `~/Library/Application Support/TheGreatWar/CardArt/` and writes `cards.template.json` there.
-2. Save each card's picture as `<card-id>.png` (or `.jpg` or `.heic`). For example, `advance_left.png` replaces the "Advance Left" card. The ids are listed in `cards.template.json`.
-3. **Optional, to match your real deck:** copy `cards.template.json` to `cards.json` and edit it so each entry matches one of your cards: `id` (which also names the picture file), `name`, `sectors` (`left`, `centre`, `right`), `count` (units ordered, `99` = all) and `copies`. The game then deals from that deck.
-4. Start a new battle. Hover over a card to enlarge it.
+## The two card decks
+- **Command deck:** 58 cards, 25 titles (40 Section cards, 18 Tactic cards). Section cards are brass with a small Left / Centre / Right diagram showing the orders in each section. Tactic cards are steel-blue.
+- **Combat deck:** 40 cards, 29 titles, maroon with the HQ cost on a wax seal that stays visible in the hand list.
+- Hover a card (or Tab to it) to see its full face. Return plays the focused card.
+- Reactions stop the game at the right moment and ask **Play** or **Pass** (Y / N).
+- All card faces are drawn in code. Titles are the published ones; the rules text is paraphrased.
 
-Pictures and `cards.json` stay on your Mac. They are never bundled into the app or committed to git. Keep it that way if you share the code, because the published card art belongs to its publisher.
+Optional: to show your own photos of your cards, choose **Card Pictures…** in the main menu and save each picture in the folder it opens as `<card-id>.png` (the ids are in `cards.template.json`, written there). Pictures stay on your Mac and are never committed.
+
+## Camera
+Pinch or use the **+ / −** buttons in the corner of the map (keys `+`, `-`, and `0` to fit the whole battlefield). Scroll to pan.
 
 ## Layout
 ```

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AttackPreview: Sendable, Hashable {
+public struct AttackPreview: Codable, Sendable, Hashable {
     public let attackerID: Int
     public let targetID: Int
     public let target: HexCoord
@@ -24,7 +24,8 @@ public struct AttackPreview: Sendable, Hashable {
         n.append(contentsOf: cardNotes)
         if attackerPenalty > 0 { n.append("Attacker entered difficult terrain: −\(attackerPenalty) die.") }
         if ignoreSoldiers > 0 { n.append("Target terrain ignores \(ignoreSoldiers) Soldier symbol(s).") }
-        if ignoreFlags > 0 { n.append("Target terrain ignores \(ignoreFlags) Flag(s).") }
+        if ignoreFlags >= 99 { n.append("Every Flag is ignored.") }
+        else if ignoreFlags > 0 { n.append("Target terrain ignores \(ignoreFlags) Flag(s).") }
         return n
     }
 }
@@ -84,7 +85,8 @@ public enum GameEngine {
             units.append(BattleUnit(id: i + 1, side: p.side, kind: p.kind,
                                     position: HexCoord(p.col, p.row),
                                     strength: p.strength ?? p.kind.def.maxStrength,
-                                    bomber: (p.bomber ?? false) && p.kind == .infantry))
+                                    bomber: (p.bomber ?? false) && p.kind == .infantry,
+                                    fullStrength: p.kind.def.maxStrength))
         }
         // One command deck shared by both players, as in the box.
         var deck = CardLibrary.makeDeck(from: cards)
@@ -99,12 +101,13 @@ public enum GameEngine {
         }
         var rules = MatchRules(handSize: scenario.handSize, medalsToWin: scenario.medalsToWin, firstSide: scenario.firstSide)
         rules.handSizes = sizes
+        rules.combatHandLimit = scenario.combatHandLimit ?? 5
         var state = GameState(
             scenarioName: scenario.name, map: map, units: units,
             rules: rules,
             activeSide: scenario.firstSide, turn: 1, phase: .playCard,
             hands: hands, decks: [:], discards: [:],
-            activeCard: nil, ordered: [], orderSectors: [:], moved: [:], attacked: [],
+            activeCard: nil, ordered: [], moved: [:], attacked: [],
             medals: [.british: 0, .german: 0],
             hq: [.british: scenario.assets(.british).hq, .german: scenario.assets(.german).hq], rng: rng,
             log: ["Battle begins: \(scenario.name)."], history: [], seed: seed, winner: nil)
@@ -160,63 +163,87 @@ public enum GameEngine {
 
     // MARK: Queries (used by UI and AI; never mutate)
 
+    /// No choice or reaction is waiting to be answered.
+    static func nothingPending(_ s: GameState) -> Bool {
+        s.pendingReaction == nil && s.pendingChoice == nil && s.pendingReplacements == nil
+            && s.attackInProgress == nil && s.pendingArtillery == nil && s.pendingReconDraw.isEmpty
+    }
+
     public static func canAct(_ u: BattleUnit, in s: GameState) -> Bool {
         guard s.winner == nil, s.phase == .act, u.side == s.activeSide, s.activeCard != nil,
-              s.pendingReconDraw.isEmpty else { return false }
+              s.pendingReconDraw.isEmpty, s.pendingChoice == nil, s.pendingReplacements == nil else { return false }
         if s.ordered.contains(u.id) { return true }
-        return orderSlot(for: u, in: s) != nil
-    }
-
-    /// The card section a new order for `u` would use, or nil if the card can't order it.
-    public static func orderSlot(for u: BattleUnit, in s: GameState) -> Sector? {
-        orderSlot(at: u.position, side: u.side, in: s)
-    }
-
-    /// The card section a new order at `hex` would use. Per-section cards (e.g. one unit in each
-    /// section) track capacity per section; a hex shared by two sections uses whichever still has room.
-    public static func orderSlot(at hex: HexCoord, side: Side, in s: GameState) -> Sector? {
-        guard let card = s.activeCard else { return nil }
-        let mine = card.sectors.filter { $0.contains(hex, mapWidth: s.map.width, for: side) }
-        if card.perSector {
-            return mine.first { sec in s.orderSectors.values.filter { $0 == sec }.count < card.count }
-        }
-        let used = s.orderSectors.values.filter { card.sectors.contains($0) }.count
-        if used < card.count, let first = mine.first { return first }
-        // Messenger Pigeons: with a single-section Recon/Probe/Attack card, 1 extra unit in each other section.
-        if s.effects.contains(.messengerPigeons), card.sectors.count == 1, card.count < 99 {
-            let others = Sector.allCases.filter { !card.sectors.contains($0) && $0.contains(hex, mapWidth: s.map.width, for: side) }
-            return others.first { sec in !s.orderSectors.values.contains(sec) }
-        }
-        return nil
+        return canOrder(id: u.id, at: u.position, kind: u.kind, in: s)
     }
 
     public static func eligibleUnits(in s: GameState) -> [BattleUnit] {
         s.units.filter { canAct($0, in: s) }
     }
 
-    /// Reachable hexes and their movement cost.
-    public static func legalMoves(for unitID: Int, in s: GameState) -> [HexCoord: Int] {
-        guard let u = s.unit(unitID), canAct(u, in: s), !s.battleStarted,
-              s.moved[u.id] == nil else { return [:] }
-        // Machine Gun Barrage: the barraging machine guns stay put.
-        if u.kind == .machineGun && s.effects.contains(.machineGunBarrage) { return [:] }
-        var allowance = u.kind.def.moveAllowance
-        // A unit leaving a mine crater must stop on the adjacent hex.
-        if s.map.terrain(at: u.position) == .mineCrater { allowance = min(allowance, 1) }
+    /// Hexes reachable from `start` within `allowance`, and their cost. Units block, except friendly
+    /// units when `throughFriends` (Rush & Rotation); terrain that ends movement stops the unit unless
+    /// `ignoreStops` (Rush & Rotation, Trench Raid).
+    static func reach(_ u: BattleUnit, from start: HexCoord? = nil, allowance: Int, ignoreStops: Bool = false,
+                      throughFriends: Bool = false, in s: GameState) -> [HexCoord: Int] {
+        let origin = start ?? u.position
         var best: [HexCoord: Int] = [:]
-        var frontier: [(HexCoord, Int)] = [(u.position, 0)]
+        var cheapest: [HexCoord: Int] = [origin: 0]
+        var frontier: [(HexCoord, Int)] = [(origin, 0)]
         while !frontier.isEmpty {
             let (p, cost) = frontier.removeFirst()
-            if p != u.position && s.map.rules(at: p).stopsMovement { continue }
-            for n in p.neighbors() where s.map.contains(n) && s.unit(at: n) == nil {
+            if p != origin && !ignoreStops && s.map.rules(at: p).stopsMovement { continue }
+            for n in p.neighbors() where s.map.contains(n) {
+                let occupant = s.unit(at: n)
+                if let o = occupant, o.id != u.id, !(throughFriends && o.side == u.side) { continue }
                 let nc = cost + s.map.rules(at: n).moveCost
                 guard nc <= allowance else { continue }
-                if let b = best[n], b <= nc { continue }
-                best[n] = nc
+                if let b = cheapest[n], b <= nc { continue }
+                cheapest[n] = nc
                 frontier.append((n, nc))
+                if occupant == nil { best[n] = nc }
             }
         }
         return best
+    }
+
+    /// Reposition: an ordered machine gun or mortar that has battled (and not moved) may still move.
+    public static func canRepositionAfterBattle(_ u: BattleUnit, in s: GameState) -> Bool {
+        s.effects.contains(.reposition) && (u.kind == .machineGun || u.kind == .mortar) && u.side == s.activeSide
+            && s.attacked.contains(u.id) && s.moved[u.id] == nil && !s.repositioned.contains(u.id)
+            && s.ordered.contains(u.id) && s.attackInProgress == nil
+    }
+
+    /// Reachable hexes and their movement cost.
+    public static func legalMoves(for unitID: Int, in s: GameState) -> [HexCoord: Int] {
+        guard let u = s.unit(unitID), canAct(u, in: s), s.pendingReaction == nil, s.attackInProgress == nil else { return [:] }
+        // Advance Over the Top: the bonus hexes straight after the unit's normal move.
+        if let x = s.pendingExtraMove, x.unitID == u.id {
+            guard !s.map.rules(at: u.position).stopsMovement else { return [:] }
+            return reach(u, allowance: x.hexes, in: s)
+        }
+        if canRepositionAfterBattle(u, in: s) { return reach(u, allowance: 2, in: s) }
+        guard !s.battleStarted, s.moved[u.id] == nil else { return [:] }
+        let plan = s.orderPlan
+        switch plan.mode {
+        case .stormOfFire:
+            return [:]
+        case .rushAndRotation:
+            let dest = reach(u, allowance: 6, ignoreStops: true, throughFriends: true, in: s)
+            return dest.filter { entry in
+                s.units.contains { $0.side == u.side && $0.id != u.id && $0.position.distance(to: entry.key) == 1 }
+            }
+        case .normal, .infantryAssault:
+            break
+        }
+        if let raid = s.trenchRaid, raid.unitID == u.id { return reach(u, allowance: 4, ignoreStops: true, in: s) }
+        // Machine Gun Barrage: the barraging machine guns stay put.
+        if u.kind == .machineGun && s.effects.contains(.machineGunBarrage) { return [:] }
+        var allowance = u.kind.def.moveAllowance
+        if plan.mode == .infantryAssault && u.kind == .infantry { allowance = 3 }
+        if s.effects.contains(.reposition) && (u.kind == .machineGun || u.kind == .mortar) { allowance = 3 }
+        // A unit leaving a mine crater must stop on the adjacent hex.
+        if s.map.terrain(at: u.position) == .mineCrater { allowance = min(allowance, 1) }
+        return reach(u, allowance: allowance, in: s)
     }
 
     /// Line of sight (rulebook p.14 and the hill rules on p.32). Units, blocking terrain and the
@@ -244,16 +271,22 @@ public enum GameEngine {
         let close = range == 1
         let base = def.diceByRange[range - 1]
         let here = s.map.rules(at: attacker.position)
-        var penalty = (s.moved[attacker.id] ?? 0) > 0 ? here.attackerPenalty : 0
+        let ownTurn = attacker.side == s.activeSide
+        let raider = ownTurn && s.trenchRaid?.unitID == attacker.id
+        var penalty = (s.moved[attacker.id] ?? 0) > 0 && !raider ? here.attackerPenalty : 0
         // A unit battling from a hex with wire rolls 1 die fewer.
         if s.map.hasWire(attacker.position) { penalty += 1 }
         guard base - penalty > 0 else { return nil }
         // Combat card and special personnel bonuses.
         var notes = m.notes
         var bonus = m.extraDice + (close ? m.extraCloseDice : 0)
-        let ownTurn = attacker.side == s.activeSide
         if ownTurn && s.effects.contains(.machineGunBarrage) && attacker.kind == .machineGun { bonus += 1; notes.append("Machine Gun Barrage: +1 die.") }
         if ownTurn && s.effects.contains(.mortarBarrage) && attacker.kind == .mortar { bonus += 1; notes.append("Mortar Barrage: +1 die.") }
+        if ownTurn && s.orderPlan.bonusDice > 0 {
+            bonus += s.orderPlan.bonusDice
+            notes.append("\(s.orderPlan.card?.name ?? "Command card"): +\(s.orderPlan.bonusDice) die.")
+        }
+        if raider && close { bonus += 1; notes.append("Trench Raid: +1 die.") }
         var deadly = close
         if attacker.bomber {
             if close { bonus += 1; notes.append("Bomber: +1 die in close combat.") }
@@ -266,8 +299,17 @@ public enum GameEngine {
         var ignoreF = close ? t.ignoreFlagsClose : t.ignoreFlagsRanged
         // Hill: close combat from an adjacent hill gets no hill protection for the defender.
         if close && t.elevated && here.elevated && !s.map.hasCrater(target.position) { ignoreS = 0 }
+        // Flag rules, in the order they come into play (a later card wins): Gas Attack with the
+        // Command card, then Hold at All Costs in answer to it, then Lice at the attack itself.
+        if ownTurn && !close && s.effects.contains(.gasAttack) && target.kind.isSoldierUnit {
+            ignoreF = 0
+            notes.append("Gas Attack: the target must take every Flag.")
+        }
+        if s.holdAtAllCosts == target.side {
+            ignoreF = 99
+            notes.append("Hold at All Costs: the target ignores every Flag.")
+        }
         if m.flagsCannotBeIgnored { ignoreF = 0 }
-        if ownTurn && !close && s.effects.contains(.gasAttack) && ignoreF > 0 { ignoreF = 0; notes.append("Gas Attack: target cannot ignore flags.") }
         let (eh, rc, ec) = Dice.odds(dice: dice, close: deadly, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, strength: target.strength)
         var p = AttackPreview(attackerID: attacker.id, targetID: target.id, target: target.position, range: range,
                               isClose: close, baseDice: base, attackerPenalty: penalty, dice: dice,
@@ -281,19 +323,27 @@ public enum GameEngine {
         s.units.filter { $0.side != u.side && $0.position.distance(to: u.position) == 1 }
     }
 
-    /// True if a barrage card lets this unit make its second attack now.
+    /// True if a barrage card lets this unit make its second attack now (a unit that moved may not).
     static func barrageSecondAttack(_ u: BattleUnit, in s: GameState) -> Bool {
-        guard s.attackCount[u.id] == 1 else { return false }
+        guard s.attackCount[u.id] == 1, s.moved[u.id] == nil, u.side == s.activeSide else { return false }
         return (u.kind == .machineGun && s.effects.contains(.machineGunBarrage))
             || (u.kind == .mortar && s.effects.contains(.mortarBarrage))
     }
 
+    /// Hexes a unit may move and still battle this turn.
+    static func moveAndFireLimit(_ u: BattleUnit, in s: GameState) -> Int {
+        if let raid = s.trenchRaid, raid.unitID == u.id { return 4 }
+        if s.orderPlan.mode == .infantryAssault && u.kind == .infantry { return 2 }
+        return u.kind.def.moveAndFire
+    }
+
     /// Whether the unit may still battle this turn (its own attack, a barrage's second, or Battle Fury).
     public static func mayBattle(_ u: BattleUnit, in s: GameState) -> Bool {
-        guard s.pendingAdvance == nil, s.pendingReaction == nil, canAct(u, in: s) else { return false }
-        let fury = s.battleFury.contains(u.id)
-        let again = barrageSecondAttack(u, in: s)
-        return fury || again || (!s.attacked.contains(u.id) && (s.moved[u.id] ?? 0) <= u.kind.def.moveAndFire)
+        guard s.pendingAdvance == nil, nothingPending(s), canAct(u, in: s), !s.noBattle.contains(u.id),
+              s.orderPlan.mode != .rushAndRotation else { return false }
+        if s.battleFury.contains(u.id) || barrageSecondAttack(u, in: s) { return true }
+        guard !s.attacked.contains(u.id) else { return false }
+        return (s.moved[u.id] ?? 0) <= moveAndFireLimit(u, in: s)
     }
 
     public static func attackOptions(for unitID: Int, in s: GameState,
@@ -301,10 +351,13 @@ public enum GameEngine {
         guard let u = s.unit(unitID), mayBattle(u, in: s) else { return [] }
         let fury = s.battleFury.contains(u.id)
         let again = barrageSecondAttack(u, in: s)
+        let raid = s.trenchRaid?.unitID == u.id
         let adjacent = adjacentEnemies(of: u, in: s)
-        // Battle Fury is a close combat only.
-        let candidates = (adjacent.isEmpty && !fury) ? s.units.filter { $0.side != u.side } : adjacent
-        var options = candidates.compactMap { preview(attacker: u, target: $0, in: s, modifiers: modifiers) }
+        // Battle Fury and a Trench Raid are close combats only.
+        let candidates = (adjacent.isEmpty && !fury && !raid) ? s.units.filter { $0.side != u.side } : adjacent
+        var m = modifiers
+        if fury { m.extraCloseDice += 1; m.notes.append("Battle Fury: +1 die.") }
+        var options = candidates.compactMap { preview(attacker: u, target: $0, in: s, modifiers: m) }
         // Mortar Barrage's second attack must be ranged.
         if again && u.kind == .mortar { options = options.filter { !$0.isClose } }
         return options
@@ -327,7 +380,8 @@ public enum GameEngine {
 
     /// A unit of the breakthrough side on the enemy baseline that can still move may exit for a medal.
     public static func canExit(_ unitID: Int, in s: GameState) -> Bool {
-        guard let u = s.unit(unitID), s.scenarioRules.breakthroughSide == u.side, canAct(u, in: s),
+        guard let u = s.unit(unitID), s.scenarioRules.breakthroughSide == u.side, canAct(u, in: s), nothingPending(s),
+              s.orderPlan.mode != .rushAndRotation, s.orderPlan.mode != .stormOfFire,
               !s.battleStarted, u.kind.def.moveAllowance > (s.moved[u.id] ?? 0) else { return false }
         let enemyBaseline = u.side.baselineAtTop ? s.map.height - 1 : 0
         guard u.position.row == enemyBaseline else { return false }
@@ -336,25 +390,29 @@ public enum GameEngine {
         return true
     }
 
-    // MARK: Reserve artillery queries
-
-    /// Cards that order battlefield units only (Assault, Forward) cannot order the reserve artillery.
-    static func cardOrdersArtillery(_ c: CommandCard) -> Bool {
-        c.count < 99 && c.definitionID != "forward"
+    /// Trench Raid: the raider has fought and may go back to its starting hex.
+    public static func canReturnRaider(in s: GameState) -> Bool {
+        guard let raid = s.trenchRaid, !raid.returned, let u = s.unit(raid.unitID), u.side == s.activeSide,
+              s.attacked.contains(u.id), u.position != raid.origin, s.unit(at: raid.origin) == nil,
+              s.pendingAdvance == nil, nothingPending(s) else { return false }
+        return true
     }
+
+    // MARK: Reserve artillery queries
 
     /// Whether the active side's reserve artillery may fire on `target` now.
     public static func canOrderArtillery(at target: HexCoord, in s: GameState) -> Bool {
-        guard s.winner == nil, s.phase == .act, let card = s.activeCard, cardOrdersArtillery(card),
-              !s.artilleryFired, s.attacked.isEmpty, s.pendingAdvance == nil, s.pendingReaction == nil,
-              s.pendingReconDraw.isEmpty, s.map.contains(target) else { return false }
+        guard s.winner == nil, s.phase == .act, s.activeCard != nil,
+              s.artilleryShots < s.orderPlan.artilleryAttacks, s.attacked.isEmpty, s.pendingAdvance == nil,
+              nothingPending(s), s.map.contains(target) else { return false }
         guard maxTargetingDice(for: s.activeSide, in: s) > 0 else { return false }
-        if s.ordered.contains(artilleryOrderID) { return false }
-        return orderSlot(at: target, side: s.activeSide, in: s) != nil
+        return canOrder(id: nextArtilleryOrderID(in: s), at: target, kind: nil, in: s)
     }
 
-    /// Pseudo unit id that records the artillery's order against the card's capacity.
+    /// Pseudo unit id that records the artillery's first order against the card's capacity.
     public static let artilleryOrderID = -1
+    /// The pseudo id of the next artillery attack this turn (-1, then -2 with Artillery Bombard).
+    static func nextArtilleryOrderID(in s: GameState) -> Int { -(s.artilleryShots + 1) }
 
     /// The side holding the Observation Advantage, if any.
     public static func observationAdvantage(in s: GameState) -> Side? {
@@ -371,10 +429,16 @@ public enum GameEngine {
         observationAdvantage(in: s) == side ? 1 : 0
     }
 
-    /// Most targeting dice the side can roll now: limited by battery strength and HQ (plus any free die).
+    /// Most targeting dice the side can roll now: limited by battery strength and HQ (plus any free
+    /// die, and with Artillery Bombard the dice already paid for this turn).
     public static func maxTargetingDice(for side: Side, in s: GameState) -> Int {
         let strength = s.scenarioRules.artilleryStrength(side)
-        return min(strength, s.hqCount(side) + freeTargetingDice(for: side, in: s))
+        return min(strength, s.hqCount(side) + freeTargetingDice(for: side, in: s) + s.artilleryDicePaid)
+    }
+
+    /// HQ the next artillery attack with `dice` targeting dice would cost.
+    public static func artilleryCost(dice: Int, for side: Side, in s: GameState) -> Int {
+        max(0, dice - freeTargetingDice(for: side, in: s) - s.artilleryDicePaid)
     }
 
     /// The template hexes around a target, numbered 1-6 clockwise from the hex up-right of the
@@ -392,7 +456,24 @@ public enum GameEngine {
     public static func apply(_ command: Command, to s: inout GameState) throws -> [GameEvent] {
         guard s.winner == nil else { throw RuleError.gameOver }
         var events: [GameEvent] = []
+        try dispatch(command, &s, &events)
+        if s.winner == nil { updateObjectives(&s, &events) }
+        s.history.append(command)
+        s.log.append(contentsOf: events.map(\.description))
+        return events
+    }
 
+    /// Commands that, as the first card play or order after a Command card, give the defender the
+    /// chance to answer that Command card (Hold at All Costs, Lost Messenger).
+    static func opensCommandWindow(_ c: Command) -> Bool {
+        switch c {
+        case .playCombatCard, .playCombatCardWith, .attackWithCard, .move, .attack, .artillery,
+             .clearWire, .shellWire, .exitBattlefield: return true
+        default: return false
+        }
+    }
+
+    static func dispatch(_ command: Command, _ s: inout GameState, _ events: inout [GameEvent]) throws {
         // Scenario set-up (placing Bombers) comes before anything else.
         if s.phase == .setup {
             guard case .placeBomber = command else { throw RuleError.setupPending }
@@ -404,15 +485,25 @@ public enum GameEngine {
             default: throw RuleError.choicePending
             }
         }
-
-        // While a defender may react, only their answer is accepted.
+        // While a player may react, only their answer is accepted.
         if s.pendingReaction != nil {
             switch command {
             case .react, .declineReaction: break
             default: throw RuleError.reactionPending
             }
         }
-
+        if s.pendingChoice != nil {
+            switch command {
+            case .chooseCard, .chooseHex: break
+            default: throw RuleError.choicePending
+            }
+        }
+        if s.pendingReplacements != nil {
+            switch command {
+            case .assignReplacement, .finishReplacements: break
+            default: throw RuleError.choicePending
+            }
+        }
         // An unanswered Gaining Ground offer lapses when the player does anything else.
         if s.pendingAdvance != nil {
             switch command {
@@ -420,27 +511,30 @@ public enum GameEngine {
             default: s.pendingAdvance = nil
             }
         }
+        // Advance Over the Top: the bonus move must be made straight away, or it is lost.
+        if let x = s.pendingExtraMove {
+            if case .move(let uid, _) = command, uid == x.unitID {} else { s.pendingExtraMove = nil }
+        }
+        // The defender may answer the Command card before the first card play or order. The command
+        // is checked first (on a copy), so an illegal one never opens the window.
+        if s.phase == .act && !s.commandWindowDone && opensCommandWindow(command) {
+            var trial = s
+            trial.commandWindowDone = true
+            var scratch: [GameEvent] = []
+            try dispatch(command, &trial, &scratch)
+            s.commandWindowDone = true
+            if offerReaction(.commandPlayed, attacker: nil, defender: nil, deferred: command, &s, &events) { return }
+        }
 
         switch command {
         case .playCard(let cardID):
-            guard s.phase == .playCard else { throw RuleError.cardAlreadyPlayed }
-            var hand = s.hand(s.activeSide)
-            guard let idx = hand.firstIndex(where: { $0.id == cardID }) else { throw RuleError.cardNotInHand }
-            let card = hand.remove(at: idx)
-            s.hands[s.activeSide] = hand
-            s.activeCard = card
-            s.phase = .act
-            events.append(.cardPlayed(side: s.activeSide, card: card.name))
+            try playCommandCard(cardID, CardPlayOptions(), &s, &events)
+
+        case .playCardWith(let cardID, let options):
+            try playCommandCard(cardID, options, &s, &events)
 
         case .move(let uid, let to):
-            let u = try actingUnit(uid, in: s)
-            guard !s.battleStarted else { throw RuleError.battleStarted }
-            guard s.moved[uid] == nil else { throw RuleError.alreadyMoved }
-            guard let cost = legalMoves(for: uid, in: s)[to] else { throw RuleError.illegalMove }
-            order(uid, &s, &events)
-            if let i = s.units.firstIndex(where: { $0.id == uid }) { s.units[i].position = to }
-            s.moved[uid] = cost
-            events.append(.unitMoved(id: uid, from: u.position, to: to))
+            try performMove(uid, to, &s, &events)
 
         case .attack(let uid, let tid):
             try performAttack(uid, tid, card: nil, &s, &events)
@@ -448,7 +542,7 @@ public enum GameEngine {
         case .attackWithCard(let uid, let tid, let cardID):
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)
             guard card.timing == .beforeOwnCloseCombat || card.timing == .beforeOwnCombat else { throw RuleError.wrongTiming }
-            guard !s.combatPlayedOnOwnTurn else { throw RuleError.combatCardAlreadyPlayed }
+            guard ownSlotOpen(card, in: s) else { throw RuleError.combatCardAlreadyPlayed }
             guard s.hqCount(s.activeSide) >= card.hqCost else { throw RuleError.notEnoughHQ }
             if card.timing == .beforeOwnCloseCombat, let u = s.unit(uid), let t = s.unit(tid),
                u.position.distance(to: t.position) != 1 { throw RuleError.wrongTiming }
@@ -457,31 +551,41 @@ public enum GameEngine {
             var scratch: [GameEvent] = []
             try performAttack(uid, tid, card: card, &trial, &scratch)
             spendCombatCard(card, side: s.activeSide, &s, &events)
-            s.combatPlayedOnOwnTurn = true
+            markOwnPlay(card, &s)
             try performAttack(uid, tid, card: card, &s, &events)
 
         case .playCombatCard(let cardID, let targetID):
-            try playWithCommand(cardID, targetID: targetID, &s, &events)
+            try playOwnCombatCard(cardID, CardChoice(unitID: targetID), &s, &events)
+
+        case .playCombatCardWith(let cardID, let choice):
+            try playOwnCombatCard(cardID, choice, &s, &events)
 
         case .react(let cardID):
-            guard let r = s.pendingReaction, r.cardID == cardID else { throw RuleError.noReaction }
-            let card = try combatCardInHand(cardID, side: r.side, in: s)
-            guard s.hqCount(r.side) >= card.hqCost else { throw RuleError.notEnoughHQ }
-            s.pendingReaction = nil
-            spendCombatCard(card, side: r.side, &s, &events)
-            s.combatPlayedOnEnemyTurn = true
-            if let d = s.unit(r.defenderID), let a = s.unit(r.attackerID) {
-                let m = r.kind == .battleBack
-                    ? AttackModifiers(extraDice: 1, notes: ["Butt & Bayonet: battle back with +1 die."])
-                    : AttackModifiers(extraDice: 2, notes: ["Return Fire: +2 dice."])
-                if let p = preview(attacker: d, target: a, in: s, modifiers: m) {
-                    resolveAttack(p, side: d.side, &s, &events)
-                }
-            }
+            try react(cardID, &s, &events)
 
         case .declineReaction:
-            guard s.pendingReaction != nil else { throw RuleError.noReaction }
-            s.pendingReaction = nil
+            try declineReaction(&s, &events)
+
+        case .chooseCard(let id):
+            try chooseCard(id, &s, &events)
+
+        case .chooseHex(let h):
+            try chooseHex(h, &s, &events)
+
+        case .assignReplacement(let uid):
+            try assignReplacement(uid, &s, &events)
+
+        case .finishReplacements:
+            guard s.pendingReplacements != nil else { throw RuleError.wrongTiming }
+            finishReplacements(&s, &events)
+
+        case .returnRaider:
+            guard canReturnRaider(in: s), let raid = s.trenchRaid,
+                  let i = s.units.firstIndex(where: { $0.id == raid.unitID }) else { throw RuleError.illegalMove }
+            let from = s.units[i].position
+            s.units[i].position = raid.origin
+            s.trenchRaid?.returned = true
+            events.append(.unitReturned(id: raid.unitID, from: from, to: raid.origin))
 
         case .endTurnChoosing(let choice):
             guard s.phase == .act else { throw RuleError.mustPlayCard }
@@ -494,18 +598,20 @@ public enum GameEngine {
             let from = s.units[i].position
             s.units[i].position = pa.to
             s.pendingAdvance = nil
-            events.append(.unitAdvanced(id: uid, from: from, to: pa.to, battleFury: false))
+            // Battle Fury in play: a successful bonus attack earns one more.
+            if pa.furyContinues { s.battleFury.insert(uid) }
+            events.append(.unitAdvanced(id: uid, from: from, to: pa.to, battleFury: pa.furyContinues))
 
         case .advanceWithFury(let uid, let cardID):
-            // Battle Fury combat card: gain ground and make one bonus close combat.
+            // Battle Fury combat card: gain ground and make a bonus close combat.
             guard let pa = s.pendingAdvance, pa.unitID == uid, pa.battleFury, s.unit(at: pa.to) == nil,
                   let i = s.units.firstIndex(where: { $0.id == uid }) else { throw RuleError.noAdvance }
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)
             guard card.effect == .battleFury else { throw RuleError.wrongTiming }
-            guard !s.combatPlayedOnOwnTurn else { throw RuleError.combatCardAlreadyPlayed }
+            guard ownSlotOpen(card, in: s) else { throw RuleError.combatCardAlreadyPlayed }
             guard s.hqCount(s.activeSide) >= card.hqCost else { throw RuleError.notEnoughHQ }
             spendCombatCard(card, side: s.activeSide, &s, &events)
-            s.combatPlayedOnOwnTurn = true
+            markOwnPlay(card, &s)
             let from = s.units[i].position
             s.units[i].position = pa.to
             s.battleFury.insert(uid)
@@ -520,17 +626,15 @@ public enum GameEngine {
             order(uid, &s, &events)
             s.attacked.insert(uid)
             s.attackCount[uid, default: 0] += 1
-            s.map.wire.remove(u.position)
-            if s.map.terrain(at: u.position) == .wire { s.map.setTerrain(.open, at: u.position) }
-            events.append(.wireRemoved(hex: u.position))
+            removeWire(at: u.position, &s, &events)
 
         case .shellWire(let uid, let hex):
             guard wireTargets(for: uid, in: s).contains(hex), let u = s.unit(uid) else { throw RuleError.noWire }
             order(uid, &s, &events)
             s.attacked.insert(uid)
             s.attackCount[uid, default: 0] += 1
-            var bonus = 0
-            if s.effects.contains(.mortarBarrage) && u.side == s.activeSide { bonus = 1 }
+            var bonus = s.orderPlan.bonusDice
+            if s.effects.contains(.mortarBarrage) && u.side == s.activeSide { bonus += 1 }
             let n = u.kind.def.diceByRange[u.position.distance(to: hex) - 1] + bonus - (s.map.hasWire(u.position) ? 1 : 0)
             var rolls: [Int] = []
             for _ in 0..<max(0, n) { rolls.append(s.rng.rollDie()) }
@@ -554,9 +658,14 @@ public enum GameEngine {
 
         case .keepCommandCard(let id):
             guard let keep = s.pendingReconDraw.first(where: { $0.id == id }) else { throw RuleError.cardNotInHand }
-            s.hands[s.activeSide, default: []].append(keep)
+            let side = s.activeSide
+            s.hands[side, default: []].append(keep)
             s.commandDiscard.append(contentsOf: s.pendingReconDraw.filter { $0.id != id })
             s.pendingReconDraw = []
+            // Still short of a full hand (Mata Hari Spy): one extra card.
+            if s.hand(side).count < s.rules.handLimit(for: side), let c = drawCommandCard(&s) {
+                s.hands[side, default: []].append(c)
+            }
             passTurn(&s, &events)
 
         case .takeTimePressureMedal:
@@ -602,11 +711,6 @@ public enum GameEngine {
             try endTurnEconomy(EndTurnChoice(takeHQ: !room), &s, &events)
             endTurn(&s, &events)
         }
-
-        if s.winner == nil { updateObjectives(&s, &events) }
-        s.history.append(command)
-        s.log.append(contentsOf: events.map(\.description))
-        return events
     }
 
     // MARK: Internals
@@ -618,31 +722,58 @@ public enum GameEngine {
         return u
     }
 
-    static func order(_ id: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
-        guard !s.ordered.contains(id), let u = s.unit(id) else { return }
-        if let slot = orderSlot(for: u, in: s) { s.orderSectors[id] = slot }
-        s.ordered.insert(id)
-        e.append(.unitOrdered(id: id))
+    static func removeWire(at h: HexCoord, _ s: inout GameState, _ e: inout [GameEvent]) {
+        s.map.wire.remove(h)
+        if s.map.terrain(at: h) == .wire { s.map.setTerrain(.open, at: h) }
+        e.append(.wireRemoved(hex: h))
     }
 
-    static func resolveAttack(_ p: AttackPreview, side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
-        var rolls: [Int] = []
-        for _ in 0..<p.dice { rolls.append(s.rng.rollDie()) }
-        e.append(.diceRolled(attacker: p.attackerID, target: p.targetID, faces: rolls))
-        let o = Dice.score(rolls.map(DieFace.init(roll:)), close: p.deadlyHits,
-                           ignoreSoldiers: p.ignoreSoldiers, ignoreFlags: p.ignoreFlags)
-        // A mortar Burst also blows away wire in the target hex.
-        if s.unit(p.attackerID)?.kind == .mortar, s.map.wire.contains(p.target),
-           rolls.contains(where: { DieFace(roll: $0) == .burst }) {
-            s.map.wire.remove(p.target)
-            e.append(.wireRemoved(hex: p.target))
+    /// Move a unit: the normal move, an Advance Over the Top bonus, or a Reposition after battle.
+    static func performMove(_ uid: Int, _ to: HexCoord, _ s: inout GameState, _ e: inout [GameEvent]) throws {
+        let u = try actingUnit(uid, in: s)
+        guard nothingPending(s) else { throw RuleError.reactionPending }
+        if let x = s.pendingExtraMove, x.unitID == uid {
+            guard legalMoves(for: uid, in: s)[to] != nil else { throw RuleError.illegalMove }
+            s.pendingExtraMove = nil
+            relocate(uid, to: to, &s)
+            e.append(.unitMoved(id: uid, from: u.position, to: to))
+            return
         }
-        if o.hq > 0 {
-            s.hq[side, default: 0] += o.hq
-            e.append(.hqGained(side: side, amount: o.hq))
+        if canRepositionAfterBattle(u, in: s) {
+            guard let cost = legalMoves(for: uid, in: s)[to] else { throw RuleError.illegalMove }
+            relocate(uid, to: to, &s)
+            s.repositioned.insert(uid)
+            s.moved[uid] = cost
+            e.append(.unitMoved(id: uid, from: u.position, to: to))
+            return
         }
-        if o.hits > 0, inflict(p.targetID, o.hits, by: side, &s, &e) { return }
-        applyRetreats(p.targetID, flags: o.flags, by: side, &s, &e)
+        guard !s.battleStarted else { throw RuleError.battleStarted }
+        guard s.moved[uid] == nil else { throw RuleError.alreadyMoved }
+        guard let cost = legalMoves(for: uid, in: s)[to] else { throw RuleError.illegalMove }
+        order(uid, &s, &e)
+        relocate(uid, to: to, &s)
+        s.moved[uid] = cost
+        e.append(.unitMoved(id: uid, from: u.position, to: to))
+        // Trench Foot: the defender may send the unit back where it came from.
+        if let moved = s.unit(uid),
+           offerReaction(.unitMoved, attacker: moved, defender: nil, fromHex: u.position, &s, &e) { return }
+        afterMove(uid, &s, &e)
+    }
+
+    static func relocate(_ uid: Int, to: HexCoord, _ s: inout GameState) {
+        if let i = s.units.firstIndex(where: { $0.id == uid }) { s.units[i].position = to }
+    }
+
+    /// Advance Over the Top: roll two dice after the unit's normal move; each Soldier is a bonus hex.
+    static func afterMove(_ uid: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
+        guard s.effects.contains(.advanceOverTheTop), s.winner == nil, let u = s.unit(uid), u.side == s.activeSide,
+              u.kind.isSoldierUnit, (s.moved[uid] ?? 0) > 0, !s.noBattle.contains(uid) else { return }
+        let rolls = [s.rng.rollDie(), s.rng.rollDie()]
+        let n = rolls.filter { DieFace(roll: $0) == .soldier }.count
+        e.append(.extraMoveRolled(id: uid, faces: rolls, hexes: n))
+        guard n > 0 else { return }
+        s.pendingExtraMove = ExtraMove(unitID: uid, hexes: n)
+        if legalMoves(for: uid, in: s).isEmpty { s.pendingExtraMove = nil }
     }
 
     /// Each flag that is not ignored: retreat one hex towards the unit's own baseline (never sideways;
@@ -736,7 +867,6 @@ public enum GameEngine {
     }
 
     /// Returns true if the unit was destroyed.
-    /// Returns true if the unit was destroyed.
     @discardableResult
     static func inflict(_ id: Int, _ hits: Int, by side: Side, _ s: inout GameState, _ e: inout [GameEvent]) -> Bool {
         guard let i = s.units.firstIndex(where: { $0.id == id }) else { return true }
@@ -757,24 +887,49 @@ public enum GameEngine {
         return true
     }
 
-    /// Phase 5: discard the command card and draw (Recon: draw two and keep one), then pass the turn.
-    static func endTurn(_ s: inout GameState, _ e: inout [GameEvent]) {
-        let side = s.activeSide
-        let recon = s.activeCard.map { $0.definitionID.hasPrefix("recon_") && $0.definitionID != "recon_in_force" } ?? false
-        if let c = s.activeCard { s.commandDiscard.append(c) }
+    /// Clear everything that lasts only for one turn.
+    static func resetTurn(_ s: inout GameState) {
         s.activeCard = nil
         s.ordered = []
-        s.orderSectors = [:]
+        s.orderEntries = []
+        s.orderPlan = OrderPlan()
         s.pendingAdvance = nil
         s.battleFury = []
+        s.furyAttacks = [:]
         s.moved = [:]
         s.attacked = []
         s.effects = []
         s.attackCount = [:]
         s.artilleryFired = false
+        s.artilleryShots = 0
+        s.artilleryDicePaid = 0
+        s.pendingArtillery = nil
         s.combatPlayedOnOwnTurn = false
         s.combatPlayedOnEnemyTurn = false
         s.pendingReaction = nil
+        s.attackInProgress = nil
+        s.pendingChoice = nil
+        s.pendingReplacements = nil
+        s.pendingExtraMove = nil
+        s.trenchRaid = nil
+        s.repositioned = []
+        s.noBattle = []
+        s.bonusCombatCardID = nil
+        s.holdAtAllCosts = nil
+        s.shellShortage = false
+        s.commandWindowDone = false
+    }
+
+    /// Phase 5: discard the command card and draw (Recon: draw two and keep one), then pass the turn.
+    static func endTurn(_ s: inout GameState, _ e: inout [GameEvent]) {
+        let side = s.activeSide
+        let recon = s.orderPlan.card?.isRecon ?? false
+        if let c = s.activeCard { s.commandDiscard.append(c) }
+        let strikeFirst = s.strikeFirstSide
+        resetTurn(&s)
+        s.strikeFirstSide = nil
+        // Strike First: the player who used it draws their replacement first.
+        if let sf = strikeFirst, let c = drawCommandCard(&s) { s.hands[sf, default: []].append(c) }
         if recon {
             var drawn: [CommandCard] = []
             for _ in 0..<2 { if let c = drawCommandCard(&s) { drawn.append(c) } }
@@ -784,9 +939,12 @@ public enum GameEngine {
                 return          // the turn passes once the player keeps a card
             }
             s.hands[side, default: []].append(contentsOf: drawn)
-        }
-        while s.hand(side).count < s.rules.handLimit(for: side), let c = drawCommandCard(&s) {
-            s.hands[side, default: []].append(c)
+        } else {
+            // One replacement card; a hand still short after Mata Hari Spy draws one extra.
+            let need = s.rules.handLimit(for: side) - s.hand(side).count
+            for _ in 0..<min(2, max(0, need)) {
+                if let c = drawCommandCard(&s) { s.hands[side, default: []].append(c) }
+            }
         }
         passTurn(&s, &e)
     }
@@ -807,174 +965,5 @@ public enum GameEngine {
         if s.activeSide == s.rules.firstSide { s.turn += 1 }
         s.phase = .playCard
         startOfTurn(&s, &e)
-    }
-
-    // MARK: Attacks and combat cards
-
-    static func performAttack(_ uid: Int, _ tid: Int, card: CombatCard?, _ s: inout GameState, _ events: inout [GameEvent]) throws {
-        let u = try actingUnit(uid, in: s)
-        let isFury = s.attacked.contains(uid) && s.battleFury.contains(uid)
-        let again = barrageSecondAttack(u, in: s)
-        guard isFury || again || !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
-        guard isFury || again || (s.moved[uid] ?? 0) <= u.kind.def.moveAndFire else { throw RuleError.movedTooFar }
-        guard let t = s.unit(tid), t.side != u.side else { throw RuleError.illegalTarget }
-        let range = u.position.distance(to: t.position)
-        guard range >= 1, range <= u.kind.def.range, !isFury || range == 1 else { throw RuleError.illegalTarget }
-        if again && !isFury && u.kind == .mortar && range == 1 { throw RuleError.illegalTarget }
-        if range > 1 && !adjacentEnemies(of: u, in: s).isEmpty { throw RuleError.mustCloseCombat }
-        guard let p = preview(attacker: u, target: t, in: s, modifiers: AttackModifiers.forCard(card?.effect)) else { throw RuleError.noLineOfSight }
-        order(uid, &s, &events)
-        s.attacked.insert(uid)
-        s.attackCount[uid, default: 0] += 1
-        s.battleFury.remove(uid)
-        let defenderStart = t.position
-        resolveAttack(p, side: u.side, &s, &events)
-        // Gaining Ground: after a close combat that empties the defender's hex, the attacker may advance.
-        if p.isClose, s.winner == nil, let a = s.unit(uid), a.kind.def.canGainGround,
-           s.unit(at: p.target) == nil,
-           !((s.moved[uid] ?? 0) > 0 && s.map.rules(at: a.position).stopsMovement) {
-            s.pendingAdvance = PendingAdvance(unitID: uid, to: p.target, battleFury: !isFury)
-            events.append(.advanceOffered(id: uid, to: p.target))
-        }
-        offerReaction(defenderID: tid, defenderStart: defenderStart, attackerID: uid, close: p.isClose, &s, &events)
-    }
-
-    /// After an attack, the defender may respond if it held its ground and holds a matching card.
-    static func offerReaction(defenderID: Int, defenderStart: HexCoord, attackerID: Int, close: Bool,
-                                      _ s: inout GameState, _ e: inout [GameEvent]) {
-        guard s.winner == nil, !s.combatPlayedOnEnemyTurn,
-              let d = s.unit(defenderID), d.position == defenderStart,
-              let a = s.unit(attackerID) else { return }
-        let effect: CombatEffect = close ? .buttAndBayonet : .returnFire
-        guard let card = s.combatHand(d.side).first(where: { $0.effect == effect }),
-              s.hqCount(d.side) >= card.hqCost else { return }
-        if !close {
-            // Return fire needs range and sight, and the firer must not be next to an enemy.
-            guard adjacentEnemies(of: d, in: s).isEmpty, preview(attacker: d, target: a, in: s) != nil else { return }
-        } else {
-            guard d.position.distance(to: a.position) == 1 else { return }
-        }
-        s.pendingReaction = PendingReaction(side: d.side, defenderID: d.id, attackerID: a.id,
-                                            kind: close ? .battleBack : .returnFire, cardID: card.id)
-        e.append(.reactionOffered(side: d.side, defender: d.id))
-    }
-
-    static func combatCardInHand(_ id: String, side: Side, in s: GameState) throws -> CombatCard {
-        guard let c = s.combatHand(side).first(where: { $0.id == id }) else { throw RuleError.notInHand }
-        return c
-    }
-
-    /// Pay a card's HQ and move it from hand to the shared discard pile.
-    static func spendCombatCard(_ card: CombatCard, side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
-        s.hq[side, default: 0] -= card.hqCost
-        s.combatHands[side] = s.combatHand(side).filter { $0.id != card.id }
-        s.combatDiscard.append(card)
-        e.append(.combatCardPlayed(side: side, card: card.name))
-    }
-
-    /// Whether a "with your command card" card may be played right now (before any unit is ordered).
-    public static func canPlayWithCommand(in s: GameState) -> Bool {
-        s.winner == nil && s.phase == .act && s.ordered.isEmpty && s.moved.isEmpty && s.attacked.isEmpty
-            && !s.combatPlayedOnOwnTurn && s.pendingAdvance == nil && s.pendingReaction == nil
-    }
-
-    /// Valid targets for a targeting card (empty if it takes no target).
-    public static func combatTargets(_ card: CombatCard, in s: GameState) -> [BattleUnit] {
-        switch card.effect {
-        case .threeOnAMatch: return s.units.filter { $0.side != s.activeSide }
-        case .physician: return s.units.filter { $0.side == s.activeSide && $0.strength < $0.kind.def.maxStrength }
-        case .stretcherBearer: return s.units
-        default: return []
-        }
-    }
-
-    static func playWithCommand(_ cardID: String, targetID: Int?, _ s: inout GameState, _ e: inout [GameEvent]) throws {
-        let side = s.activeSide
-        let card = try combatCardInHand(cardID, side: side, in: s)
-        guard card.timing == .withCommand else { throw RuleError.wrongTiming }
-        guard !s.combatPlayedOnOwnTurn else { throw RuleError.combatCardAlreadyPlayed }
-        guard canPlayWithCommand(in: s) else { throw RuleError.wrongTiming }
-        guard s.hqCount(side) >= card.hqCost else { throw RuleError.notEnoughHQ }
-        var target: BattleUnit?
-        if card.effect.targetsUnit {
-            guard let tid = targetID, let t = s.unit(tid), combatTargets(card, in: s).contains(where: { $0.id == tid })
-            else { throw RuleError.invalidTarget }
-            target = t
-        }
-        if card.effect == .messengerPigeons {
-            guard let c = s.activeCard, c.sectors.count == 1, c.count < 99, !c.perSector else { throw RuleError.wrongTiming }
-        }
-        if card.effect == .physician {
-            guard s.hqCount(side) >= card.hqCost + 1 else { throw RuleError.notEnoughHQ }
-        }
-        spendCombatCard(card, side: side, &s, &e)
-        s.combatPlayedOnOwnTurn = true
-
-        switch card.effect {
-        case .machineGunBarrage, .mortarBarrage, .messengerPigeons, .gasAttack:
-            s.effects.insert(card.effect)
-        case .threeOnAMatch:
-            guard let t = target else { break }
-            let roll = s.rng.rollDie()
-            e.append(.combatCardRolled(card: card.name, target: t.id, faces: [roll]))
-            let face = DieFace(roll: roll)
-            if face == .soldier || face == .burst { _ = inflict(t.id, 1, by: side, &s, &e) }
-        case .physician:
-            guard let t = target, let i = s.units.firstIndex(where: { $0.id == t.id }) else { break }
-            let missing = t.kind.def.maxStrength - t.strength
-            let healed = min(missing, s.hqCount(side))
-            s.hq[side, default: 0] -= healed
-            s.units[i].strength += healed
-            e.append(.unitRecovered(id: t.id, figures: healed))
-        case .stretcherBearer:
-            guard let t = target else { break }
-            s.units.removeAll { $0.id == t.id }
-            e.append(.unitRemoved(id: t.id))
-        default:
-            break
-        }
-    }
-
-    /// End-of-turn combat-card economy: draw a card or take HQ (Improved Logistics: 4), and
-    /// optionally turn in one card for 1 HQ if no combat card was played this turn.
-    static func endTurnEconomy(_ c: EndTurnChoice, _ s: inout GameState, _ e: inout [GameEvent]) throws {
-        let side = s.activeSide
-        if let turnIn = c.turnInCardID {
-            guard !s.combatPlayedOnOwnTurn, c.logisticsCardID == nil else { throw RuleError.combatCardAlreadyPlayed }
-            let card = try combatCardInHand(turnIn, side: side, in: s)
-            s.combatHands[side] = s.combatHand(side).filter { $0.id != card.id }
-            s.combatDiscard.append(card)
-            s.hq[side, default: 0] += 1
-            e.append(.cardTurnedIn(side: side))
-        }
-        if c.takeHQ {
-            var amount = 2
-            if let lid = c.logisticsCardID {
-                let card = try combatCardInHand(lid, side: side, in: s)
-                guard card.effect == .improvedLogistics else { throw RuleError.wrongTiming }
-                guard !s.combatPlayedOnOwnTurn else { throw RuleError.combatCardAlreadyPlayed }
-                spendCombatCard(card, side: side, &s, &e)
-                s.combatPlayedOnOwnTurn = true
-                amount = 4
-            }
-            s.hq[side, default: 0] += amount
-            e.append(.hqTaken(side: side, amount: amount))
-        } else {
-            guard s.combatHand(side).count < s.rules.combatHandLimit else { throw RuleError.handFull }
-            if drawCombatCard(for: side, &s) { e.append(.combatCardDrawn(side: side)) }
-        }
-    }
-
-    /// Draw one combat card (reshuffling the discard pile if the deck is empty). Returns false if none left.
-    @discardableResult
-    static func drawCombatCard(for side: Side, _ s: inout GameState) -> Bool {
-        if s.combatDeck.isEmpty {
-            s.combatDeck = s.combatDiscard
-            s.combatDiscard = []
-            s.rng.shuffle(&s.combatDeck)
-        }
-        guard !s.combatDeck.isEmpty, s.combatHand(side).count < s.rules.combatHandLimit else { return false }
-        s.combatHands[side, default: []].append(s.combatDeck.removeFirst())
-        return true
     }
 }

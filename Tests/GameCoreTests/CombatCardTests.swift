@@ -27,11 +27,11 @@ final class CombatCardTests: XCTestCase {
     }
 
     func testLibraryDecodesAndDeals() {
-        XCTAssertEqual(CombatLibrary.standard.reduce(0) { $0 + $1.copies }, 22)
+        XCTAssertEqual(CombatLibrary.standard.reduce(0) { $0 + $1.copies }, 40)
         let s = GameEngine.newGame(scenario: Scenarios.demo, seed: 4)
         XCTAssertEqual(s.combatHand(.british).count, 2)
         XCTAssertEqual(s.combatHand(.german).count, 2)
-        XCTAssertEqual(s.combatDeck.count, 18)
+        XCTAssertEqual(s.combatDeck.count, 36)
     }
 
     func testDefaultEndTurnDrawsACard() throws {
@@ -114,8 +114,8 @@ final class CombatCardTests: XCTestCase {
     }
 
     func testCannotAffordCard() throws {
-        var s = game([inf(.british, 5, 9), inf(.german, 5, 0)])
-        give(&s, .british, ["stretcher_bearer"], hq: 2)
+        var s = game([inf(.british, 5, 9), inf(.german, 5, 0, 1)])
+        give(&s, .british, ["stretcher_bearer"], hq: 1)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         XCTAssertThrowsError(try GameEngine.apply(.playCombatCard(cardID: s.combatHand(.british)[0].id, targetID: 2), to: &s)) {
             XCTAssertEqual($0 as? RuleError, .notEnoughHQ)
@@ -135,19 +135,24 @@ final class CombatCardTests: XCTestCase {
         var s = game([inf(.british, 5, 9, 1), inf(.german, 5, 0)])
         give(&s, .british, ["physician"], hq: 5)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
-        let events = try GameEngine.apply(.playCombatCard(cardID: s.combatHand(.british)[0].id, targetID: 1), to: &s)
+        let events = try GameEngine.apply(.playCombatCardWith(cardID: s.combatHand(.british)[0].id,
+                                                              choice: CardChoice(unitID: 1, amount: 3)), to: &s)
         XCTAssertEqual(s.unit(1)?.strength, 4)
-        XCTAssertEqual(s.hqCount(.british), 2)
+        XCTAssertEqual(s.hqCount(.british), 2, "1 HQ per figure")
         XCTAssertTrue(events.contains(.unitRecovered(id: 1, figures: 3)))
+        XCTAssertTrue(s.ordered.contains(1), "the treated unit is an ordered unit")
     }
 
     func testStretcherBearerRemovesWithoutMedal() throws {
-        var s = game([inf(.british, 5, 9), inf(.german, 5, 0)])
+        var s = game([inf(.british, 5, 9), inf(.german, 5, 0, 1), inf(.german, 8, 0)])
         give(&s, .british, ["stretcher_bearer"], hq: 3)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
-        try GameEngine.apply(.playCombatCard(cardID: s.combatHand(.british)[0].id, targetID: 2), to: &s)
+        let id = s.combatHand(.british)[0].id
+        XCTAssertThrowsError(try GameEngine.apply(.playCombatCard(cardID: id, targetID: 3), to: &s), "only a unit on its last figure")
+        try GameEngine.apply(.playCombatCard(cardID: id, targetID: 2), to: &s)
         XCTAssertNil(s.unit(2))
         XCTAssertEqual(s.medalCount(.british), 0)
+        XCTAssertEqual(s.hqCount(.british), 1)
     }
 
     func testMachineGunBarrageAddsDieAndSecondAttack() throws {
@@ -168,7 +173,7 @@ final class CombatCardTests: XCTestCase {
     }
 
     func testMessengerPigeonsOrdersOtherSections() throws {
-        let left = [CardDefinition(id: "l", name: "L", text: "", sectors: [.left], count: 2, copies: 8)]
+        let left = [CardDefinition(id: "probe_left", name: "Probe Left", text: "", sectors: [.left], count: 2, copies: 8)]
         var s = game([inf(.british, 0, 9), inf(.british, 5, 9), inf(.german, 6, 0)], cards: left)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         var plain = s
@@ -181,7 +186,7 @@ final class CombatCardTests: XCTestCase {
 
     func testHandGrenadeOnlyInCloseCombat() throws {
         var s = game([inf(.british, 5, 7), inf(.german, 5, 5), inf(.german, 0, 0)])
-        give(&s, .british, ["hand_grenade"], hq: 1)
+        give(&s, .british, ["hand_grenade"], hq: 2)
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
         XCTAssertThrowsError(try GameEngine.apply(.attackWithCard(unitID: 1, targetID: 2, cardID: s.combatHand(.british)[0].id), to: &s)) {
             XCTAssertEqual($0 as? RuleError, .wrongTiming)
@@ -200,7 +205,7 @@ final class CombatCardTests: XCTestCase {
         var reacted = false
         for seed in UInt64(1)...300 {
             var s = game([inf(.british, 5, 6), inf(.german, 5, 5), inf(.german, 0, 0)], seed: seed)
-            give(&s, .german, ["butt_and_bayonet"], hq: 1)
+            give(&s, .german, ["butt_and_bayonet"], hq: 2)
             try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
             try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
             guard let r = s.pendingReaction else { continue }
@@ -210,7 +215,8 @@ final class CombatCardTests: XCTestCase {
             let events = try GameEngine.apply(.react(cardID: r.cardID), to: &s)
             XCTAssertTrue(events.contains { if case .diceRolled(let a, let t, let f) = $0 { return a == 2 && t == 1 && f.count == 4 }; return false },
                           "battle back with 3 + 1 dice")
-            XCTAssertEqual(s.hqCount(.german), 0)
+            let gained = events.reduce(0) { if case .hqGained(.german, let n) = $1 { return $0 + n }; return $0 }
+            XCTAssertEqual(s.hqCount(.german), gained, "2 HQ paid")
             XCTAssertTrue(s.combatPlayedOnEnemyTurn)
             reacted = true
             break
@@ -231,7 +237,7 @@ final class CombatCardTests: XCTestCase {
     func testDeclineReaction() throws {
         for seed in UInt64(1)...300 {
             var s = game([inf(.british, 5, 7), inf(.german, 5, 5), inf(.german, 0, 0)], seed: seed)
-            give(&s, .german, ["return_fire"], hq: 1)
+            give(&s, .german, ["return_fire"], hq: 2)
             try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
             try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
             guard s.pendingReaction != nil else { continue }

@@ -1,11 +1,11 @@
 import Foundation
 
-/// Heuristic AI. Sees only public state plus its own hand, and acts only via legal Commands.
+/// Heuristic AI. Sees only public state plus its own hands, and acts only via legal Commands.
 ///
 /// Per eligible unit it compares: firing in place, moving within move-and-fire range then firing,
 /// or a full move to advance. Each option is scored by expected damage, kill chance, advance
-/// and the change in expected incoming fire ("exposure"). Tuned against a Python mirror of the
-/// engine (Tools/sim): beats the greedy baseline AI ~71% of games on the demo scenario.
+/// and the change in expected incoming fire ("exposure"). Command and Combat cards are valued by
+/// simple heuristics; reactions are answered when they clearly pay off.
 public enum SimpleAI {
     public struct Weights: Sendable {
         public var risk = 0.35       // penalty per expected incoming hit
@@ -18,30 +18,31 @@ public enum SimpleAI {
     public static func nextCommand(in s: GameState, weights w: Weights = Weights()) -> Command? {
         guard s.winner == nil else { return nil }
         if s.phase == .setup { return placeBomber(in: s) }
+        if s.pendingReaction != nil { return reaction(in: s) }
+        if let c = s.pendingChoice { return choice(c, in: s) }
         let me = s.activeSide
         if !s.pendingReconDraw.isEmpty { return reconChoice(in: s) }
-        if s.pendingReaction != nil { return reaction(in: s) }
+        if s.pendingReplacements != nil { return replacementChoice(in: s) }
         let enemies = s.units.filter { $0.side != me }
-        guard !enemies.isEmpty else { return endTurnCommand(in: s) }
 
         if let pa = s.pendingAdvance, let u = s.unit(pa.unitID), u.side == me {
             guard shouldAdvance(pa, unit: u, in: s) else { return .holdGround }
             // Battle Fury: worth it when an enemy will be adjacent after the advance.
-            if pa.battleFury, !s.combatPlayedOnOwnTurn,
-               let fury = s.combatHand(me).first(where: { $0.effect == .battleFury && $0.hqCost <= s.hqCount(me) }),
+            if pa.battleFury,
+               let fury = s.combatHand(me).first(where: { $0.effect == .battleFury && $0.hqCost <= s.hqCount(me) && GameEngine.ownSlotOpen($0, in: s) }),
                s.units.contains(where: { $0.side != me && $0.position.distance(to: pa.to) == 1 }) {
                 return .advanceWithFury(unitID: u.id, cardID: fury.id)
             }
             return .advance(unitID: u.id)
         }
 
-        if s.phase == .playCard {
-            let hand = s.hand(me)
-            guard let best = hand.max(by: { cardScore($0, s, me, enemies) < cardScore($1, s, me, enemies) }) else { return nil }
-            return .playCard(best.id)
-        }
+        if s.phase == .playCard { return chooseCommandCard(in: s) }
+        guard !enemies.isEmpty else { return endTurnCommand(in: s) }
 
         if GameEngine.canPlayWithCommand(in: s), let c = combatCardChoice(in: s, enemies: enemies) { return c }
+
+        // Advance Over the Top: take the bonus hexes if they help.
+        if let x = s.pendingExtraMove, let u = s.unit(x.unitID), u.side == me, let m = bestExtraMove(u, in: s, w) { return m }
 
         // Breakthrough: a unit on the enemy baseline leaves the battlefield for a medal.
         if let u = s.units.first(where: { $0.side == me && GameEngine.canExit($0.id, in: s) }) {
@@ -58,22 +59,26 @@ public enum SimpleAI {
             } else if best == nil || v > best!.value { best = (v, c) }
         }
 
+        let payPerOrder = s.orderPlan.hqPerUnit
         for u in s.units where u.side == me && GameEngine.canAct(u, in: s)
             && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id) || GameEngine.barrageSecondAttack(u, in: s)) {
+            // Direct From HQ: keep one HQ back rather than order a marginal unit.
+            if payPerOrder > 0 && !s.ordered.contains(u.id) && s.hqCount(me) <= payPerOrder { continue }
             let baseExposure = exposure(of: u, at: u.position, in: s)
             let (fireHere, target) = bestAttack(for: u, at: u.position, movedCost: nil, in: s)
             if let target, fireHere > w.minAttack {
                 consider(fireHere, .attack(unitID: u.id, targetID: target))
             }
-            guard s.moved[u.id] == nil else { continue }
+            guard s.moved[u.id] == nil, !s.attacked.contains(u.id) else { continue }
 
+            let limit = GameEngine.moveAndFireLimit(u, in: s)
             let nearest = enemies.map { $0.position.distance(to: u.position) }.min() ?? 0
             for (hex, cost) in GameEngine.legalMoves(for: u.id, in: s) {
                 let exp = exposure(of: u, at: hex, in: s)
                 let newNearest = enemies.map { $0.position.distance(to: hex) }.min() ?? 0
                 let advance = Double(nearest - newNearest) * w.push
                 var v: Double
-                if cost <= u.kind.def.moveAndFire {
+                if cost <= limit && s.orderPlan.mode != .rushAndRotation {
                     let (fireThere, _) = bestAttack(for: u, at: hex, movedCost: cost, in: s)
                     v = fireThere - fireHere + advance - w.risk * (exp - baseExposure)
                 } else {
@@ -87,16 +92,100 @@ public enum SimpleAI {
         if let m = bestMove?.command { return m }
         // The reserve artillery always fires before any unit battles.
         if s.attacked.isEmpty, let a = artilleryChoice(in: s) { return a }
+        // Wire Cutters: free the ordered infantry standing in wire before they fight.
+        if let wc = s.combatHand(me).first(where: { $0.effect == .wireCutters }),
+           GameEngine.ownTurnBlocker(wc, in: s) == nil,
+           GameEngine.wireCutterUnits(in: s).contains(where: { !s.attacked.contains($0.id) }) {
+            return .playCombatCard(cardID: wc.id, targetID: nil)
+        }
         if let b = best?.command { return withAttackCard(b, in: s) }
         // Nothing to shoot at: clear wire.
         for u in s.units where u.side == me {
             if GameEngine.canClearWire(u.id, in: s) { return .clearWire(unitID: u.id) }
             if let h = GameEngine.wireTargets(for: u.id, in: s).first { return .shellWire(unitID: u.id, hex: h) }
         }
+        // Trench Raid: slip back to the start line if it is safer there.
+        if GameEngine.canReturnRaider(in: s), let raid = s.trenchRaid, let u = s.unit(raid.unitID),
+           exposure(of: u, at: raid.origin, in: s) < exposure(of: u, at: u.position, in: s) {
+            return .returnRaider
+        }
         return endTurnCommand(in: s)
     }
 
-    // MARK: Set-up, Recon and artillery
+    // MARK: Command cards
+
+    static func chooseCommandCard(in s: GameState) -> Command? {
+        let me = s.activeSide
+        let enemies = s.units.filter { $0.side != me }
+        var best: (Double, Command)?
+        for c in s.hand(me) where GameEngine.commandCardBlocker(c, side: me, in: s) == nil {
+            let (v, o) = cardValue(c, s, me, enemies)
+            let cmd: Command = o == CardPlayOptions() ? .playCard(c.id) : .playCardWith(c.id, o)
+            if best == nil || v > best!.0 { best = (v, cmd) }
+        }
+        if let b = best { return b.1 }
+        return s.hand(me).first.map { Command.playCard($0.id) }
+    }
+
+    /// How useful a Command card is right now, and the options to play it with.
+    static func cardValue(_ card: CommandCard, _ s: GameState, _ me: Side, _ enemies: [BattleUnit]) -> (Double, CardPlayOptions) {
+        guard let c = GameEngine.effectiveCard(card, for: me, in: s) else {
+            return (card.effect == .strikeFirst ? -5 : -1, CardPlayOptions())
+        }
+        let mine = s.units.filter { $0.side == me }
+        func engaged(_ u: BattleUnit) -> Bool { enemies.contains { $0.position.distance(to: u.position) <= 4 } }
+        func inSection(_ u: BattleUnit, _ secs: [Sector]) -> Bool {
+            secs.contains { $0.contains(u.position, mapWidth: s.map.width, for: me) }
+        }
+        let hq = s.hqCount(me)
+        let artillery = s.scenarioRules.artilleryStrength(me)
+        switch c.effect {
+        case .section:
+            let inSec = mine.filter { inSection($0, c.sectors) }
+            let eng = inSec.filter(engaged)
+            var v = Double(min(c.totalOrders, eng.count)) + Double(min(c.totalOrders, inSec.count)) * 0.3
+            if c.isRecon { v += 0.4 }
+            if !c.battlefieldOnly && artillery > 0 && hq >= 2 { v += 0.3 }
+            return (v, CardPlayOptions())
+        case .artilleryBombard:
+            if artillery > 0 && GameEngine.maxTargetingDice(for: me, in: s) >= 2 {
+                return (1.6 + 0.3 * Double(min(artillery, hq)), CardPlayOptions(bombardMode: .artilleryTwice))
+            }
+            return (0.6, CardPlayOptions(bombardMode: .orderOneUnit))
+        case .bigShow:
+            return (Double(s.hand(me).count) * 0.55 + 0.3, CardPlayOptions())
+        case .directFromHQ:
+            let n = min(max(0, hq - 1), mine.filter(engaged).count)
+            return (Double(n) * 0.9, CardPlayOptions())
+        case .infantryAssault:
+            var bestSector = Sector.centre, bestCount = -1.0
+            for sec in Sector.allCases {
+                let inf = mine.filter { $0.kind == .infantry && inSection($0, [sec]) }
+                let v = Double(inf.filter(engaged).count) + Double(inf.count) * 0.3
+                if v > bestCount { bestCount = v; bestSector = sec }
+            }
+            return (bestCount * 1.05, CardPlayOptions(sector: bestSector))
+        case .replacements:
+            let missing = Double(mine.reduce(0) { $0 + $1.missing })
+            return (min(missing, Double(s.hand(me).count) * 0.67) * 0.6, CardPlayOptions())
+        case .rushAndRotation:
+            return (0.4, CardPlayOptions())
+        case .stormOfFire:
+            let shooters = mine.filter { u in
+                GameEngine.adjacentEnemies(of: u, in: s).isEmpty
+                    && enemies.contains { e in (2...u.kind.def.range).contains(e.position.distance(to: u.position)) }
+            }
+            return (Double(min(4, shooters.count)) * 1.1, CardPlayOptions())
+        case .whistlesAndBugleCalls:
+            let g = GameEngine.connectedGroups(of: me, in: s)
+                .map { grp in grp.filter { id in s.unit(id).map(engaged) ?? false }.count }.max() ?? 0
+            return (Double(g) * 0.95, CardPlayOptions())
+        case .counterAttack, .strikeFirst:
+            return (-1, CardPlayOptions())
+        }
+    }
+
+    // MARK: Set-up, choices, Recon, Replacements and artillery
 
     /// Bombers go to the infantry nearest the enemy.
     static func placeBomber(in s: GameState) -> Command? {
@@ -108,6 +197,30 @@ public enum SimpleAI {
         return .placeBomber(unitID: u.id)
     }
 
+    /// Espionage / Mata Hari: give back the least useful card. Short Supply: the safest baseline hex.
+    static func choice(_ pc: PendingChoice, in s: GameState) -> Command {
+        switch pc.kind {
+        case .espionage:
+            let theirs = s.combatHand(pc.side.opponent).filter { pc.cards.contains($0.id) }
+            let giveBack = theirs.min { ($0.hqCost, $0.id) < ($1.hqCost, $1.id) }
+            return .chooseCard(giveBack?.id ?? pc.cards[0])
+        case .mataHari:
+            let theirs = s.hand(pc.side.opponent).filter { pc.cards.contains($0.id) }
+            func worth(_ c: CommandCard) -> Int { c.isTactic ? 2 : (c.ordersAll ? 4 : c.totalOrders) }
+            let giveBack = theirs.min { (worth($0), $0.id) < (worth($1), $1.id) }
+            return .chooseCard(giveBack?.id ?? pc.cards[0])
+        case .shortSupply:
+            let enemies = s.units.filter { $0.side != pc.side }
+            func score(_ h: HexCoord) -> Double {
+                let cover = Double(s.map.rules(at: h).ignoreSoldiersRanged)
+                let near = Double(enemies.map { $0.position.distance(to: h) }.min() ?? 0)
+                return cover - near * 0.1
+            }
+            let pick = pc.hexes.max { score($0) < score($1) } ?? pc.hexes[0]
+            return .chooseHex(pick)
+        }
+    }
+
     /// Recon: take the Time Pressure medal when allowed, otherwise keep the more useful card.
     static func reconChoice(in s: GameState) -> Command {
         let me = s.activeSide
@@ -115,8 +228,22 @@ public enum SimpleAI {
             return .takeTimePressureMedal
         }
         let enemies = s.units.filter { $0.side != me }
-        let best = s.pendingReconDraw.max { cardScore($0, s, me, enemies) < cardScore($1, s, me, enemies) }
+        let best = s.pendingReconDraw.max { cardValue($0, s, me, enemies).0 < cardValue($1, s, me, enemies).0 }
         return .keepCommandCard(best?.id ?? s.pendingReconDraw[0].id)
+    }
+
+    /// Replacements: figures to the unit most in need near the front; infantry first for Soldier results.
+    static func replacementChoice(in s: GameState) -> Command {
+        let me = s.activeSide
+        let enemies = s.units.filter { $0.side != me }
+        let targets = GameEngine.replacementTargets(in: s)
+        guard !targets.isEmpty, let pool = s.pendingReplacements else { return .finishReplacements }
+        func score(_ u: BattleUnit) -> Double {
+            let near = Double(enemies.map { $0.position.distance(to: u.position) }.min() ?? 9)
+            return Double(u.missing) - near * 0.15 + (pool.infantry > 0 && u.kind == .infantry ? 2 : 0)
+        }
+        let pick = targets.max { score($0) < score($1) }!
+        return .assignReplacement(unitID: pick.id)
     }
 
     /// Fire the reserve artillery when the expected damage to the enemy is worth the HQ spent.
@@ -124,16 +251,17 @@ public enum SimpleAI {
     static func artilleryChoice(in s: GameState) -> Command? {
         let me = s.activeSide
         let maxDice = GameEngine.maxTargetingDice(for: me, in: s)
-        let free = GameEngine.freeTargetingDice(for: me, in: s)
-        // Keep 1 HQ back for a reaction card unless the battery gets a free die.
+        let free = GameEngine.freeTargetingDice(for: me, in: s) + s.artilleryDicePaid
+        // Keep 1 HQ back for a reaction card unless the dice are already paid for.
         let dice = min(maxDice, max(free, s.hqCount(me) + free - 1))
         guard dice >= 1 else { return nil }
         let pMatch = 1 - pow(5.0 / 6.0, Double(dice - 1))           // a die shares its number with another
         let onTargetDice = Double(dice) * pMatch
         let ringDice = Double(dice) / 6
+        let box = s.effects.contains(.boxBarrage)
         func hitChance(_ h: HexCoord, onTarget: Bool) -> Double {
-            let protected = s.map.rules(at: h).ignoreSoldiersRanged > 0
-            return (onTarget ? 2.0 / 6 : 1.0 / 6) + (protected ? 0 : 2.0 / 6)
+            let protected = !box && s.map.rules(at: h).ignoreSoldiersRanged > 0
+            return (onTarget || box ? 2.0 / 6 : 1.0 / 6) + (protected ? 0 : 2.0 / 6)
         }
         var best: (Double, HexCoord)?
         for target in s.units.filter({ $0.side != me }).map(\.position) where GameEngine.canOrderArtillery(at: target, in: s) {
@@ -148,20 +276,50 @@ public enum SimpleAI {
             for h in GameEngine.templateHexes(around: target, firedBy: me) { score(h, ringDice, onTarget: false) }
             if best == nil || v > best!.0 { best = (v, target) }
         }
-        guard let pick = best, pick.0 > 0.25 * Double(dice - free) + 0.3 else { return nil }
+        let cost = GameEngine.artilleryCost(dice: dice, for: me, in: s)
+        guard let pick = best, pick.0 > 0.25 * Double(cost) + 0.3 else { return nil }
         return .artillery(target: pick.1, dice: dice)
     }
 
     // MARK: Combat cards
 
-    /// Answer a pending Butt & Bayonet / Return Fire offer: react if the HQ can be spared.
+    /// Answer a reaction window: play the card when it clearly pays off.
     public static func reaction(in s: GameState) -> Command {
-        guard let r = s.pendingReaction,
-              let card = s.combatHand(r.side).first(where: { $0.id == r.cardID }),
-              s.hqCount(r.side) >= card.hqCost,
-              let d = s.unit(r.defenderID), let a = s.unit(r.attackerID),
-              GameEngine.preview(attacker: d, target: a, in: s) != nil else { return .declineReaction }
-        return .react(cardID: r.cardID)
+        guard let r = s.pendingReaction else { return .declineReaction }
+        let side = r.side
+        let hq = s.hqCount(side)
+        let a = r.attackerID.flatMap { s.unit($0) }
+        let d = r.defenderID.flatMap { s.unit($0) }
+        for id in r.options {
+            if let c = s.combatHand(side).first(where: { $0.id == id }) {
+                guard c.hqCost <= hq else { continue }
+                switch c.effect {
+                case .buttAndBayonet, .returnFire, .surpriseAmbush:
+                    if let d, let a, GameEngine.preview(attacker: d, target: a, in: s) != nil { return .react(cardID: id) }
+                case .bodyArmour:
+                    return .react(cardID: id)
+                case .holdAtAllCosts:
+                    let plan = s.orderPlan
+                    if plan.totalOrders >= 3 && hq >= c.hqCost + 1 { return .react(cardID: id) }
+                case .lostMessenger:
+                    if s.orderPlan.totalOrders >= 3 { return .react(cardID: id) }
+                case .trenchFoot:
+                    if let a, s.units.contains(where: { $0.side == side && $0.position.distance(to: a.position) <= 1 })
+                        || s.objectives.contains(where: { $0.hexes.contains(a.position) }) {
+                        return .react(cardID: id)
+                    }
+                case .shellShortage:
+                    if let pa = s.pendingArtillery, pa.dice >= 3 { return .react(cardID: id) }
+                default:
+                    break
+                }
+            } else if let d, let a, let p = GameEngine.preview(attacker: d, target: a, in: s),
+                      p.expectedHits >= 1.0 || a.strength <= 2 {
+                // Strike First (a Command card).
+                return .react(cardID: id)
+            }
+        }
+        return .declineReaction
     }
 
     /// End of turn: draw while the combat hand is thin, otherwise bank HQ (using Improved Logistics if held).
@@ -170,7 +328,7 @@ public enum SimpleAI {
         let hand = s.combatHand(me)
         let canDraw = hand.count < s.rules.combatHandLimit && !(s.combatDeck.isEmpty && s.combatDiscard.isEmpty)
         if canDraw && (hand.count < 2 || s.hqCount(me) >= 4) { return .endTurnChoosing(EndTurnChoice(takeHQ: false)) }
-        if !s.combatPlayedOnOwnTurn, let l = hand.first(where: { $0.effect == .improvedLogistics }) {
+        if let l = hand.first(where: { $0.effect == .improvedLogistics }), GameEngine.ownSlotOpen(l, in: s) {
             return .endTurnChoosing(EndTurnChoice(takeHQ: true, logisticsCardID: l.id))
         }
         return .endTurnChoosing(EndTurnChoice(takeHQ: true))
@@ -183,35 +341,68 @@ public enum SimpleAI {
         var best: (Double, Command)?
         func offer(_ v: Double, _ c: Command) { if v > 0.6, best == nil || v > best!.0 { best = (v, c) } }
         let mine = s.units.filter { $0.side == me }
-        for card in s.combatHand(me) where card.timing == .withCommand && card.hqCost <= hq {
+        let onObjective: (BattleUnit) -> Bool = { u in s.objectives.contains { $0.hexes.contains(u.position) } }
+        for card in s.combatHand(me) where card.timing == .withCommand && GameEngine.ownTurnBlocker(card, in: s) == nil {
             let cost = Double(card.hqCost) * 0.35
+            let targets = GameEngine.combatTargets(card, in: s)
             switch card.effect {
             case .machineGunBarrage, .mortarBarrage:
                 let kind: UnitKind = card.effect == .machineGunBarrage ? .machineGun : .mortar
                 let shooters = mine.filter { $0.kind == kind && GameEngine.canAct($0, in: s) && !GameEngine.attackOptions(for: $0.id, in: s).isEmpty }
                 offer(Double(shooters.count) * 1.2 - cost, .playCombatCard(cardID: card.id, targetID: nil))
             case .threeOnAMatch:
-                if let t = enemies.min(by: { $0.strength < $1.strength }) {
+                if let t = targets.min(by: { $0.strength < $1.strength }) {
                     offer((t.strength == 1 ? 1.4 : 0.6) - cost, .playCombatCard(cardID: card.id, targetID: t.id))
                 }
             case .physician:
-                if let t = mine.max(by: { $0.kind.def.maxStrength - $0.strength < $1.kind.def.maxStrength - $1.strength }),
-                   t.kind.def.maxStrength - t.strength >= 2, hq >= card.hqCost + 2 {
-                    offer(Double(t.kind.def.maxStrength - t.strength) * 0.5, .playCombatCard(cardID: card.id, targetID: t.id))
+                if let t = targets.max(by: { $0.missing < $1.missing }) {
+                    let n = min(t.missing, card.maxHQCost ?? 3, hq - 1)
+                    if n >= 2 { offer(Double(n) * 0.5, .playCombatCardWith(cardID: card.id, choice: CardChoice(unitID: t.id, amount: n))) }
                 }
             case .stretcherBearer:
-                // Remove a strong enemy sitting on an objective, or rescue a nearly-dead unit before it yields a medal.
-                if let t = enemies.first(where: { e in s.objectives.contains { $0.hexes.contains(e.position) } }) {
-                    offer(2.0 + Double(t.strength) * 0.2 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                // Remove a last-figure enemy holding an objective, or rescue one of ours before it yields a medal.
+                if let t = targets.first(where: { $0.side != me && onObjective($0) }) {
+                    offer(1.8 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                } else if let t = targets.first(where: { u in u.side == me && enemies.contains { $0.position.distance(to: u.position) <= 2 } }) {
+                    offer(1.3 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
                 }
             case .gasAttack:
                 let ready = mine.filter { GameEngine.canAct($0, in: s) && $0.kind != .infantry }
                 offer(Double(ready.count) * 0.4 - cost, .playCombatCard(cardID: card.id, targetID: nil))
             case .messengerPigeons:
-                if let c = s.activeCard, c.sectors.count == 1, c.count < 99, !c.perSector {
-                    offer(1.0 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+                offer(1.4 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+            case .boxBarrage:
+                if s.scenarioRules.artilleryStrength(me) >= 2 && hq >= card.hqCost + 2 && s.orderPlan.artilleryAttacks > 0 {
+                    offer(1.1 - cost, .playCombatCard(cardID: card.id, targetID: nil))
                 }
-            default: break
+            case .advanceOverTheTop:
+                let movers = mine.filter { GameEngine.canAct($0, in: s) && GameEngine.adjacentEnemies(of: $0, in: s).isEmpty }
+                offer(Double(min(3, movers.count)) * 0.35 + 0.2 - cost, .playCombatCard(cardID: card.id, targetID: nil))
+            case .espionage:
+                if s.combatHand(me.opponent).count >= 2 { offer(1.0 - cost, .playCombatCard(cardID: card.id, targetID: nil)) }
+            case .mataHari:
+                if s.hand(me.opponent).count >= 3 { offer(1.3 - cost, .playCombatCard(cardID: card.id, targetID: nil)) }
+            case .shortSupply:
+                if let t = targets.first(where: { $0.side != me && onObjective($0) }) {
+                    offer(1.6 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
+            case .tactician:
+                if let c = s.orderPlan.card, let current = c.sectors.first {
+                    func count(_ sec: Sector) -> Int {
+                        mine.filter { u in sec.contains(u.position, mapWidth: s.map.width, for: me)
+                            && enemies.contains { $0.position.distance(to: u.position) <= 4 } }.count
+                    }
+                    if let better = Sector.allCases.max(by: { count($0) < count($1) }), count(better) >= count(current) + 2 {
+                        offer(Double(count(better) - count(current)) * 0.6 - cost,
+                              .playCombatCardWith(cardID: card.id, choice: CardChoice(sector: better)))
+                    }
+                }
+            case .trenchRaid:
+                if let t = targets.first(where: { u in enemies.contains { (2...4).contains($0.position.distance(to: u.position)) } }) {
+                    offer(1.2 - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
+            default:
+                break
             }
         }
         return best?.1
@@ -219,23 +410,37 @@ public enum SimpleAI {
 
     /// Upgrade an attack with Hand Grenade (close) or Lice (target in cover) when affordable.
     static func withAttackCard(_ c: Command, in s: GameState) -> Command {
-        guard case .attack(let uid, let tid) = c, !s.combatPlayedOnOwnTurn,
-              let u = s.unit(uid), let t = s.unit(tid) else { return c }
+        guard case .attack(let uid, let tid) = c, let u = s.unit(uid), let t = s.unit(tid) else { return c }
         let me = s.activeSide
         let close = u.position.distance(to: t.position) == 1
         let flags = close ? s.map.rules(at: t.position).ignoreFlagsClose : s.map.rules(at: t.position).ignoreFlagsRanged
-        for card in s.combatHand(me) where card.hqCost <= s.hqCount(me) {
+        for card in s.combatHand(me) where card.hqCost <= s.hqCount(me) && GameEngine.ownSlotOpen(card, in: s) {
             if card.effect == .handGrenade && close { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
             if card.effect == .lice && flags > 0 { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
         }
         return c
     }
 
+    /// Advance Over the Top: the best bonus hex, if it is worth taking.
+    static func bestExtraMove(_ u: BattleUnit, in s: GameState, _ w: Weights) -> Command? {
+        let enemies = s.units.filter { $0.side != u.side }
+        let nearest = enemies.map { $0.position.distance(to: u.position) }.min() ?? 0
+        let here = exposure(of: u, at: u.position, in: s)
+        var best: (Double, HexCoord)?
+        for (hex, _) in GameEngine.legalMoves(for: u.id, in: s) {
+            let newNearest = enemies.map { $0.position.distance(to: hex) }.min() ?? 0
+            var v = Double(nearest - newNearest) * w.push - w.risk * (exposure(of: u, at: hex, in: s) - here)
+            v += Double(s.map.rules(at: hex).ignoreSoldiersRanged) * 0.1
+            v += objectiveValue(of: u, at: hex, in: s) - objectiveValue(of: u, at: u.position, in: s)
+            if v > 0.1, best == nil || v > best!.0 { best = (v, hex) }
+        }
+        return best.map { .move(unitID: u.id, to: $0.1) }
+    }
+
     /// Advance when it earns a Battle Fury attack on an adjacent enemy, or the new hex is at least as safe.
     static func shouldAdvance(_ pa: PendingAdvance, unit u: BattleUnit, in s: GameState) -> Bool {
-        if pa.battleFury && s.units.contains(where: { $0.side != u.side && $0.position.distance(to: pa.to) == 1 }) {
-            return true
-        }
+        let enemyNext = s.units.contains(where: { $0.side != u.side && $0.position.distance(to: pa.to) == 1 })
+        if (pa.battleFury || pa.furyContinues) && enemyNext { return true }
         if s.objectives.contains(where: { $0.hexes.contains(pa.to) }) { return true }
         let coverTo = s.map.rules(at: pa.to).ignoreSoldiersRanged
         let coverHere = s.map.rules(at: u.position).ignoreSoldiersRanged
@@ -292,11 +497,8 @@ public enum SimpleAI {
         return total
     }
 
+    /// Kept for callers that score a Section card on its own.
     static func cardScore(_ c: CommandCard, _ s: GameState, _ me: Side, _ enemies: [BattleUnit]) -> Double {
-        let mine = s.units.filter { u in
-            u.side == me && c.sectors.contains { $0.contains(u.position, mapWidth: s.map.width, for: me) }
-        }
-        let engaged = mine.filter { u in enemies.contains { $0.position.distance(to: u.position) <= 4 } }
-        return Double(min(c.totalOrders, engaged.count)) * 1.0 + Double(min(c.totalOrders, mine.count)) * 0.3
+        cardValue(c, s, me, enemies).0
     }
 }

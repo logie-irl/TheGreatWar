@@ -30,7 +30,8 @@ public struct GameState: Codable, Sendable {
     public var discards: [Side: [CommandCard]]
     public var activeCard: CommandCard?
     public var ordered: Set<Int>
-    public var orderSectors: [Int: Sector] = [:]   // which card sector each ordered unit used
+    public var orderEntries: [OrderEntry] = []     // orders issued this turn (units, and the artillery at its target)
+    public var orderPlan = OrderPlan()             // what the Command card in play may order
     public var moved: [Int: Int]          // unit id -> hexes moved this turn
     public var attacked: Set<Int>
     public var pendingAdvance: PendingAdvance? = nil
@@ -56,6 +57,24 @@ public struct GameState: Codable, Sendable {
     public var exitedUnits: [Int] = []             // units that broke through off the enemy baseline
     public var commandDeck: [CommandCard] = []      // one command deck shared by both players
     public var commandDiscard: [CommandCard] = []
+    // Card play this turn.
+    public var lastPlays: [Side: PlayedCommand] = [:]   // each side's last Command card as resolved (Counter Attack)
+    public var commandWindowDone = false            // the defender has had the chance to answer the Command card
+    public var holdAtAllCosts: Side? = nil          // this side's units ignore every Flag for the turn
+    public var shellShortage = false                // the active side rolls 2 fewer targeting dice this turn
+    public var artilleryShots = 0                   // reserve-artillery attacks made this turn
+    public var artilleryDicePaid = 0                // targeting dice paid for so far (Artillery Bombard pays once)
+    public var pendingArtillery: PendingArtillery? = nil
+    public var attackInProgress: AttackInProgress? = nil
+    public var pendingChoice: PendingChoice? = nil
+    public var pendingReplacements: ReplacementPool? = nil
+    public var pendingExtraMove: ExtraMove? = nil   // Advance Over the Top
+    public var trenchRaid: TrenchRaid? = nil
+    public var repositioned: Set<Int> = []          // Reposition: units that made their move after battling
+    public var noBattle: Set<Int> = []              // units that may not battle this turn
+    public var furyAttacks: [Int: Int] = [:]        // Battle Fury bonus attacks made this turn
+    public var bonusCombatCardID: String? = nil     // Counter Intelligence: may still be played this turn
+    public var strikeFirstSide: Side? = nil         // played Strike First this turn: draws first at the end
     public var rng: SeededRNG
     public var log: [String]
     public var history: [Command]         // full command record for replays
@@ -76,6 +95,7 @@ public struct GameState: Codable, Sendable {
     public var choosingSide: Side {
         if let b = pendingBombers.first { return b.side }
         if let r = pendingReaction { return r.side }
+        if let c = pendingChoice { return c.side }
         return activeSide
     }
 

@@ -1,5 +1,7 @@
 # Asset and content licences
 
+Personal, non-commercial project: not for sale or distribution. *Commands & Colors: The Great War* and all related rights belong to PSC Games and Richard Borg (see README).
+
 | Asset | Source | Licence |
 |---|---|---|
 | Terrain art, unit figures, effects | Procedural vector drawing in `Rendering/` (original code): `SoldierArt`, `TrenchArt`, `CraterArt`, `Effects`, `SoftTextures` | Project-owned |
@@ -7,7 +9,7 @@
 | Combat card faces | SwiftUI gradients and SF Symbols in `UserInterface/CombatCardViews.swift`; effect text paraphrased | Project-owned |
 | Command card illustrations and frames | Procedural SwiftUI Canvas drawing in `UserInterface/CardViews.swift` (original) | Project-owned |
 | Card titles | Base-game card titles (short names, used as identifiers so user photos map to cards). Effect text is paraphrased, and no publisher wording or art is included | Titles only |
-| Card names and text (`CardLibrary.json`) | Original placeholder text | Project-owned |
+| Card rules text (`Cards.swift`, `CombatCards.swift`) | The owner's own paraphrase of each card's effect; no publisher wording | Project-owned text; the underlying game belongs to PSC Games / Richard Borg |
 | Demo scenario "Ridge 104" | Original, fictional | Project-owned |
 | UI icons | Apple SF Symbols through `Image(systemName:)` | Apple SF Symbols licence (for use in apps on Apple platforms) |
 | Fonts | System serif (New York) | Apple system font |

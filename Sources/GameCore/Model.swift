@@ -68,6 +68,9 @@ public enum Side: String, Codable, CaseIterable, Sendable {
 
 public enum UnitKind: String, Codable, CaseIterable, Sendable {
     case infantry, machineGun, mortar
+
+    /// Infantry, machine-gun and mortar teams are all "soldier units" (tanks will not be).
+    public var isSoldierUnit: Bool { true }
 }
 
 public struct UnitTypeDef: Sendable {
@@ -103,9 +106,17 @@ public extension UnitKind {
 public struct PendingAdvance: Codable, Sendable, Equatable {
     public let unitID: Int
     public let to: HexCoord
-    /// The unit may play a Battle Fury combat card with this advance for one bonus close combat
-    /// (infantry only; a bonus close combat cannot earn another).
+    /// The unit may play a Battle Fury combat card with this advance for a bonus close combat.
     public let battleFury: Bool
+    /// Battle Fury already in play: advancing gives the unit its second bonus close combat.
+    public var furyContinues: Bool = false
+
+    public init(unitID: Int, to: HexCoord, battleFury: Bool, furyContinues: Bool = false) {
+        self.unitID = unitID
+        self.to = to
+        self.battleFury = battleFury
+        self.furyContinues = furyContinues
+    }
 }
 
 public struct BattleUnit: Codable, Identifiable, Sendable {
@@ -117,17 +128,21 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     /// Special Personnel Bomber attached (infantry only): +1 die in close combat, and Deadly
     /// sides also hit at range 2. The figure is not removed for losses; it falls with the unit.
     public var bomber: Bool = false
+    /// The unit's full (original) strength: Replacements and Physician never restore beyond it.
+    public var fullStrength: Int
 
-    public init(id: Int, side: Side, kind: UnitKind, position: HexCoord, strength: Int, bomber: Bool = false) {
+    public init(id: Int, side: Side, kind: UnitKind, position: HexCoord, strength: Int, bomber: Bool = false,
+                fullStrength: Int? = nil) {
         self.id = id
         self.side = side
         self.kind = kind
         self.position = position
         self.strength = strength
         self.bomber = bomber
+        self.fullStrength = fullStrength ?? max(strength, kind.def.maxStrength)
     }
 
-    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber }
+    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -136,95 +151,32 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         position = try c.decode(HexCoord.self, forKey: .position)
         strength = try c.decode(Int.self, forKey: .strength)
         bomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
+        fullStrength = try c.decodeIfPresent(Int.self, forKey: .fullStrength) ?? kind.def.maxStrength
     }
+
+    /// Figures lost and not yet restored.
+    public var missing: Int { max(0, fullStrength - strength) }
 
     public var name: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)" }
-}
-
-// MARK: - Cards
-
-public struct CardDefinition: Codable, Sendable {
-    public var id: String
-    public var name: String
-    public var text: String
-    public var sectors: [Sector]
-    public var count: Int
-    public var copies: Int
-    /// true: `count` units may be ordered in EACH listed sector (e.g. one per sector).
-    public var perSector: Bool? = nil
-}
-
-public struct CommandCard: Codable, Identifiable, Sendable {
-    public var id: String          // unique instance id, e.g. "probe_left#1"
-    public var name: String
-    /// The card definition id this copy came from (used to look up card art).
-    public var definitionID: String { String(id.split(separator: "#").first ?? Substring(id)) }
-    public var text: String
-    public var sectors: [Sector]
-    public var count: Int
-    public var perSector: Bool = false
-
-    /// Maximum units this card can order in total.
-    public var totalOrders: Int { perSector ? count * sectors.count : count }
-}
-
-public enum CardLibrary {
-    /// Base-game section cards (mechanics only; effect text is paraphrased). 40 cards.
-    /// ⚠ Copies per card are not stated in the rules we could read: distribution assumed,
-    /// verify against a physical deck (edit cards.json to correct). Tactic cards are not yet implemented.
-    static let json = #"""
-    [
-     {"id":"recon_left","name":"Recon Left","text":"Order 1 unit in your left sector.","sectors":["left"],"count":1,"copies":2},
-     {"id":"recon_centre","name":"Recon Centre","text":"Order 1 unit in your centre sector.","sectors":["centre"],"count":1,"copies":4},
-     {"id":"recon_right","name":"Recon Right","text":"Order 1 unit in your right sector.","sectors":["right"],"count":1,"copies":2},
-     {"id":"probe_left","name":"Probe Left","text":"Order 2 units in your left sector.","sectors":["left"],"count":2,"copies":4},
-     {"id":"probe_centre","name":"Probe Centre","text":"Order 2 units in your centre sector.","sectors":["centre"],"count":2,"copies":5},
-     {"id":"probe_right","name":"Probe Right","text":"Order 2 units in your right sector.","sectors":["right"],"count":2,"copies":4},
-     {"id":"attack_left","name":"Attack Left","text":"Order 3 units in your left sector.","sectors":["left"],"count":3,"copies":3},
-     {"id":"attack_centre","name":"Attack Centre","text":"Order 3 units in your centre sector.","sectors":["centre"],"count":3,"copies":4},
-     {"id":"attack_right","name":"Attack Right","text":"Order 3 units in your right sector.","sectors":["right"],"count":3,"copies":3},
-     {"id":"assault_left","name":"Assault Left","text":"Order every unit in your left sector.","sectors":["left"],"count":99,"copies":2},
-     {"id":"assault_centre","name":"Assault Centre","text":"Order every unit in your centre sector.","sectors":["centre"],"count":99,"copies":1},
-     {"id":"assault_right","name":"Assault Right","text":"Order every unit in your right sector.","sectors":["right"],"count":99,"copies":2},
-     {"id":"recon_in_force","name":"Recon in Force","text":"Order 1 unit in each sector.","sectors":["left","centre","right"],"count":1,"copies":2,"perSector":true},
-     {"id":"forward","name":"Forward","text":"Order 2 units in each sector.","sectors":["left","centre","right"],"count":2,"copies":1,"perSector":true},
-     {"id":"out_flanked","name":"Out Flanked","text":"Order 2 units on each flank.","sectors":["left","right"],"count":2,"copies":1,"perSector":true}
-    ]
-    """#
-
-    public static var standard: [CardDefinition] {
-        guard let data = json.data(using: .utf8),
-              let defs = try? JSONDecoder().decode([CardDefinition].self, from: data) else { return [] }
-        return defs
-    }
-
-    /// Load a user-supplied deck (e.g. one matching the user's own physical cards).
-    public static func load(from url: URL) throws -> [CardDefinition] {
-        let defs = try JSONDecoder().decode([CardDefinition].self, from: Data(contentsOf: url))
-        guard !defs.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        return defs
-    }
-
-    public static func makeDeck(from defs: [CardDefinition]) -> [CommandCard] {
-        defs.flatMap { d in
-            (1...max(1, d.copies)).map { n in
-                CommandCard(id: "\(d.id)#\(n)", name: d.name, text: d.text, sectors: d.sectors, count: d.count,
-                            perSector: d.perSector ?? false)
-            }
-        }
-    }
 }
 
 // MARK: - Commands, events, errors
 
 public enum Command: Codable, Sendable, Equatable {
     case playCard(String)
+    case playCardWith(String, CardPlayOptions)                        // Infantry Assault section, Artillery Bombard mode
     case move(unitID: Int, to: HexCoord)
     case attack(unitID: Int, targetID: Int)
     case attackWithCard(unitID: Int, targetID: Int, cardID: String)   // Hand Grenade / Lice
-    case playCombatCard(cardID: String, targetID: Int?)               // cards played with the command card
-    case react(cardID: String)                                        // Butt & Bayonet / Return Fire
+    case playCombatCard(cardID: String, targetID: Int?)               // a combat card played on your own turn
+    case playCombatCardWith(cardID: String, choice: CardChoice)       // ... with a section, amount or discard pick
+    case react(cardID: String)                                        // answer a reaction window with a card
     case declineReaction
+    case chooseCard(String)                                           // Espionage / Mata Hari: the card given back
+    case chooseHex(HexCoord)                                          // Short Supply: the baseline hex
+    case assignReplacement(unitID: Int)                               // Replacements: one figure back to this unit
+    case finishReplacements
+    case returnRaider                                                 // Trench Raid: back to the starting hex
     case endTurnChoosing(EndTurnChoice)
     case artillery(target: HexCoord, dice: Int)                       // order the reserve artillery
     case clearWire(unitID: Int)                                       // infantry removes wire instead of battling
@@ -273,6 +225,21 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case bomberPlaced(id: Int)
     case reconDraw(side: Side)
     case firstPlayerRolled(british: Int, german: Int, first: Side)
+    case hqSpent(side: Side, amount: Int)
+    case tacticRolled(card: String, faces: [Int])
+    case cardCopied(side: Side, card: String)
+    case extraMoveRolled(id: Int, faces: [Int], hexes: Int)
+    case unitReturned(id: Int, from: HexCoord, to: HexCoord)
+    case unitRelocated(id: Int, from: HexCoord, to: HexCoord)
+    case cardsDiscarded(side: Side, count: Int, command: Bool)
+    case combatCardRecovered(side: Side, card: String)
+    case combatCardRefunded(side: Side, card: String)
+    case ordersReduced(side: Side)
+    case decksReshuffled
+    case attackCancelled(id: Int)
+    case commandCardReaction(side: Side, card: String)
+    case flagsIgnoredForTurn(side: Side)
+    case soldierHitsCancelled(id: Int)
 
     public var description: String {
         switch self {
@@ -311,6 +278,22 @@ public enum GameEvent: Codable, Sendable, Equatable {
         case .firstPlayerRolled(let b, let g, let f): return "Roll for the first move: British \(b), German \(g). \(f.displayName) moves first."
         case .turnEnded(let s): return "\(s.displayName) ends their turn."
         case .gameWon(let s): return "\(s.displayName) win the battle!"
+        case .hqSpent(let s, let n): return "\(s.displayName) spends \(n) HQ."
+        case .tacticRolled(let c, let f): return "\(c): " + f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
+        case .cardCopied(let s, let c): return "\(s.displayName) counter-attacks with \(c)."
+        case .extraMoveRolled(let id, let f, let n):
+            return "Unit #\(id) over the top: " + f.map { DieFace(roll: $0).symbol }.joined(separator: " ") + (n > 0 ? " (+\(n) hex)" : " (no extra move)")
+        case .unitReturned(let id, _, _): return "Unit #\(id) returns to where it started."
+        case .unitRelocated(let id, _, _): return "Unit #\(id) falls back to its baseline (Short Supply)."
+        case .cardsDiscarded(let s, let n, let cmd): return "\(s.displayName) lose \(n) \(cmd ? "Command" : "Combat") card(s)."
+        case .combatCardRecovered(let s, let c): return "\(s.displayName) recover \(c) from the discard pile."
+        case .combatCardRefunded(let s, let c): return "\(c) goes back to \(s.displayName)'s hand, HQ refunded."
+        case .ordersReduced(let s): return "\(s.displayName)'s orders are lost: only 1 battlefield unit may be ordered."
+        case .decksReshuffled: return "Both decks are shuffled with their discards."
+        case .attackCancelled(let id): return "Unit #\(id) can no longer make its attack."
+        case .commandCardReaction(let s, let c): return "\(s.displayName) play \(c)!"
+        case .flagsIgnoredForTurn(let s): return "\(s.displayName) will hold at all costs: Flags are ignored this turn."
+        case .soldierHitsCancelled(let id): return "Body armour saves unit #\(id) from the Soldier hits."
         }
     }
 }
@@ -321,6 +304,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
     case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted, noAdvance
     case notInHand, notEnoughHQ, wrongTiming, combatCardAlreadyPlayed, invalidTarget, reactionPending, noReaction, handFull
     case noArtillery, artilleryAlreadyFired, notInSection, noWire, notOnBaseline, choicePending, setupPending
+    case cannotBattle, nothingToCopy
 
     public var errorDescription: String? {
         switch self {
@@ -352,8 +336,10 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .notInSection: return "That hex is not in a section this card orders."
         case .noWire: return "There is no wire there."
         case .notOnBaseline: return "Only a unit on the enemy baseline can break through."
-        case .choicePending: return "Choose which command card to keep first."
+        case .choicePending: return "Finish the choice in progress first."
         case .setupPending: return "Finish placing the Bombers first."
+        case .cannotBattle: return "That unit may not battle this turn."
+        case .nothingToCopy: return "Your opponent has not played a Command card to copy yet."
         }
     }
 }

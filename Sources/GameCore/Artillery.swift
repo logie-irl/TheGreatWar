@@ -4,25 +4,43 @@ import Foundation
 extension GameEngine {
 
     /// Order the reserve artillery: spend HQ for targeting dice (up to the battery's strength; the
-    /// Observation Advantage gives the first die free), roll them against the template around
-    /// `target`, then roll battle dice on the On Target hex and each numbered hex.
+    /// Observation Advantage gives the first die free; with Artillery Bombard only the larger of the
+    /// two attacks is paid for). The defender may answer with Shell Shortage before the dice roll.
     static func fireReserveArtillery(at target: HexCoord, dice requested: Int,
                                      _ s: inout GameState, _ e: inout [GameEvent]) throws {
         guard canOrderArtillery(at: target, in: s) else {
-            throw s.artilleryFired ? RuleError.artilleryAlreadyFired
-                : (s.activeCard.map(cardOrdersArtillery) == false ? RuleError.noArtillery
-                   : (orderSlot(at: target, side: s.activeSide, in: s) == nil ? RuleError.notInSection : RuleError.noArtillery))
+            if s.artilleryShots >= max(1, s.orderPlan.artilleryAttacks) { throw RuleError.artilleryAlreadyFired }
+            if !s.attacked.isEmpty { throw RuleError.artilleryAlreadyFired }
+            throw canOrder(id: nextArtilleryOrderID(in: s), at: target, kind: nil, in: s) ? RuleError.noArtillery : RuleError.notInSection
         }
         let side = s.activeSide
         let dice = min(requested, maxTargetingDice(for: side, in: s))
         guard dice >= 1 else { throw RuleError.noArtillery }
         let free = min(dice, freeTargetingDice(for: side, in: s))
-        s.hq[side, default: 0] -= dice - free
-        // The artillery's order counts against the card, in the target's section.
-        if let slot = orderSlot(at: target, side: side, in: s) { s.orderSectors[artilleryOrderID] = slot }
-        s.ordered.insert(artilleryOrderID)
+        let cost = artilleryCost(dice: dice, for: side, in: s)
+        s.hq[side, default: 0] -= cost
+        if cost > 0 { e.append(.hqSpent(side: side, amount: cost)) }
+        s.artilleryDicePaid = max(s.artilleryDicePaid, dice - free)
+        // The artillery's order counts against the card, at the target hex.
+        let pid = nextArtilleryOrderID(in: s)
+        s.orderEntries.append(OrderEntry(id: pid, hex: target, kind: nil))
+        s.ordered.insert(pid)
+        s.artilleryShots += 1
         s.artilleryFired = true
+        s.pendingArtillery = PendingArtillery(target: target, dice: dice)
+        if offerReaction(.artilleryDeclared, attacker: nil, defender: nil, &s, &e) { return }
+        resumeArtillery(&s, &e)
+    }
 
+    /// Roll the declared targeting dice (2 fewer after Shell Shortage).
+    static func resumeArtillery(_ s: inout GameState, _ e: inout [GameEvent]) {
+        guard let pa = s.pendingArtillery else { return }
+        s.pendingArtillery = nil
+        let dice = max(0, pa.dice - (s.shellShortage ? 2 : 0))
+        rollArtillery(at: pa.target, dice: dice, side: s.activeSide, &s, &e)
+    }
+
+    static func rollArtillery(at target: HexCoord, dice: Int, side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
         var targeting: [Int] = []
         for _ in 0..<dice { targeting.append(s.rng.rollDie()) }
         var counts = [Int](repeating: 0, count: 7)
@@ -75,10 +93,14 @@ extension GameEngine {
         }
         guard let v = victim else { return }
         let t = s.map.rules(at: hex)
-        let ignoreS = ignoreTerrain ? 0 : t.ignoreSoldiersRanged
-        let ignoreF = ignoreTerrain ? 0 : t.ignoreFlagsRanged
-        let o = Dice.score(faces, close: onTarget, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF)
-        if o.hq > 0 {
+        // Box Barrage: no terrain protection, Deadly also hits, and every Flag must be taken
+        // (Hold at All Costs, played in answer to the Command card, still overrides the Flags).
+        let box = s.effects.contains(.boxBarrage) && side == s.activeSide
+        let ignoreS = ignoreTerrain || box ? 0 : t.ignoreSoldiersRanged
+        var ignoreF = ignoreTerrain || box ? 0 : t.ignoreFlagsRanged
+        if s.holdAtAllCosts == v.side { ignoreF = 99 }
+        let o = Dice.score(faces, close: onTarget || box, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF)
+        if o.hq > 0 && !(side == s.activeSide && s.orderPlan.noHQFromRolls) {
             s.hq[side, default: 0] += o.hq
             e.append(.hqGained(side: side, amount: o.hq))
         }

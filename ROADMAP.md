@@ -24,8 +24,8 @@
 - [x] Bombers, Recon draw-two, Time Pressure, Breakthrough, all medal objective types
 - [x] All 16 rulebook scenarios (local content) and a scenario selection screen
 - [ ] Machine Gun Cross Fire
-- [x] Combat cards: 12 of 28 kinds, with timing windows, reactions and the HQ economy (costs ⚠ placeholder)
-- [ ] Tactic cards (18), the remaining combat cards
+- [x] Combat cards: all 29 titles, 40 cards, with reaction windows and the HQ economy (⚠ Three on a Match cost unverified)
+- [x] Tactic cards (18): full 58-card Command deck
 - [x] Scenario special rules from the rulebook
 
 ## Phase 3: Visual modernisation
