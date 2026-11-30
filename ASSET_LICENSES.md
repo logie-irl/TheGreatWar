@@ -13,6 +13,7 @@ Personal, non-commercial project: not for sale or distribution. *Commands & Colo
 | Demo scenario "Ridge 104" | Original, fictional | Project-owned |
 | UI icons | Apple SF Symbols through `Image(systemName:)` | Apple SF Symbols licence (for use in apps on Apple platforms) |
 | Fonts | System serif (New York) | Apple system font |
+| App icon (`Tools/app/AppIcon-1024.png`) | Original: a poppy in a brass hexagon, drawn by script | Project-owned |
 | Sound effects | Synthesised in code at launch (`Audio/SoundFX.swift`): noise, filters and decaying tones | Project-owned |
 
 Rulebook scenario layouts are transcribed by the owner's request from their own copy of the rulebook, for personal use. They live in `LocalContent/Scenarios` (git-ignored) or `~/Library/Application Support/TheGreatWar/Scenarios`, never in the repository or app bundle. Their briefings and rule notes are paraphrased.

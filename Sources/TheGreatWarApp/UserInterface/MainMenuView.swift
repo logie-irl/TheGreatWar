@@ -14,7 +14,7 @@ struct MainMenuView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("THE GREAT WAR").font(Palette.title(52)).foregroundStyle(Palette.accent)
-                    Text("Western Front Tactical Command · prototype").font(Palette.body(15)).foregroundStyle(Palette.dim)
+                    Text("Western Front Tactical Command · version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0 dev")").font(Palette.body(15)).foregroundStyle(Palette.dim)
                         .padding(.bottom, 26)
                     menuButton("Continue Battle", enabled: GameViewModel.loadAutosave() != nil) {
                         if let s = GameViewModel.loadAutosave() { onStart(GameViewModel(mode: .vsAI, restoring: s)) }

@@ -30,7 +30,11 @@ swift test            # rules engine tests
 swift run TheGreatWar # launches the game window
 ```
 
-To make a distributable `.app` bundle later, create an Xcode macOS App target that depends on the local `GameCore` package and reuses `Sources/TheGreatWarApp` (see ROADMAP).
+**Install as an app (version 1.0)**
+```sh
+bash Tools/make-app.sh
+```
+This builds a release, wraps it as `The Great War.app` with its icon and version, signs it for this Mac, copies your local scenario files to `~/Library/Application Support/TheGreatWar/Scenarios`, installs the app into `/Applications` and opens it. Set `VERSION=1.1` in front to build a later version. The app is for this Mac only: it is not notarised and is not meant to be passed on.
 
 ## Playing (Phase 1)
 - **New Battle (vs AI)**: you command the British against a heuristic German AI.
