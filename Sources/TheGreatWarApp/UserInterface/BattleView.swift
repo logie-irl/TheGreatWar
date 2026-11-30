@@ -81,8 +81,8 @@ struct BattleView: View {
                                 .scaleEffect(1.8)
                                 .frame(width: CardFace.size.width * 1.8, height: CardFace.size.height * 1.8)
                                 .shadow(color: .black.opacity(0.7), radius: 24, y: 10)
-                            Text(c.id == vm.selectedCardID ? "Selected · drag onto the map, double-click or press ↩ to play"
-                                                            : (vm.canPlayCards ? "Click to select" : "Not your turn to play a card"))
+                            Text(vm.canPlayCards ? "Click to bring to front · drag onto the map to play"
+                                                 : "Click to bring to front · not your turn to play a card")
                                 .font(Palette.body(12)).foregroundStyle(Palette.text)
                                 .padding(.horizontal, 12).padding(.vertical, 5)
                                 .background(Capsule().fill(Color.black.opacity(0.7)))
@@ -226,12 +226,12 @@ struct BattleView: View {
             HandColumn(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
                        draggingID: dragCard?.id, insertionIndex: insertionSlot, coordinateSpace: Self.space,
                        hovered: $previewCard,
-                       onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) },
+                       onSelect: { vm.bringToFront($0) }, onPlay: { vm.playCard($0) },
                        onDragChanged: { card, location in
                            dragCard = card
                            dragLocation = location
-                           // Once the card leaves the hand for the map, light up its sectors and units.
-                           if battlefieldFrame.contains(location) { vm.pickUpCard(card) }
+                           // Over the map, light up its sectors and units; back off the map, put them out.
+                           if battlefieldFrame.contains(location) { vm.pickUpCard(card) } else { vm.putDownCard() }
                        },
                        onDragEnded: { card, location in
                            dragLocation = location
@@ -239,9 +239,12 @@ struct BattleView: View {
                            let dropped = battlefieldFrame.contains(location) && vm.canPlayCards
                            dragCard = nil
                            if let slot {
+                               vm.putDownCard()
                                vm.moveCard(card, toSlot: slot)       // reorder within the hand
                            } else if dropped {
-                               vm.playCard(card)                     // play onto the battlefield
+                               vm.playCard(card)                     // play onto the map
+                           } else {
+                               vm.putDownCard()                      // dropped elsewhere: no change
                            }
                        })
             .onPreferenceChange(HandFrameKey.self) { handFrame = $0 }
@@ -265,14 +268,6 @@ struct BattleView: View {
     /// Always-visible actions at the foot of the sidebar.
     private var actionBar: some View {
         VStack(spacing: 6) {
-            if let card = vm.selectedCard {
-                Button { vm.playSelectedCard() } label: {
-                    Text("Play \(card.name)").frame(maxWidth: .infinity)
-                }
-                .keyboardShortcut(.return, modifiers: [])
-                .buttonStyle(.borderedProminent).tint(Color(red: 0.55, green: 0.44, blue: 0.20))
-                .help("Play the selected card (↩). Double-click a card to play it directly.")
-            }
             HStack {
                 Button { vm.deselect() } label: { Text("Deselect").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.escape, modifiers: [])

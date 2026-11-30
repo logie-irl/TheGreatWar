@@ -93,6 +93,18 @@ final class GameViewModel: ObservableObject {
         }.map(\.element)
     }
 
+    /// Bring a card to the front of the hand (the last, fully visible card of the stack).
+    func bringToFront(_ card: CommandCard) {
+        moveCard(card, toSlot: visibleHand.count)
+    }
+
+    /// Put down a card that was picked up but not played.
+    func putDownCard() {
+        guard selectedCardID != nil else { return }
+        selectedCardID = nil
+        refresh()
+    }
+
     /// Move a card to a new slot in the hand.
     func moveCard(_ card: CommandCard, toSlot slot: Int) {
         var ids = visibleHand.map(\.id)
@@ -133,9 +145,9 @@ final class GameViewModel: ObservableObject {
         switch state.phase {
         case .playCard:
             if selectedCard != nil {
-                return "Highlighted sectors and gold-ringed units show what this card would order. Drag it onto the battlefield, press Play (↩) or double-click it to commit; click it again to put it back."
+                return "Highlighted sectors and gold-ringed units show what this card would order. Release over the map to play it; release elsewhere to put it back."
             }
-            return "Click a Command Card to read it and preview it on the map, then drag it onto the battlefield to play it (or within your hand to reorder). It sets which sector you may order units in and how many."
+            return "Hover a Command Card to read it; click to bring it to the front of your hand. Drag it onto the map to play it: its sectors and units light up as you drag. It sets which sector you may order units in and how many."
         case .act:
             if let u = selectedUnit {
                 let def = u.kind.def

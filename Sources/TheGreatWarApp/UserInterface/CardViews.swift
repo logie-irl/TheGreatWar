@@ -376,8 +376,8 @@ struct CardFace: View {
 
 /// The player's hand as a cascade in the side panel. Each card shows its title band; hovering
 /// shows the full card large over the map. Resting the pointer on a card (after a
-/// short pause) reports it through `hovered` for a large preview. Click selects a card; drag it
-/// onto the battlefield (or double-click, or press Play) to play it.
+/// short pause) reports it through `hovered` for a large preview. Click brings a card to the
+/// front; drag it onto the map to play it, or within the hand to reorder.
 struct HandColumn: View {
     let cards: [CommandCard]
     let enabled: Bool
@@ -427,15 +427,14 @@ struct HandColumn: View {
                     .zIndex(Double(i))
                     .contentShape(Rectangle())
                     .onHover { inside in hover(card, inside) }
-                    .onTapGesture(count: 2) { if enabled { onPlay(card) } }
-                    .onTapGesture { if enabled { onSelect(card) } }
+                    .onTapGesture { onSelect(card) }          // bring to the front of the hand
                     .gesture(
                         // Always draggable: drop in the hand to reorder, on the battlefield to play.
                         DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
                             .onChanged { g in hoverTask?.cancel(); hovered = nil; onDragChanged(card, g.location) }
                             .onEnded { g in onDragEnded(card, g.location) }
                     )
-                    .help(enabled ? "Click to read · drag onto the battlefield to play" : card.name)
+                    .help("Click to bring to the front · drag onto the map to play")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
