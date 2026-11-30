@@ -44,6 +44,8 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Follow-up from user feedback: the battlefield now fills the middle, and the side panels float over it (collapsible; `setInsets` frames the map in the uncovered area; auto-fit until the user pans or zooms). Right-panel sections collapse individually (`@AppStorage`). Board-game dice (`DiceArt`) land beside the target; unit changes in `sync` wait for `busyRemaining`, and the AI waits too. Small persistent blood marks (`BloodArt`, capped at 90). The hand stays inside the bottom panel (clipped), with a 140 ms hover intent, a non-interactive enlarged preview above, and a collapse toggle (C).
 - From a user screenshot: the map was height-limited and too small. Everything moved into one left sidebar (300 pt, ⌘[): Phase, Command cards (a `HandColumn` cascade plus the card in play), Unit & terrain, Objectives, Last combat, Log, and a sticky action bar. The bottom panel and right panel were removed; the map gets the full height.
 
+- **Sync gotcha:** `device_commit_files` sometimes wrote a stale copy when the same staging path was reused, so the Mac compiled mismatched files. Always stage under a fresh directory, then compare `sha1sum` of every Swift file on both sides before asking the user to build.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
