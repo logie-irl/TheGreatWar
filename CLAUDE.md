@@ -46,6 +46,8 @@ Read `ARCHITECTURE.md` first. Hard rules:
 
 - **Sync gotcha:** `device_commit_files` sometimes wrote a stale copy when the same staging path was reused, so the Mac compiled mismatched files. Always stage under a fresh directory, then compare `sha1sum` of every Swift file on both sides before asking the user to build.
 
+- **Card hit-testing bug:** in `HandColumn`, `contentShape` and the gestures were attached after `.offset`, so every card's hit area stayed at the top slot and hovers, clicks and drags went to the wrong card. Fixed by attaching them before `.offset` and `.zIndex`.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.

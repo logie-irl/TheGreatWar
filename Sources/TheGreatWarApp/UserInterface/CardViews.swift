@@ -419,17 +419,18 @@ struct HandColumn: View {
             ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
                 let lifted = hovered?.id == card.id
                 let selected = selectedID == card.id
+                // Order matters: the hit area and gestures are attached to the card first and the
+                // offset is applied after, so each card is clickable where it is drawn. (Attaching
+                // contentShape/gestures after .offset left every card's target at the top slot.)
                 CardFace(card: card, highlighted: selected)
-                    .offset(x: selected ? 8 : (lifted ? 4 : 0), y: y(i))
                     .opacity(draggingID == card.id ? 0.3 : 1)
                     .saturation(enabled ? 1 : 0.55)
                     .brightness(enabled ? 0 : -0.08)
-                    .zIndex(Double(i))
                     .contentShape(Rectangle())
                     .onHover { inside in hover(card, inside) }
                     .onTapGesture { onSelect(card) }          // bring to the front of the hand
                     .gesture(
-                        // Always draggable: drop in the hand to reorder, on the battlefield to play.
+                        // Always draggable: drop in the hand to reorder, on the map to play.
                         DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
                             .onChanged { g in hoverTask?.cancel(); hovered = nil; onDragChanged(card, g.location) }
                             .onEnded { g in onDragEnded(card, g.location) }
@@ -438,6 +439,8 @@ struct HandColumn: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                    .offset(x: selected ? 8 : (lifted ? 4 : 0), y: y(i))
+                    .zIndex(Double(i))
             }
             if let slot = insertionIndex, !cards.isEmpty {
                 let lineY = slot >= cards.count ? y(cards.count - 1) + CardFace.size.height + 3 : y(slot) - 4
