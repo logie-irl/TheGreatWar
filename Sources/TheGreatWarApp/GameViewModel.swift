@@ -98,6 +98,10 @@ final class GameViewModel: ObservableObject {
         guard !handHidden else { return [] }
         return state.combatHand(mode == .vsAI ? humanSide : (state.pendingReaction?.side ?? state.activeSide))
     }
+    /// Medals a side currently holds from objectives (the rest are for units wiped out).
+    func objectiveMedals(_ side: Side) -> Int {
+        state.objectiveHolders.values.filter { $0 == side }.count
+    }
     var targetingCard: CombatCard? { targetingCardID.flatMap { id in combatHand.first { $0.id == id } } }
     var armedCard: CombatCard? { armedCardID.flatMap { id in combatHand.first { $0.id == id } } }
     /// Valid targets for the card being aimed.
@@ -129,6 +133,7 @@ final class GameViewModel: ObservableObject {
 
     /// Bring a card to the front of the hand (the last, fully visible card of the stack).
     func bringToFront(_ card: CommandCard) {
+        SoundFX.shared.play(.cardFlip, volume: 0.7)
         moveCard(card, toSlot: visibleHand.count)
     }
 
@@ -215,6 +220,7 @@ final class GameViewModel: ObservableObject {
     /// Pick up a card without toggling (used when a drag starts).
     func pickUpCard(_ card: CommandCard) {
         guard canPlayCards, selectedCardID != card.id else { return }
+        SoundFX.shared.play(.cardFlip, volume: 0.6)
         selectedCardID = card.id
         refresh()
     }
@@ -229,6 +235,7 @@ final class GameViewModel: ObservableObject {
         targetingCardID = nil
         armedCardID = nil
         endTurnChoiceOpen = true
+        SoundFX.shared.play(.click, volume: 0.6)
     }
 
     /// Room to draw another combat card at the end of the turn.
@@ -447,7 +454,14 @@ final class GameViewModel: ObservableObject {
             case .unitRetreated(let id, _, _): parts.append("#\(id) fell back.")
             case .unitAdvanced(let id, _, _, let fury): parts.append("#\(id) gained ground\(fury ? " and may attack again (Battle Fury)" : "").")
             case .retreatBlocked(let id): parts.append("#\(id) could not retreat (+1 casualty).")
-            case .unitDestroyed(let id, _): parts.append("#\(id) destroyed — medal awarded.")
+            case .unitDestroyed(let id, let by):
+                showBanner("🎖 \(by.displayName) medal: unit #\(id) wiped out")
+                parts.append("#\(id) wiped out (last figure) — \(by.displayName) gains a medal.")
+            case .objectiveTaken(let name, let side):
+                showBanner("★ \(side.displayName) medal: holding \(name)")
+                parts.append("\(side.displayName) takes \(name) — objective medal.")
+            case .objectiveLost(let name, let side):
+                parts.append("\(side.displayName) loses the \(name) medal.")
             case .combatCardPlayed(let side, let name):
                 showBanner("\(side.displayName): \(name)")
                 parts.append("\(side.displayName) plays \(name).")

@@ -305,6 +305,36 @@ final class BattleScene: SKScene {
 
     private func dur(_ t: Double) -> TimeInterval { animationSpeed <= 0 ? 0 : t / animationSpeed }
 
+    // MARK: Sound
+
+    /// Stereo position of a battlefield point relative to the camera (−1 left … 1 right).
+    private func pan(_ p: CGPoint) -> Float {
+        let sp = convert(p, from: world)
+        let half = max(1, size.width * cam.xScale / 2)
+        return Float(max(-1, min(1, (sp.x - cam.position.x) / half))) * 0.8
+    }
+
+    private func sfx(_ e: SoundFX.Effect, at p: CGPoint, volume: Float = 1, delay: Double = 0) {
+        SoundFX.shared.play(e, volume: volume, pan: pan(p), delay: delay)
+    }
+
+    /// The firing sound for each weapon, timed to the tracers and shells.
+    private func weaponSound(_ kind: UnitKind, from a: CGPoint, to b: CGPoint, speed: Double) {
+        let k = max(speed, 0.0001)
+        switch kind {
+        case .infantry:
+            for (i, v) in [Float(1), 0.8, 0.65].enumerated() { sfx(.rifle, at: a, volume: v, delay: Double(i) * 0.09 / k) }
+        case .machineGun:
+            sfx(.machineGun, at: a)
+        case .mortar:
+            sfx(.mortarLaunch, at: a)
+            if speed > 0 {
+                sfx(.whistle, at: b, volume: 0.5, delay: 0.1 / k)
+                sfx(.explosion, at: b, volume: 0.75, delay: 0.75 / k)
+            }
+        }
+    }
+
     // MARK: Event effects (called before sync so nodes are still at their old positions)
 
     func play(events: [GameEvent]) {
@@ -316,6 +346,8 @@ final class BattleScene: SKScene {
             case .diceRolled(let a, let t, let rolls):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
                 lastShooter = an.position
+                weaponSound(an.kind, from: an.position, to: tn.position, speed: speed)
+                if speed > 0 { sfx(.diceRattle, at: tn.position, volume: 0.8, delay: 0.3 / speed) }
                 if speed > 0 {
                     Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: speed)
                     let close = hex(at: an.position).flatMap { ah in hex(at: tn.position).map { ah.distance(to: $0) == 1 } } ?? false
@@ -329,12 +361,14 @@ final class BattleScene: SKScene {
                 let p = n.position
                 let dir = CGVector(dx: p.x - lastShooter.x, dy: p.y - lastShooter.y)
                 let decals = decalLayer, fx = fxLayer
+                sfx(.impact, at: p, volume: min(1, 0.5 + Float(hits) * 0.2), delay: settle)
                 decalLayer.run(.sequence([.wait(forDuration: settle), .run {
                     BloodArt.spray(at: p, hits: hits, away: dir, in: fx, speed: speed)
                     BloodArt.splatter(at: p, amount: hits, in: decals)
                 }]))
             case .unitDestroyed(let id, _):
                 if let n = unitNodes[id] {
+                    sfx(.medal, at: n.position, volume: 0.8, delay: settle + 0.35)
                     let p = n.position, layer = fxLayer, decals = decalLayer, side = n.side
                     fxLayer.run(.sequence([.wait(forDuration: settle), .run {
                         BloodArt.gore(at: p, in: layer, decals: decals, speed: speed)
@@ -344,6 +378,12 @@ final class BattleScene: SKScene {
                 }
             case .unitRemoved(let id):
                 evacuated.insert(id)
+            case .objectiveTaken:
+                SoundFX.shared.play(.medal, volume: 0.7, delay: settle + 0.2)
+            case .gameWon:
+                SoundFX.shared.play(.bugle, volume: 0.9, delay: settle + 0.9)
+            case .cardPlayed, .combatCardPlayed:
+                SoundFX.shared.play(.cardPlay, volume: 0.8)
             case .unitRecovered(let id, _):
                 if speed > 0, let n = unitNodes[id] {
                     Effects.puff(at: n.position, in: fxLayer, speed: speed, count: 5,
@@ -353,6 +393,8 @@ final class BattleScene: SKScene {
                 // Three on a Match: a sniper's single die thrown at the target.
                 guard let tn = unitNodes[t] else { continue }
                 lastShooter = CGPoint(x: tn.position.x, y: tn.position.y + (tn.side == .german ? 200 : -200))
+                sfx(.rifle, at: tn.position, volume: 0.9)
+                if speed > 0 { sfx(.diceRattle, at: tn.position, volume: 0.6, delay: 0.3 / speed) }
                 if speed > 0 {
                     Effects.tracer(from: lastShooter, to: tn.position, delay: 0, width: 1.2, in: fxLayer, speed: speed)
                     DiceArt.roll(rolls, from: lastShooter, to: tn.position, close: false, in: fxLayer, speed: speed)
@@ -419,8 +461,13 @@ final class BattleScene: SKScene {
         world.addChild(dim)
         dim.run(.sequence([.fadeAlpha(to: 0.18, duration: 0.3), .wait(forDuration: 2.4 / speed),
                            .fadeOut(withDuration: 0.6), .removeFromParent()]))
-        for (p, t) in targets {
-            Effects.incomingShell(to: p, delay: t, in: fxLayer, speed: speed) { [weak self] in self?.shake(3) }
+        for (i, (p, t)) in targets.enumerated() {
+            // Every shell whistles in; every third whistle is heard (twenty at once is just noise).
+            if i % 3 == 0 { sfx(.whistle, at: p, volume: 0.35, delay: max(0, (t + 0.32) / speed - 0.9)) }
+            Effects.incomingShell(to: p, delay: t, in: fxLayer, speed: speed) { [weak self] in
+                self?.shake(3)
+                self?.sfx(.explosion, at: p, volume: Float.random(in: 0.45...0.8))
+            }
         }
         let total = (targets.map(\.1).max() ?? 0) / speed + 1.2
         run(.sequence([.wait(forDuration: total), .run { [weak self] in

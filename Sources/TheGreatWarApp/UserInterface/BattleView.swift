@@ -9,6 +9,8 @@ struct BattleView: View {
     @AppStorage("panel.sidebar") private var sidebarOpen = true
     @AppStorage("panel.hand") private var showHand = true
     @AppStorage("panel.combat") private var showCombat = true
+    @AppStorage("sound.enabled") private var soundOn = true
+    @AppStorage("sound.volume") private var soundVolume = 0.8
     @AppStorage("panel.unit") private var showUnit = true
     @AppStorage("panel.phase") private var showPhase = true
     @AppStorage("panel.objectives") private var showObjectives = false
@@ -146,7 +148,15 @@ struct BattleView: View {
         .animation(.spring(duration: 0.35), value: vm.outOfOrders)
         .animation(.easeInOut(duration: 0.25), value: vm.cardBanner)
         .animation(.easeInOut(duration: 0.5), value: vm.introPlaying)
-        .onAppear { vm.scene.setInsets(left: 0, right: 0) }
+        .onAppear {
+            vm.scene.setInsets(left: 0, right: 0)
+            SoundFX.shared.startAmbience()
+        }
+        .onDisappear { SoundFX.shared.stopAmbience() }
+        .onChange(of: soundOn) { _, on in
+            if on { SoundFX.shared.startAmbience() } else { SoundFX.shared.stopAll(); SoundFX.shared.stopAmbience() }
+        }
+
     }
 
     // MARK: Top bar
@@ -170,6 +180,10 @@ struct BattleView: View {
                 .help("HQ tokens: pay for Combat Cards. Earned from HQ dice and at the end of your turn.")
             Menu {
                 Toggle("Show grid (G)", isOn: $vm.showGrid)
+                Toggle("Sound effects (M)", isOn: $soundOn)
+                Picker("Volume", selection: $soundVolume) {
+                    Text("Quiet").tag(0.35); Text("Normal").tag(0.8); Text("Loud").tag(1.0)
+                }
                 Picker("Combat animations", selection: $vm.animationSpeed) {
                     Text("Normal").tag(1.0); Text("Fast").tag(3.0); Text("Off").tag(0.0)
                 }
@@ -179,6 +193,8 @@ struct BattleView: View {
                 Button("Save & exit to menu") { vm.save(); onExit() }
             } label: { Image(systemName: "gearshape") }
                 .menuIndicator(.hidden).fixedSize()
+            Button("Toggle sound") { soundOn.toggle() }.keyboardShortcut("m", modifiers: [])
+                .opacity(0).frame(width: 1, height: 1).accessibilityHidden(true)
             Button("Toggle grid") { vm.showGrid.toggle() }.keyboardShortcut("g", modifiers: [])
                 .opacity(0).frame(width: 1, height: 1).accessibilityHidden(true)
             Button("Toggle hand") { showHand.toggle() }.keyboardShortcut("c", modifiers: [])
@@ -193,12 +209,20 @@ struct BattleView: View {
     private func medalTrack(_ side: Side) -> some View {
         HStack(spacing: 3) {
             SideEmblem(side: side, height: 12)
+            // Kill medals first (medal), then objective medals (star), then empty slots.
+            let objectives = vm.objectiveMedals(side)
+            let kills = max(0, vm.state.medalCount(side) - objectives)
             ForEach(0..<vm.state.rules.medalsToWin, id: \.self) { i in
-                Image(systemName: i < vm.state.medalCount(side) ? "medal.fill" : "medal")
-                    .foregroundStyle(i < vm.state.medalCount(side) ? Palette.accent : Palette.dim.opacity(0.5))
+                if i < kills {
+                    Image(systemName: "medal.fill").foregroundStyle(Palette.accent)
+                } else if i < kills + objectives {
+                    Image(systemName: "star.circle.fill").foregroundStyle(Color(red: 0.95, green: 0.82, blue: 0.4))
+                } else {
+                    Image(systemName: "medal").foregroundStyle(Palette.dim.opacity(0.5))
+                }
             }
         }
-        .help("\(side.displayName): \(vm.state.medalCount(side)) of \(vm.state.rules.medalsToWin) Victory Medals")
+        .help("\(side.displayName): \(vm.state.medalCount(side)) of \(vm.state.rules.medalsToWin) Victory Medals — \(max(0, vm.state.medalCount(side) - vm.objectiveMedals(side))) for units wiped out (medal), \(vm.objectiveMedals(side)) for objectives held (star). A unit only gives a medal when its last figure falls.")
         .accessibilityElement(children: .combine)
     }
 

@@ -255,3 +255,32 @@ final class CombatCardTests: XCTestCase {
         XCTAssertEqual(replayed.log, s.log)
     }
 }
+
+/// Victory medals: only a unit's last figure or an objective changes the count.
+final class MedalTests: XCTestCase {
+    func testMedalsOnlyForEliminationsAndObjectives() throws {
+        for seed in UInt64(1)...4 {
+            var s = GameEngine.newGame(scenario: Scenarios.demo, seed: seed)
+            var steps = 0
+            while s.winner == nil && steps < 2500, let c = SimpleAI.nextCommand(in: s) {
+                let before = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, s.medalCount($0)) })
+                let events = try GameEngine.apply(c, to: &s)
+                for side in Side.allCases {
+                    var expected = before[side]!
+                    for e in events {
+                        switch e {
+                        case .unitDestroyed(_, let by) where by == side: expected += 1
+                        case .objectiveTaken(_, let t) where t == side: expected += 1
+                        case .objectiveLost(_, let t) where t == side: expected -= 1
+                        default: break
+                        }
+                    }
+                    XCTAssertEqual(s.medalCount(side), expected, "seed \(seed) step \(steps): \(events)")
+                }
+                // A hit that leaves figures standing never awards a medal by itself.
+                for e in events { if case .unitHit(let id, _, let remaining) = e, remaining > 0 { XCTAssertNotNil(s.unit(id)) } }
+                steps += 1
+            }
+        }
+    }
+}
