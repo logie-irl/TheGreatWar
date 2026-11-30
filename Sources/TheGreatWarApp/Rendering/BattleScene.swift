@@ -181,16 +181,26 @@ final class BattleScene: SKScene {
     private var drawnCraters: Set<HexCoord> = []
 
     /// Wire and shell-crater tokens on top of the tiles.
+    /// Crater token nodes by hex, so the opening barrage can reveal them as its shells land.
+    private var craterNodes: [HexCoord: SKNode] = [:]
+
     private func drawTokens(_ map: BattleMap) {
         tokenLayer.removeAllChildren()
+        craterNodes = [:]
         var rng = SeededRNG(seed: 0xBA4BED)
         for h in map.craters.sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
             let n = SKNode()
             n.position = Self.center(h)
             let box = SeededRNGBox(seed: rng.next())
-            CraterArt.addCrater(to: n, radius: Self.hexSize * 0.34, at: CGPoint(x: box.spread(6), y: box.spread(4)), rng: box)
-            CraterArt.addCrater(to: n, radius: Self.hexSize * 0.2, at: CGPoint(x: box.spread(Self.hexSize * 0.4), y: box.spread(Self.hexSize * 0.3)), rng: box)
+            // A big main crater with a scorched ring, and a smaller one beside it: clearly a shell hole.
+            let scorch = SKShapeNode(path: Blob.path(radius: Self.hexSize * 0.62, squash: 0.75, jag: 0.4, points: 14, rng: box))
+            scorch.fillColor = SKColor(red: 0.13, green: 0.10, blue: 0.07, alpha: 0.38)
+            scorch.strokeColor = .clear
+            n.addChild(scorch)
+            CraterArt.addCrater(to: n, radius: Self.hexSize * 0.42, at: CGPoint(x: box.spread(5), y: box.spread(3)), rng: box)
+            CraterArt.addCrater(to: n, radius: Self.hexSize * 0.2, at: CGPoint(x: box.spread(Self.hexSize * 0.45), y: box.spread(Self.hexSize * 0.3)), rng: box)
             tokenLayer.addChild(n)
+            craterNodes[h] = n
         }
         for h in map.wire.sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
             let n = SKShapeNode(path: Self.hexPath(radius: Self.hexSize * 0.98))
@@ -614,13 +624,16 @@ final class BattleScene: SKScene {
         let speed = max(animationSpeed, 1)
         let rows = Array(max(1, map.height / 2 - 3)...min(map.height - 2, map.height / 2 + 3))
         var targets: [(CGPoint, Double)] = []
-        // The No-Man's-Land shelling lands first on the hexes where it left craters.
+        // The No-Man's-Land shelling digs its craters as the shells land: hide them until then.
         let shelled = craters.shuffled()
+        for h in shelled { craterNodes[h]?.alpha = 0 }
+        var hexFor: [Int: HexCoord] = [:]
         for i in 0..<max(20, shelled.count) {
             let c = i < shelled.count ? shelled[i]
                 : HexCoord(Int.random(in: 0..<map.width - 1), rows.randomElement() ?? map.height / 2)
+            if i < shelled.count { hexFor[i] = c }
             let p = Self.center(c)
-            let jittered = CGPoint(x: p.x + .random(in: -20...20), y: p.y + .random(in: -14...14))
+            let jittered = i < shelled.count ? p : CGPoint(x: p.x + .random(in: -20...20), y: p.y + .random(in: -14...14))
             // Two loose salvos with a ragged tail.
             let t = i < 8 ? Double(i) * 0.11 : 0.95 + Double(i - 8) * 0.12 + .random(in: 0...0.08)
             targets.append((jittered, t))
@@ -636,9 +649,19 @@ final class BattleScene: SKScene {
         for (i, (p, t)) in targets.enumerated() {
             // Every shell whistles in; every third whistle is heard (twenty at once is just noise).
             if i % 3 == 0 { sfx(.whistle, at: p, volume: 0.35, delay: max(0, (t + 0.32) / speed - 0.9)) }
+            let crater = hexFor[i]
             Effects.incomingShell(to: p, delay: t, in: fxLayer, speed: speed) { [weak self] in
-                self?.shake(3)
-                self?.sfx(.explosion, at: p, volume: Float.random(in: 0.45...0.8))
+                guard let self else { return }
+                self.shake(3)
+                self.sfx(.explosion, at: p, volume: Float.random(in: 0.45...0.8))
+                if let h = crater, let node = self.craterNodes[h] {
+                    // The crater opens where the shell struck.
+                    node.setScale(0.3)
+                    node.run(.group([.fadeIn(withDuration: 0.25), .scale(to: 1, duration: 0.3)]))
+                } else {
+                    // Shells that leave no crater (the rules place none there) still scorch the ground.
+                    BloodArt.scorch(at: p, in: self.decalLayer)
+                }
             }
         }
         let total = (targets.map(\.1).max() ?? 0) / speed + 1.2

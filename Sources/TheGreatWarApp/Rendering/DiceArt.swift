@@ -262,6 +262,19 @@ enum BloodArt {
         splatter(at: CGPoint(x: p.x + .random(in: -14...14), y: p.y + .random(in: -10...10)), amount: 2, in: decals)
     }
 
+    /// A blackened scorch mark from a shell that left no crater (decoration only, no game effect).
+    static func scorch(at p: CGPoint, in layer: SKNode) {
+        let rng = SeededRNGBox(seed: UInt64.random(in: 1...UInt64.max))
+        let n = SKShapeNode(path: Blob.path(radius: 13 + rng.unit() * 7, squash: 0.7, jag: 0.6, points: 12, rng: rng))
+        n.position = p
+        n.fillColor = SKColor(red: 0.08, green: 0.07, blue: 0.05, alpha: 0.45)
+        n.strokeColor = .clear
+        n.alpha = 0
+        layer.addChild(n)
+        n.run(.fadeIn(withDuration: 0.2))
+        while layer.children.count > 120 { layer.children.first?.removeFromParent() }
+    }
+
     /// A helmet left lying where a unit was destroyed.
     static func droppedHelmet(_ side: Side, at p: CGPoint, in layer: SKNode) {
         let h = SoldierArt.head(side, front: false, y: 0)
