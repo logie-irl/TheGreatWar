@@ -41,6 +41,7 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Cards: `CardViews.swift` (`CardArtKind`, `CardIllustration`, `CardFace`, `HandView`). The view model has `selectedCardID`, preview highlighting and `playSelectedCard`. User photos still override the drawn face.
 - Computer use: Xcode is granted at click tier only, and the system Open panel is a separate process, so Claude can't open or build the project through the UI. The user must build.
 - **This visual pass is uncompiled.**
+- Follow-up from user feedback: the battlefield now fills the middle, and the side panels float over it (collapsible; `setInsets` frames the map in the uncovered area; auto-fit until the user pans or zooms). Right-panel sections collapse individually (`@AppStorage`). Board-game dice (`DiceArt`) land beside the target; unit changes in `sync` wait for `busyRemaining`, and the AI waits too. Small persistent blood marks (`BloodArt`, capped at 90). The hand stays inside the bottom panel (clipped), with a 140 ms hover intent, a non-interactive enlarged preview above, and a collapse toggle (C).
 
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.

@@ -274,7 +274,9 @@ final class GameViewModel: ObservableObject {
             while self.isAITurn {
                 let snapshot = self.state
                 let cmd = await Task.detached(priority: .userInitiated) { SimpleAI.nextCommand(in: snapshot) }.value
-                let pause = self.animationSpeed <= 0 ? 0.05 : 0.45 / self.animationSpeed
+                // Let the player watch dice land and casualties fall before the next order.
+                let base = self.animationSpeed <= 0 ? 0.05 : 0.45 / self.animationSpeed
+                let pause = max(base, self.scene.busyRemaining + (self.animationSpeed > 0 ? 0.9 / self.animationSpeed : 0))
                 try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
                 guard let cmd else { break }
                 self.aiThinking = true

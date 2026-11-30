@@ -6,37 +6,84 @@ import GameCore
 struct BattleView: View {
     @ObservedObject var vm: GameViewModel
     var onExit: () -> Void
-    @State private var leftOpen = true
-    @State private var rightOpen = true
+    @AppStorage("panel.left") private var leftOpen = true
+    @AppStorage("panel.right") private var rightOpen = true
+    @AppStorage("panel.hand.collapsed") private var handCollapsed = false
+    @AppStorage("panel.phase") private var showPhase = true
+    @AppStorage("panel.objectives") private var showObjectives = true
+    @AppStorage("panel.lastCombat") private var showLastCombat = true
+    @AppStorage("panel.log") private var showLog = false
+    @State private var previewCard: CommandCard?
 
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            HStack(spacing: 0) {
-                if leftOpen { leftPanel.frame(width: 250).transition(.move(edge: .leading)) }
-                ZStack(alignment: .bottom) {
-                    SpriteView(scene: vm.scene, preferredFramesPerSecond: 60)
-                        .accessibilityLabel("Battlefield")
+            // The battlefield fills the whole middle; panels float over its edges and can be hidden.
+            ZStack {
+                SpriteView(scene: vm.scene, preferredFramesPerSecond: 60)
+                    .accessibilityLabel("Battlefield")
+                HStack(alignment: .top, spacing: 0) {
+                    if leftOpen { floating(leftPanel).frame(width: Self.leftWidth).transition(.move(edge: .leading).combined(with: .opacity)) }
+                    Spacer(minLength: 0)
+                    if rightOpen { floating(rightPanel).frame(width: Self.rightWidth).transition(.move(edge: .trailing).combined(with: .opacity)) }
+                }
+                .padding(10)
+                VStack {
+                    Spacer()
                     if !vm.message.isEmpty {
                         Text(vm.message)
                             .font(Palette.body(13)).foregroundStyle(Palette.text)
                             .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(Capsule().fill(Color.red.opacity(0.35)))
+                            .background(Capsule().fill(Color.red.opacity(0.45)))
                             .padding(.bottom, 12)
                     }
-                    if vm.introPlaying { bombardmentTitle }
-                    if let pa = vm.advanceOffer { advancePrompt(pa) }
-                    if let w = vm.state.winner { victoryBanner(w) }
                 }
-                if rightOpen { rightPanel.frame(width: 290).transition(.move(edge: .trailing)) }
+                if let c = previewCard, !handCollapsed {
+                    // Large read-only preview of the hovered card; ignores the mouse entirely.
+                    VStack {
+                        Spacer()
+                        CardFace(card: c, highlighted: c.id == vm.selectedCardID)
+                            .scaleEffect(1.25, anchor: .bottom)
+                            .frame(width: CardFace.size.width * 1.25, height: CardFace.size.height * 1.25)
+                            .padding(.bottom, 8)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+                if vm.introPlaying { bombardmentTitle }
+                if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }
+                if let w = vm.state.winner { victoryBanner(w) }
             }
+            .clipped()
             bottomPanel
         }
         .background(Color(red: 0.07, green: 0.08, blue: 0.07))
         .overlay { if vm.handHidden { handoverCurtain } }
         .animation(.easeInOut(duration: 0.2), value: leftOpen)
         .animation(.easeInOut(duration: 0.2), value: rightOpen)
+        .animation(.easeInOut(duration: 0.2), value: handCollapsed)
+        .animation(.easeOut(duration: 0.12), value: previewCard?.id)
         .animation(.easeInOut(duration: 0.5), value: vm.introPlaying)
+        .onAppear { updateInsets() }
+        .onChange(of: leftOpen) { _, _ in updateInsets() }
+        .onChange(of: rightOpen) { _, _ in updateInsets() }
+    }
+
+    static let leftWidth: CGFloat = 240
+    static let rightWidth: CGFloat = 270
+
+    /// Tell the scene which edges are covered so the map is framed in the visible area.
+    private func updateInsets() {
+        vm.scene.setInsets(left: leftOpen ? Self.leftWidth + 10 : 0, right: rightOpen ? Self.rightWidth + 10 : 0)
+    }
+
+    private func floating<V: View>(_ content: V) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(.ultraThinMaterial).opacity(0.6))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.08)))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
     }
 
     // MARK: Top bar
@@ -94,7 +141,6 @@ struct BattleView: View {
     // MARK: Left panel
 
     private var leftPanel: some View {
-        ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Unit")
                 if let u = vm.selectedUnit {
@@ -130,9 +176,7 @@ struct BattleView: View {
                     }
                 }
             }
-            .padding(14)
-        }
-        .background(Palette.panel)
+            .padding(12)
     }
 
     private func attackCard(_ p: AttackPreview) -> some View {
@@ -151,66 +195,83 @@ struct BattleView: View {
     // MARK: Right panel
 
     private var rightPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Phase")
-            Text(vm.phaseDescription).font(Palette.title(13)).foregroundStyle(Palette.accent)
-            if let c = vm.state.activeCard {
-                Text("\(c.name): \(c.text)").font(Palette.body(12)).foregroundStyle(Palette.text)
-            }
-            Text(vm.contextHelp).font(Palette.body(12)).foregroundStyle(Palette.dim)
-                .fixedSize(horizontal: false, vertical: true)
-            sectionTitle("Objectives")
-            ForEach(vm.scenario.objectives, id: \.self) {
-                Text("• \($0)").font(Palette.body(12)).foregroundStyle(Palette.text)
-            }
-            if !vm.lastCombat.isEmpty {
-                sectionTitle("Last combat")
-                Text(vm.lastCombat).font(Palette.body(12)).foregroundStyle(Palette.text)
-            }
-            sectionTitle("Battle log")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(vm.state.log.suffix(60).reversed().enumerated()), id: \.offset) { _, line in
-                        Text(line).font(Palette.body(11)).foregroundStyle(Palette.dim)
+            VStack(alignment: .leading, spacing: 10) {
+                collapsible("Phase", isOpen: $showPhase) {
+                    Text(vm.phaseDescription).font(Palette.title(13)).foregroundStyle(Palette.accent)
+                    if let c = vm.state.activeCard {
+                        Text("\(c.name): \(c.text)").font(Palette.body(12)).foregroundStyle(Palette.text)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                    Text(vm.contextHelp).font(Palette.body(12)).foregroundStyle(Palette.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                collapsible("Objectives", isOpen: $showObjectives) {
+                    ForEach(vm.scenario.objectives, id: \.self) {
+                        Text("• \($0)").font(Palette.body(12)).foregroundStyle(Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !vm.lastCombat.isEmpty {
+                    collapsible("Last combat", isOpen: $showLastCombat) {
+                        Text(vm.lastCombat).font(Palette.body(12)).foregroundStyle(Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                collapsible("Battle log", isOpen: $showLog) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(vm.state.log.suffix(40).reversed().enumerated()), id: \.offset) { _, line in
+                                Text(line).font(Palette.body(11)).foregroundStyle(Palette.dim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: 180)
+                }
             }
+            .padding(12)
+    }
+
+    /// A section header that folds its content away.
+    private func collapsible<Content: View>(_ title: String, isOpen: Binding<Bool>,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { isOpen.wrappedValue.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isOpen.wrappedValue ? 90 : 0))
+                        .font(.system(size: 9, weight: .bold))
+                    Text(title.uppercased()).font(Palette.title(10))
+                    Spacer()
+                }
+                .foregroundStyle(Palette.dim)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isOpen.wrappedValue ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
+            if isOpen.wrappedValue { content() }
         }
-        .padding(14)
-        .background(Palette.panel)
+        .animation(.easeInOut(duration: 0.15), value: isOpen.wrappedValue)
     }
 
     // MARK: Bottom panel
 
     private var bottomPanel: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            // Card currently in play (after it has been played this turn).
-            VStack(spacing: 4) {
-                Text(vm.state.activeCard == nil ? "NO CARD IN PLAY" : "IN PLAY")
-                    .font(Palette.title(9)).foregroundStyle(Palette.dim)
-                if let c = vm.state.activeCard {
-                    CardFace(card: c).scaleEffect(0.62, anchor: .bottom)
-                        .frame(width: CardFace.size.width * 0.62, height: CardFace.size.height * 0.62)
-                } else {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .frame(width: CardFace.size.width * 0.62, height: CardFace.size.height * 0.62)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { handCollapsed.toggle() } label: {
+                    Label(handCollapsed ? "Show hand" : "Hide hand",
+                          systemImage: handCollapsed ? "chevron.up" : "chevron.down")
                 }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text("COMMAND CARDS · \(vm.viewingSide.displayName.uppercased())")
-                    Spacer()
-                    Text("Deck \(vm.state.decks[vm.viewingSide]?.count ?? 0) · Discard \(vm.state.discards[vm.viewingSide]?.count ?? 0)")
+                .buttonStyle(.plain).foregroundStyle(Palette.dim)
+                .keyboardShortcut("c", modifiers: [])
+                .help("Show or hide your hand (C)")
+                Text("COMMAND CARDS · \(vm.viewingSide.displayName.uppercased())")
+                Text("Deck \(vm.state.decks[vm.viewingSide]?.count ?? 0) · Discard \(vm.state.discards[vm.viewingSide]?.count ?? 0)")
+                if let c = vm.state.activeCard, handCollapsed {
+                    Text("· In play: \(c.name)").foregroundStyle(Palette.accent)
                 }
-                .font(Palette.title(9)).foregroundStyle(Palette.dim)
-                HandView(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
-                         onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) })
-                    .frame(maxWidth: .infinity)
-            }
-
-            VStack(alignment: .trailing, spacing: 8) {
-                Text("Combat cards & reserve artillery: Phase 2").font(Palette.body(10)).foregroundStyle(Palette.dim)
+                Spacer()
                 if vm.aiThinking { ProgressView().controlSize(.small) }
                 if let card = vm.selectedCard {
                     Button("Play \(card.name)") { vm.playSelectedCard() }
@@ -218,20 +279,43 @@ struct BattleView: View {
                         .buttonStyle(.borderedProminent).tint(Color(red: 0.55, green: 0.44, blue: 0.20))
                         .help("Play the selected card (↩). Double-click a card to play it directly.")
                 }
-                HStack {
-                    Button("Deselect") { vm.deselect() }
-                        .keyboardShortcut(.escape, modifiers: [])
-                    Button("End Turn") { vm.endTurn() }
-                        .keyboardShortcut(.return, modifiers: [.command])
-                        .disabled(!vm.isHumanTurn || vm.state.phase != .act)
-                        .help("End your turn and draw a card (⌘↩)")
-                        .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
-                }
+                Button("Deselect") { vm.deselect() }
+                    .keyboardShortcut(.escape, modifiers: [])
+                Button("End Turn") { vm.endTurn() }
+                    .keyboardShortcut(.return, modifiers: [.command])
+                    .disabled(!vm.isHumanTurn || vm.state.phase != .act)
+                    .help("End your turn and draw a card (⌘↩)")
+                    .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
             }
-            .frame(width: 230, alignment: .trailing)
+            .font(Palette.title(9)).foregroundStyle(Palette.dim)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+
+            if !handCollapsed {
+                HStack(alignment: .bottom, spacing: 16) {
+                    VStack(spacing: 3) {
+                        Text(vm.state.activeCard == nil ? "NO CARD IN PLAY" : "IN PLAY")
+                            .font(Palette.title(8)).foregroundStyle(Palette.dim)
+                        if let c = vm.state.activeCard {
+                            CardFace(card: c).scaleEffect(0.48, anchor: .top)
+                                .frame(width: CardFace.size.width * 0.48, height: CardFace.size.height * 0.48, alignment: .top)
+                        } else {
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                .frame(width: CardFace.size.width * 0.48, height: CardFace.size.height * 0.48)
+                        }
+                    }
+                    HandView(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
+                             hovered: $previewCard,
+                             onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) })
+                        .frame(maxWidth: .infinity)
+                    Text("Combat cards &\nreserve artillery:\nPhase 2").font(Palette.body(9)).foregroundStyle(Palette.dim)
+                        .multilineTextAlignment(.trailing)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: HandView.panelHeight, alignment: .bottom)
+                .clipped(antialiased: false)     // cards at rest never reach over the battlefield
+                .transition(.move(edge: .bottom))
+            }
         }
-        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
-        .frame(height: 196)
         .background(Palette.panel)
     }
 

@@ -84,12 +84,17 @@ final class UnitNode: SKNode {
         }
     }
 
-    func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
+    /// Ordered dot and eligibility ring only (no change to figures or position).
+    func setMarks(ordered: Bool, eligible: Bool) {
         orderedMark.isHidden = !ordered
         ring.glowWidth = eligible ? 4 : 0
         ring.lineWidth = eligible ? 2.4 : 1.6
         ring.strokeColor = eligible ? SKColor(red: 0.95, green: 0.85, blue: 0.45, alpha: 1)
                                     : Palette.sideColor(side).withAlphaComponent(0.75)
+    }
+
+    func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
+        setMarks(ordered: ordered, eligible: eligible)
         guard unit.strength != strength else { return }
         if unit.strength < strength {
             // Topple the lost figures (last in the list first, so weapon teams lose crew before the gun).

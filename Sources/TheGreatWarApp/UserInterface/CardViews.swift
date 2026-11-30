@@ -374,45 +374,64 @@ struct CardFace: View {
 
 // MARK: - Hand
 
-/// The player's hand as a fanned spread. Hover to lift and enlarge a card; click to select it
-/// (its sectors and units light up on the map); double-click, or the Play button, to play it.
+/// The player's hand as a fanned spread that stays inside the bottom panel.
+/// Hovering (after a short pause) lifts a card slightly and reports it through `hovered`, so the
+/// battle screen can show a large, read-only preview above the hand. Click selects a card
+/// (its sectors and units light up on the map); double-click, or the Play button, plays it.
 struct HandView: View {
     let cards: [CommandCard]
     let enabled: Bool
     let selectedID: String?
+    @Binding var hovered: CommandCard?
     let onSelect: (CommandCard) -> Void
     let onPlay: (CommandCard) -> Void
-    @State private var hoverID: String?
+    @State private var hoverTask: Task<Void, Never>?
 
-    private let restScale: CGFloat = 0.82
-    private let spacing: CGFloat = 112
+    static let panelHeight: CGFloat = 122
+    private let restScale: CGFloat = 0.72
+    private let spacing: CGFloat = 96
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .top) {
             ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
                 let d = Double(i) - Double(cards.count - 1) / 2
-                let hovered = hoverID == card.id
+                let lifted = hovered?.id == card.id
                 let selected = selectedID == card.id
                 CardFace(card: card, highlighted: selected)
-                    .scaleEffect(hovered ? 1.32 : (selected ? 1.0 : restScale), anchor: .bottom)
-                    .rotationEffect(.degrees(hovered || selected ? 0 : d * 4.5), anchor: .bottom)
-                    .offset(x: d * spacing, y: hovered ? -26 : (selected ? -18 : abs(d) * 6 + 10))
+                    .scaleEffect(restScale, anchor: .top)
+                    .frame(width: CardFace.size.width * restScale, height: CardFace.size.height * restScale, alignment: .top)
+                    .rotationEffect(.degrees(lifted || selected ? 0 : d * 3), anchor: .bottom)
+                    .offset(x: d * spacing, y: (lifted ? 4 : (selected ? 2 : 12 + abs(d) * 4)))
                     .saturation(enabled ? 1 : 0.55)
                     .brightness(enabled ? 0 : -0.08)
-                    .zIndex(hovered ? 100 : (selected ? 50 : Double(i)))
-                    .onHover { inside in
-                        if inside { hoverID = card.id } else if hoverID == card.id { hoverID = nil }
-                    }
+                    .zIndex(lifted ? 100 : (selected ? 50 : Double(i)))
+                    .contentShape(Rectangle())
+                    .onHover { inside in hover(card, inside) }
                     .onTapGesture(count: 2) { if enabled { onPlay(card) } }
                     .onTapGesture { if enabled { onSelect(card) } }
-                    .help("\(card.name): \(card.text)")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .frame(width: CGFloat(max(cards.count - 1, 0)) * spacing + CardFace.size.width, height: 170, alignment: .bottom)
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hoverID)
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: selectedID)
+        .frame(width: CGFloat(max(cards.count - 1, 0)) * spacing + CardFace.size.width * restScale,
+               height: Self.panelHeight, alignment: .top)
+        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: hovered?.id)
+        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: selectedID)
+        .onDisappear { hoverTask?.cancel(); hovered = nil }
+    }
+
+    /// Hover intent: only show a card after the pointer rests on it briefly, so sweeping
+    /// the mouse across the hand on the way to the map doesn't pop cards up.
+    private func hover(_ card: CommandCard, _ inside: Bool) {
+        hoverTask?.cancel()
+        if inside {
+            hoverTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 140_000_000)
+                if !Task.isCancelled { hovered = card }
+            }
+        } else if hovered?.id == card.id {
+            hovered = nil
+        }
     }
 }

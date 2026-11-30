@@ -15,6 +15,7 @@ final class BattleScene: SKScene {
 
     private let world = SKNode()
     private let terrainLayer = SKNode()
+    private let decalLayer = SKNode()     // persistent marks: blood
     private let sectorLayer = SKNode()
     private let gridLayer = SKNode()
     private let sectorLineLayer = SKNode()
@@ -27,13 +28,24 @@ final class BattleScene: SKScene {
     private var map: BattleMap?
     private var selecting = false
     private var lastHover: HexCoord?
+    /// Unit changes (casualties, retreats, removals) wait until this time so dice land first.
+    private var holdUntil: TimeInterval = 0
+    /// Screen edges covered by floating panels; the map is framed in the remaining area.
+    private var insetLeft: CGFloat = 0
+    private var insetRight: CGFloat = 0
+    /// Once the player pans or zooms, stop auto-framing until they reset the camera.
+    private var userMovedCamera = false
+    private var mapRect: CGRect = .zero
+
+    /// Seconds until queued dice and casualty animations have finished.
+    var busyRemaining: TimeInterval { max(0, holdUntil - CACurrentMediaTime()) }
 
     override init(size: CGSize) {
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.10, green: 0.11, blue: 0.09, alpha: 1)
         addChild(world)
-        for (z, layer) in [terrainLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
+        for (z, layer) in [terrainLayer, decalLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
             layer.zPosition = CGFloat(z * 10)
             world.addChild(layer)
         }
@@ -124,7 +136,9 @@ final class BattleScene: SKScene {
         frame.glowWidth = 20
         frame.zPosition = 5
         terrainLayer.addChild(frame)
-        cam.position = CGPoint(x: rect.midX, y: rect.midY)
+        mapRect = rect.insetBy(dx: Self.hexSize * 1.2, dy: Self.hexSize * 0.7)
+        userMovedCamera = false
+        fitCamera(animated: false)
         updateGridAlpha()
     }
 
@@ -184,9 +198,11 @@ final class BattleScene: SKScene {
               sectorSide: Side? = nil, previewUnits: Set<Int> = []) {
         let eligible = Set(GameEngine.eligibleUnits(in: state).map(\.id)).union(previewUnits)
         let live = Set(state.units.map(\.id))
+        let wait = busyRemaining
         for (id, node) in unitNodes where !live.contains(id) {
-            node.run(.sequence([.group([.fadeOut(withDuration: dur(0.6)), .scale(to: 0.6, duration: dur(0.6))]),
-                                .removeFromParent()]))
+            node.run(.sequence([.wait(forDuration: wait),
+                                .group([.fadeOut(withDuration: dur(0.6)), .scale(to: 0.6, duration: dur(0.6))]),
+                                .removeFromParent()]), withKey: "sync")
             unitNodes[id] = nil
         }
         for u in state.units {
@@ -199,13 +215,25 @@ final class BattleScene: SKScene {
                 unitLayer.addChild(node)
                 unitNodes[u.id] = node
             }
-            node.update(unit: u, ordered: state.ordered.contains(u.id), eligible: eligible.contains(u.id))
+            let ordered = state.ordered.contains(u.id), isEligible = eligible.contains(u.id)
             let dest = Self.center(u.position)
-            node.zPosition = -dest.y / 1000      // lower rows draw in front (2.5D)
-            if node.position != dest {
-                let a = SKAction.move(to: dest, duration: dur(0.35))
-                a.timingMode = .easeInEaseOut
-                node.run(a)
+            let apply: () -> Void = { [weak self, weak node] in
+                guard let self, let node else { return }
+                node.update(unit: u, ordered: ordered, eligible: isEligible)
+                node.zPosition = -dest.y / 1000      // lower rows draw in front (2.5D)
+                if node.position != dest {
+                    let a = SKAction.move(to: dest, duration: self.dur(0.35))
+                    a.timingMode = .easeInEaseOut
+                    node.run(a, withKey: "move")
+                }
+            }
+            node.removeAction(forKey: "sync")
+            if wait > 0 {
+                // Keep highlight rings current now; strength and position change once the dice settle.
+                node.setMarks(ordered: ordered, eligible: isEligible)
+                node.run(.sequence([.wait(forDuration: wait), .run(apply)]), withKey: "sync")
+            } else {
+                apply()
             }
         }
 
@@ -268,14 +296,30 @@ final class BattleScene: SKScene {
     // MARK: Event effects (called before sync so nodes are still at their old positions)
 
     func play(events: [GameEvent]) {
-        guard animationSpeed > 0 else { return }
+        let speed = animationSpeed
+        var settle = 0.0
         for e in events {
             switch e {
-            case .diceRolled(let a, let t, _):
+            case .diceRolled(let a, let t, let rolls):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
-                Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: animationSpeed)
+                if speed > 0 {
+                    Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: speed)
+                    let close = hex(at: an.position).flatMap { ah in hex(at: tn.position).map { ah.distance(to: $0) == 1 } } ?? false
+                    DiceArt.roll(rolls, from: an.position, to: tn.position, close: close, in: fxLayer, speed: speed)
+                    settle = DiceArt.settleTime(speed: speed) + 0.15 / speed
+                    holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
+                }
+            case .unitHit(let id, let hits, _):
+                // A little blood stays where the unit was hit.
+                guard let n = unitNodes[id] else { continue }
+                let p = n.position
+                let layer = decalLayer
+                decalLayer.run(.sequence([.wait(forDuration: settle), .run { BloodArt.splatter(at: p, amount: hits, in: layer) }]))
             case .unitDestroyed(let id, _):
-                if let n = unitNodes[id] { Effects.smokePuff(at: n.position, in: fxLayer, speed: animationSpeed) }
+                if speed > 0, let n = unitNodes[id] {
+                    let p = n.position, layer = fxLayer
+                    fxLayer.run(.sequence([.wait(forDuration: settle), .run { Effects.smokePuff(at: p, in: layer, speed: speed) }]))
+                }
             default: break
             }
         }
@@ -294,17 +338,19 @@ final class BattleScene: SKScene {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        userMovedCamera = true
         let s = cam.xScale
         cam.position.x -= event.scrollingDeltaX * s
         cam.position.y += event.scrollingDeltaY * s
     }
 
     override func magnify(with event: NSEvent) {
+        userMovedCamera = true
         zoom(by: 1 - event.magnification)
     }
 
     func zoom(by factor: CGFloat) {
-        let s = min(2.5, max(0.5, cam.xScale * factor))
+        let s = min(3.0, max(0.35, cam.xScale * factor))
         cam.setScale(s)
     }
 
@@ -353,9 +399,36 @@ final class BattleScene: SKScene {
     }
 
     func resetCamera() {
-        guard let map else { return }
-        let a = Self.center(HexCoord(0, 0)), b = Self.center(HexCoord(map.width - 1, map.height - 1))
-        cam.run(.group([.move(to: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), duration: 0.3),
-                        .scale(to: 1, duration: 0.3)]))
+        userMovedCamera = false
+        fitCamera(animated: true)
+    }
+
+    // MARK: Framing
+
+    func setInsets(left: CGFloat, right: CGFloat) {
+        insetLeft = left
+        insetRight = right
+        if !userMovedCamera { fitCamera(animated: true) }
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        if !userMovedCamera { fitCamera(animated: false) }
+    }
+
+    /// Scale and centre the camera so the whole map fills the area not covered by panels.
+    private func fitCamera(animated: Bool) {
+        guard mapRect.width > 0, size.width > 0, size.height > 0 else { return }
+        let visibleW = max(size.width - insetLeft - insetRight, size.width * 0.4)
+        let scale = max(mapRect.width / visibleW, mapRect.height / size.height)
+        // Shift the centre so the map sits in the uncovered part of the view.
+        let shift = (insetRight - insetLeft) / 2 * scale
+        let target = CGPoint(x: mapRect.midX + shift, y: mapRect.midY)
+        if animated {
+            cam.run(.group([.move(to: target, duration: 0.25), .scale(to: scale, duration: 0.25)]))
+        } else {
+            cam.position = target
+            cam.setScale(scale)
+        }
     }
 }
