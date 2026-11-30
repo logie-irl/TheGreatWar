@@ -33,6 +33,15 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - AI tuning in the simulator (see Tools/sim/README): mirror games 53/47, median 15 turns. The planning AI beats the greedy AI 71% of the time.
 - 36 XCTest cases. **Still uncompiled since the Unit → BattleUnit fix.**
 
+### 2026-11-30: session 2 (visual pass)
+- The user's Mac build of 191264c succeeded. ~/TheGreatWar is connected to the session, so edits can be written there directly. The Card Pictures folder (Application Support) can't be connected because it is protected.
+- New rendering files: `Textures.swift` (soft radial textures, irregular blobs, `SeededRNGBox`), `SoldierArt.swift` (figures, weapons, type badges), `TrenchArt.swift` (trench network, craters), `Effects.swift` (per-weapon fire, explosions, incoming shells).
+- `UnitNode` rebuilt: formation slots per type, idle bob, toppling casualties (crew fall before the weapon).
+- `BattleScene`: dashed sector lines through the dual-sector hexes, flank labels (upside down for the top player), the opening bombardment (input locked about 3.5 s), shake applied to the world node, not the camera.
+- Cards: `CardViews.swift` (`CardArtKind`, `CardIllustration`, `CardFace`, `HandView`). The view model has `selectedCardID`, preview highlighting and `playSelectedCard`. User photos still override the drawn face.
+- Computer use: Xcode is granted at click tier only, and the system Open panel is a separate process, so Claude can't open or build the project through the UI. The user must build.
+- **This visual pass is uncompiled.**
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.

@@ -16,6 +16,10 @@ final class GameViewModel: ObservableObject {
     @Published var lastCombat: String = ""
     @Published private(set) var aiThinking = false
     @Published var handHidden = false
+    /// A card the player has picked up but not yet played (previewed on the map).
+    @Published private(set) var selectedCardID: String? = nil
+    /// True while the opening bombardment plays; the player takes control afterwards.
+    @Published private(set) var introPlaying = false
     @Published var showGrid = true { didSet { scene.showGrid = showGrid } }
     @Published var animationSpeed: Double = 1 { didSet { scene.animationSpeed = animationSpeed } }
 
@@ -29,7 +33,7 @@ final class GameViewModel: ObservableObject {
         self.scenario = scenario
         state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck)
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
-        commonInit()
+        commonInit(intro: true)
     }
 
     init(mode: Mode, restoring saved: GameState) {
@@ -37,13 +41,24 @@ final class GameViewModel: ObservableObject {
         self.scenario = Scenarios.demo
         state = saved
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
-        commonInit()
+        commonInit(intro: false)
     }
 
-    private func commonInit() {
+    private func commonInit(intro: Bool) {
         scene.configure(map: state.map)
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }
+        refresh()
+        if intro && animationSpeed > 0 {
+            introPlaying = true
+            scene.playOpeningBombardment { [weak self] in self?.introFinished() }
+        } else if isAITurn {
+            runAI()
+        }
+    }
+
+    private func introFinished() {
+        introPlaying = false
         refresh()
         if isAITurn { runAI() }
     }
@@ -52,7 +67,14 @@ final class GameViewModel: ObservableObject {
 
     var viewingSide: Side { mode == .vsAI ? humanSide : state.activeSide }
     var isAITurn: Bool { mode == .vsAI && state.activeSide != humanSide && state.winner == nil }
-    var isHumanTurn: Bool { !isAITurn && state.winner == nil }
+    var isHumanTurn: Bool { !isAITurn && state.winner == nil && !introPlaying }
+    var canPlayCards: Bool {
+        isHumanTurn && !handHidden && state.phase == .playCard && viewingSide == state.activeSide
+    }
+    var selectedCard: CommandCard? {
+        guard canPlayCards, let id = selectedCardID else { return nil }
+        return visibleHand.first { $0.id == id }
+    }
     var visibleHand: [CommandCard] { handHidden ? [] : state.hand(viewingSide) }
     var selectedUnit: BattleUnit? { selectedUnitID.flatMap { state.unit($0) } }
     /// A Gaining Ground offer the human player must answer.
@@ -61,7 +83,16 @@ final class GameViewModel: ObservableObject {
     var phaseDescription: String {
         if let w = state.winner { return "Battle over — \(w.displayName) victorious" }
         switch state.phase {
-        case .playCard: return "1 · Play a Command Card"
+        case .playCard:
+            if introPlaying { return "Preparatory bombardment…" }
+            if let c = selectedCard {
+                let inSector = state.units.filter { u in
+                    u.side == viewingSide && c.sectors.contains { $0.contains(col: u.position.col, mapWidth: state.map.width, for: viewingSide) }
+                }.count
+                let limit = c.count >= 99 ? inSector : min(c.totalOrders, inSector)
+                return "1 · \(c.name): orders \(limit) of \(inSector) units in range"
+            }
+            return "1 · Play a Command Card"
         case .act:
             let c = state.activeCard
             let limit = (c?.count ?? 0) >= 99 ? "all" : "\(c?.totalOrders ?? 0)"
@@ -74,7 +105,11 @@ final class GameViewModel: ObservableObject {
         if state.winner != nil { return "Start a new battle from the menu." }
         if isAITurn { return "The enemy is issuing orders…" }
         switch state.phase {
-        case .playCard: return "Choose a Command Card from your hand. It determines which sector you may order units in and how many."
+        case .playCard:
+            if selectedCard != nil {
+                return "Highlighted sectors and gold-ringed units show what this card would order. Press Play (↩) or double-click the card to commit; click it again to put it back."
+            }
+            return "Click a Command Card in your hand to preview it on the map. It determines which sector you may order units in and how many."
         case .act:
             if let u = selectedUnit {
                 let def = u.kind.def
@@ -89,8 +124,20 @@ final class GameViewModel: ObservableObject {
     // MARK: Intents
 
     func playCard(_ card: CommandCard) {
-        guard isHumanTurn, !handHidden else { return }
+        guard canPlayCards else { return }
+        selectedCardID = nil
         send(.playCard(card.id))
+    }
+
+    /// Pick up (or put down) a card to preview which sectors and units it would order.
+    func selectCard(_ card: CommandCard) {
+        guard canPlayCards else { return }
+        selectedCardID = selectedCardID == card.id ? nil : card.id
+        refresh()
+    }
+
+    func playSelectedCard() {
+        if let c = selectedCard { playCard(c) }
     }
 
     func endTurn() {
@@ -114,6 +161,7 @@ final class GameViewModel: ObservableObject {
 
     func deselect() {
         selectedUnitID = nil
+        selectedCardID = nil
         refresh()
     }
 
@@ -205,6 +253,16 @@ final class GameViewModel: ObservableObject {
             attacks = []
         }
         if let pa = advanceOffer { moves[pa.to] = 0 }
+        // While a card is picked up but not played, preview its sectors and the units it could order.
+        if let card = selectedCard {
+            let side = viewingSide
+            let candidates = state.units.filter { u in
+                u.side == side && card.sectors.contains { $0.contains(col: u.position.col, mapWidth: state.map.width, for: side) }
+            }
+            scene.sync(state: state, moves: [], targets: [], selected: nil, sectors: card.sectors,
+                       sectorSide: side, previewUnits: Set(candidates.map(\.id)))
+            return
+        }
         scene.sync(state: state, moves: Set(moves.keys), targets: Set(attacks.map(\.target)),
                    selected: selectedUnit?.position, sectors: state.activeCard?.sectors ?? [])
     }

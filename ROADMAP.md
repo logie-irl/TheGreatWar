@@ -24,6 +24,11 @@
 - [ ] Reserve artillery, scenario special rules
 
 ## Phase 3: Visual modernisation
+- [x] Dashed sector boundaries with flank labels for each player
+- [x] Chunky, expressive soldier figures; distinct infantry, machine gun and mortar teams with type badges; idle motion; toppling casualties
+- [x] Command card design (title, illustration, order medallion, sector strip, effect box) and a fanned hand with select-then-play
+- [x] Trench network with sandbags, revetments, duckboards, dugouts and ladders; irregular shell craters
+- [x] Opening artillery bombardment; per-weapon fire effects (rifle volley, machine-gun burst, mortar arc)
 Isometric tilt and lighting, shaders for mud and water, explosion and smoke particles, weather, audio, animated dice, camera easing.
 
 ## Phase 4: AI and scenarios

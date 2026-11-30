@@ -1,126 +1,115 @@
 import SpriteKit
 import GameCore
 
-/// A unit drawn as a small formation of individual soldier figures.
+/// A unit drawn as a small formation of individual figures on a base.
+/// Infantry: four riflemen. Weapon teams: the gun or mortar plus three kneeling crew; crew fall first.
 final class UnitNode: SKNode {
     let unitID: Int
     let side: Side
     let kind: UnitKind
     private(set) var strength: Int = 0
-    private let figures = SKNode()
+    private let figuresLayer = SKNode()
+    private var figures: [SKNode] = []
     private let ring: SKShapeNode
     private let orderedMark: SKShapeNode
 
-    private static let slots: [CGPoint] = [
-        CGPoint(x: -11, y: 7), CGPoint(x: 11, y: 7), CGPoint(x: -11, y: -9), CGPoint(x: 11, y: -9),
-        CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 15)
-    ]
+    /// Formation slots (index 0 is the weapon for weapon teams).
+    private static let infantrySlots: [CGPoint] = [CGPoint(x: -11, y: 7), CGPoint(x: 10, y: 8), CGPoint(x: -9, y: -9), CGPoint(x: 12, y: -8)]
+    private static let teamSlots: [CGPoint] = [CGPoint(x: 0, y: 2), CGPoint(x: -15, y: -6), CGPoint(x: 15, y: -6), CGPoint(x: 0, y: -14)]
 
     init(unit: BattleUnit) {
         unitID = unit.id
         side = unit.side
         kind = unit.kind
-        ring = SKShapeNode(ellipseOf: CGSize(width: 50, height: 34))
+        ring = SKShapeNode(ellipseOf: CGSize(width: 58, height: 36))
         orderedMark = SKShapeNode(circleOfRadius: 5)
         super.init()
 
-        let shadow = SKShapeNode(ellipseOf: CGSize(width: 46, height: 26))
-        shadow.fillColor = SKColor(white: 0, alpha: 0.32)
-        shadow.strokeColor = .clear
-        shadow.position = CGPoint(x: 3, y: -6)
-        addChild(shadow)
+        let base = SKShapeNode(ellipseOf: CGSize(width: 56, height: 34))
+        base.fillColor = SKColor(white: 0, alpha: 0.18)
+        base.strokeColor = .clear
+        base.position = CGPoint(x: 0, y: -4)
+        addChild(base)
 
-        ring.strokeColor = Palette.sideColor(side).withAlphaComponent(0.9)
-        ring.lineWidth = 2
-        ring.fillColor = SKColor(white: 0, alpha: 0.12)
-        ring.position = CGPoint(x: 0, y: -2)
+        ring.strokeColor = Palette.sideColor(side).withAlphaComponent(0.75)
+        ring.lineWidth = 1.6
+        ring.fillColor = .clear
+        ring.position = CGPoint(x: 0, y: -4)
         addChild(ring)
+
+        addChild(figuresLayer)
+
+        let badge = SoldierArt.badge(kind, side: side)
+        badge.position = CGPoint(x: -26, y: 13)
+        badge.zPosition = 5
+        addChild(badge)
 
         orderedMark.fillColor = SKColor(red: 0.95, green: 0.80, blue: 0.30, alpha: 1)
         orderedMark.strokeColor = .black
-        orderedMark.position = CGPoint(x: 22, y: 16)
+        orderedMark.position = CGPoint(x: 26, y: 13)
+        orderedMark.zPosition = 5
         orderedMark.isHidden = true
         addChild(orderedMark)
 
-        addChild(figures)
+        buildFigures(count: unit.strength)
+        strength = unit.strength
         update(unit: unit, ordered: false, eligible: false)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
+    private func buildFigures(count: Int) {
+        figuresLayer.removeAllChildren()
+        figures = []
+        let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
+        // Weapons face the enemy: British fire up the board, Germans down.
+        let weaponFacing: CGFloat = side == .british ? 0 : .pi
+        for i in 0..<min(max(count, 0), slots.count) {
+            let f: SKNode
+            switch (kind, i) {
+            case (.machineGun, 0): f = SoldierArt.machineGun(side); f.zRotation = weaponFacing
+            case (.mortar, 0): f = SoldierArt.mortar(side); f.zRotation = weaponFacing
+            case (.infantry, _): f = SoldierArt.rifleman(side, pose: (i + unitID) % 4)
+            default: f = SoldierArt.crewman(side, pose: i)
+            }
+            f.position = slots[i]
+            f.zPosition = -slots[i].y / 100     // lower figures overlap higher ones
+            figuresLayer.addChild(f)
+            figures.append(f)
+            // Subtle idle life: a small breathing bob, out of step between figures.
+            let bob = SKAction.sequence([.moveBy(x: 0, y: 0.7, duration: 0.9), .moveBy(x: 0, y: -0.7, duration: 0.9)])
+            bob.timingMode = .easeInEaseOut
+            f.run(.sequence([.wait(forDuration: Double((i * 37 + unitID * 13) % 10) / 10),
+                             .repeatForever(bob)]))
+        }
+    }
+
     func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
         orderedMark.isHidden = !ordered
         ring.glowWidth = eligible ? 4 : 0
+        ring.lineWidth = eligible ? 2.4 : 1.6
         ring.strokeColor = eligible ? SKColor(red: 0.95, green: 0.85, blue: 0.45, alpha: 1)
-                                    : Palette.sideColor(side).withAlphaComponent(0.9)
+                                    : Palette.sideColor(side).withAlphaComponent(0.75)
         guard unit.strength != strength else { return }
-        let lost = strength - unit.strength
-        strength = unit.strength
-        figures.removeAllChildren()
-        for i in 0..<min(strength, Self.slots.count) {
-            // Weapon teams: the first figure is the gun or mortar, the rest are crew.
-            let f = (i == 0 && kind != .infantry) ? Self.weapon(kind) : Self.figure(side: side)
-            f.position = Self.slots[i]
-            figures.addChild(f)
-        }
-        if lost > 0 { flashCasualty() }
-    }
-
-    private static func figure(side: Side) -> SKNode {
-        let n = SKNode()
-        let body = SKShapeNode(rectOf: CGSize(width: 8, height: 11), cornerRadius: 3)
-        body.fillColor = Palette.sideColor(side)
-        body.strokeColor = SKColor(white: 0, alpha: 0.6)
-        body.lineWidth = 1
-        n.addChild(body)
-        let head = SKShapeNode(circleOfRadius: 3.4)
-        head.position = CGPoint(x: 0, y: 8)
-        head.fillColor = side == .british ? SKColor(red: 0.42, green: 0.40, blue: 0.28, alpha: 1)   // brodie helmet
-                                          : SKColor(red: 0.30, green: 0.32, blue: 0.32, alpha: 1)   // stahlhelm
-        head.strokeColor = SKColor(white: 0, alpha: 0.6)
-        n.addChild(head)
-        let rifle = SKShapeNode(rect: CGRect(x: 4, y: -4, width: 1.6, height: 15))
-        rifle.fillColor = SKColor(red: 0.25, green: 0.18, blue: 0.1, alpha: 1)
-        rifle.strokeColor = .clear
-        n.addChild(rifle)
-        return n
-    }
-
-    private static func weapon(_ kind: UnitKind) -> SKNode {
-        let n = SKNode()
-        let metal = SKColor(red: 0.22, green: 0.23, blue: 0.22, alpha: 1)
-        if kind == .machineGun {
-            let body = SKShapeNode(rectOf: CGSize(width: 12, height: 7), cornerRadius: 2)
-            body.fillColor = metal; body.strokeColor = .black
-            n.addChild(body)
-            let barrel = SKShapeNode(rect: CGRect(x: -1, y: 3, width: 2.4, height: 14))
-            barrel.fillColor = metal; barrel.strokeColor = .clear
-            n.addChild(barrel)
-            for dx in [-5.0, 5.0] {
-                let leg = SKShapeNode(rect: CGRect(x: dx - 0.8, y: -9, width: 1.6, height: 6))
-                leg.fillColor = metal; leg.strokeColor = .clear
-                n.addChild(leg)
-            }
+        if unit.strength < strength {
+            // Topple the lost figures (last in the list first, so weapon teams lose crew before the gun).
+            let lost = figures.suffix(from: max(0, unit.strength))
+            for f in lost { topple(f) }
+            figures.removeLast(lost.count)
+            run(.sequence([.moveBy(x: 3, y: 0, duration: 0.04), .moveBy(x: -6, y: 0, duration: 0.06),
+                           .moveBy(x: 3, y: 0, duration: 0.04)]))
         } else {
-            let plate = SKShapeNode(ellipseOf: CGSize(width: 12, height: 5))
-            plate.fillColor = metal; plate.strokeColor = .black
-            plate.position = CGPoint(x: 0, y: -5)
-            n.addChild(plate)
-            let tube = SKShapeNode(rectOf: CGSize(width: 4.5, height: 16), cornerRadius: 1.5)
-            tube.fillColor = metal; tube.strokeColor = .black
-            tube.zRotation = -0.45
-            tube.position = CGPoint(x: 2, y: 2)
-            n.addChild(tube)
+            buildFigures(count: unit.strength)
         }
-        return n
+        strength = unit.strength
     }
 
-    private func flashCasualty() {
-        let shake = SKAction.sequence([
-            .moveBy(x: 4, y: 0, duration: 0.04), .moveBy(x: -8, y: 0, duration: 0.06),
-            .moveBy(x: 4, y: 0, duration: 0.04)
-        ])
-        figures.run(.group([shake, .sequence([.colorize(with: .red, colorBlendFactor: 0.6, duration: 0.1),
-                                               .colorize(withColorBlendFactor: 0, duration: 0.3)])]))
+    private func topple(_ f: SKNode) {
+        f.removeAllActions()
+        let side: CGFloat = f.position.x >= 0 ? -1 : 1
+        let fall = SKAction.group([.rotate(byAngle: side * .pi / 2, duration: 0.35),
+                                   .moveBy(x: -side * 4, y: -4, duration: 0.35)])
+        fall.timingMode = .easeIn
+        f.run(.sequence([fall, .wait(forDuration: 0.9), .fadeOut(withDuration: 0.6), .removeFromParent()]))
     }
 }

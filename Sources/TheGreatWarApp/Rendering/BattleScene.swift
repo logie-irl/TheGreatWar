@@ -10,11 +10,14 @@ final class BattleScene: SKScene {
     var onHexHover: ((HexCoord?) -> Void)?
     var showGrid = true { didSet { updateGridAlpha() } }
     var animationSpeed: Double = 1.0      // 0 = animations off
+    /// True while a cinematic (the opening bombardment) is playing; clicks are ignored.
+    private(set) var inputLocked = false
 
     private let world = SKNode()
     private let terrainLayer = SKNode()
     private let sectorLayer = SKNode()
     private let gridLayer = SKNode()
+    private let sectorLineLayer = SKNode()
     private let highlightLayer = SKNode()
     private let objectiveLayer = SKNode()
     private let unitLayer = SKNode()
@@ -30,7 +33,7 @@ final class BattleScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.10, green: 0.11, blue: 0.09, alpha: 1)
         addChild(world)
-        for (z, layer) in [terrainLayer, sectorLayer, gridLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
+        for (z, layer) in [terrainLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, unitLayer, fxLayer].enumerated() {
             layer.zPosition = CGFloat(z * 10)
             world.addChild(layer)
         }
@@ -105,6 +108,12 @@ final class BattleScene: SKScene {
             g.fillColor = .clear
             gridLayer.addChild(g)
         }
+        // Trenches are drawn as one connected network over the tiles.
+        let trenches = TrenchArt.network(map: map, hexSize: Self.hexSize) { Self.center($0) }
+        trenches.zPosition = 2
+        terrainLayer.addChild(trenches)
+        drawSectorLines(map: map)
+
         // Vignette-ish lighting: a soft dark border around the map.
         let first = Self.center(HexCoord(0, 0)), last = Self.center(HexCoord(map.width - 1, map.height - 1))
         let rect = CGRect(x: first.x - Self.hexSize * 2, y: last.y - Self.hexSize * 2,
@@ -119,6 +128,51 @@ final class BattleScene: SKScene {
         updateGridAlpha()
     }
 
+    /// Dashed section boundaries. Each line runs through the hexes shared by a flank and the
+    /// centre (those hexes belong to both). Labels sit along each player's own edge.
+    private func drawSectorLines(map: BattleMap) {
+        sectorLineLayer.removeAllChildren()
+        let w = sqrt(3) * Self.hexSize
+        let third = map.width / 3
+        let top = Self.center(HexCoord(0, 0)).y + Self.hexSize * 1.05
+        let bottom = Self.center(HexCoord(0, map.height - 1)).y - Self.hexSize * 1.05
+        // Average column offset of odd/even rows is +0.25 hex width.
+        let boundaries = [CGFloat(third) - 0.25, CGFloat(2 * third) - 0.25].map { $0 * w }
+        for x in boundaries {
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: x, y: top))
+            p.addLine(to: CGPoint(x: x, y: bottom))
+            let dashed = p.copy(dashingWithPhase: 0, lengths: [14, 10])
+            let shadow = SKShapeNode(path: dashed)
+            shadow.strokeColor = SKColor(white: 0, alpha: 0.28)
+            shadow.lineWidth = 3.2
+            shadow.position = CGPoint(x: 1, y: -1)
+            sectorLineLayer.addChild(shadow)
+            let line = SKShapeNode(path: dashed)
+            line.strokeColor = SKColor(red: 0.95, green: 0.90, blue: 0.75, alpha: 0.42)
+            line.lineWidth = 1.8
+            line.lineCap = .round
+            sectorLineLayer.addChild(line)
+        }
+        // Flank labels from each side's point of view (the top player's are upside down,
+        // as they would read across a real table).
+        let left = Self.center(HexCoord(0, 0)).x, right = Self.center(HexCoord(map.width - 1, 1)).x
+        let xs = [(left + boundaries[0]) / 2, (boundaries[0] + boundaries[1]) / 2, (boundaries[1] + right) / 2]
+        let names = ["LEFT FLANK", "CENTRE", "RIGHT FLANK"]
+        for (i, x) in xs.enumerated() {
+            for topEdge in [false, true] {
+                let l = SKLabelNode(fontNamed: "Georgia-Bold")
+                l.text = topEdge ? names[2 - i] : names[i]
+                l.fontSize = 11
+                l.fontColor = SKColor(red: 0.95, green: 0.90, blue: 0.75, alpha: 0.38)
+                l.verticalAlignmentMode = .center
+                l.position = CGPoint(x: x, y: topEdge ? top + 6 : bottom - 6)
+                if topEdge { l.zRotation = .pi }
+                sectorLineLayer.addChild(l)
+            }
+        }
+    }
+
     private func updateGridAlpha() {
         let target: CGFloat = showGrid ? (selecting ? 0.45 : 0.12) : (selecting ? 0.3 : 0)
         gridLayer.run(.fadeAlpha(to: target, duration: 0.2))
@@ -126,8 +180,9 @@ final class BattleScene: SKScene {
 
     // MARK: Sync with state
 
-    func sync(state: GameState, moves: Set<HexCoord>, targets: Set<HexCoord>, selected: HexCoord?, sectors: [Sector]) {
-        let eligible = Set(GameEngine.eligibleUnits(in: state).map(\.id))
+    func sync(state: GameState, moves: Set<HexCoord>, targets: Set<HexCoord>, selected: HexCoord?, sectors: [Sector],
+              sectorSide: Side? = nil, previewUnits: Set<Int> = []) {
+        let eligible = Set(GameEngine.eligibleUnits(in: state).map(\.id)).union(previewUnits)
         let live = Set(state.units.map(\.id))
         for (id, node) in unitNodes where !live.contains(id) {
             node.run(.sequence([.group([.fadeOut(withDuration: dur(0.6)), .scale(to: 0.6, duration: dur(0.6))]),
@@ -181,10 +236,10 @@ final class BattleScene: SKScene {
             objectiveLayer.addChild(star)
         }
         if let map {
-            for c in map.allCoords where state.sectors(of: c, for: state.activeSide).contains(where: { sectors.contains($0) }) {
+            for c in map.allCoords where state.sectors(of: c, for: sectorSide ?? state.activeSide).contains(where: { sectors.contains($0) }) {
                 let s = SKShapeNode(path: Self.hexPath(radius: Self.hexSize - 1))
                 s.position = Self.center(c)
-                s.fillColor = SKColor(red: 0.9, green: 0.8, blue: 0.5, alpha: 0.06)
+                s.fillColor = SKColor(red: 0.95, green: 0.85, blue: 0.5, alpha: 0.09)
                 s.strokeColor = .clear
                 sectorLayer.addChild(s)
             }
@@ -218,7 +273,7 @@ final class BattleScene: SKScene {
             switch e {
             case .diceRolled(let a, let t, _):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
-                Effects.rifleVolley(from: an.position, to: tn.position, in: fxLayer, speed: animationSpeed)
+                Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: animationSpeed)
             case .unitDestroyed(let id, _):
                 if let n = unitNodes[id] { Effects.smokePuff(at: n.position, in: fxLayer, speed: animationSpeed) }
             default: break
@@ -229,6 +284,7 @@ final class BattleScene: SKScene {
     // MARK: Input: click, hover, scroll-pan, pinch-zoom
 
     override func mouseDown(with event: NSEvent) {
+        guard !inputLocked else { return }
         if let c = hex(at: event.location(in: world)) { onHexClick?(c) }
     }
 
@@ -250,6 +306,50 @@ final class BattleScene: SKScene {
     func zoom(by factor: CGFloat) {
         let s = min(2.5, max(0.5, cam.xScale * factor))
         cam.setScale(s)
+    }
+
+    // MARK: Opening bombardment
+
+    /// A short preparatory barrage over no-man's land when a new battle starts.
+    /// Cosmetic only; calls `completion` (on the main thread) when the player may act.
+    func playOpeningBombardment(completion: @escaping () -> Void) {
+        guard let map, animationSpeed > 0 else { completion(); return }
+        inputLocked = true
+        let speed = max(animationSpeed, 1)
+        let rows = Array(max(1, map.height / 2 - 3)...min(map.height - 2, map.height / 2 + 3))
+        var targets: [(CGPoint, Double)] = []
+        for i in 0..<20 {
+            let c = HexCoord(Int.random(in: 0..<map.width), rows.randomElement() ?? map.height / 2)
+            let p = Self.center(c)
+            let jittered = CGPoint(x: p.x + .random(in: -20...20), y: p.y + .random(in: -14...14))
+            // Two loose salvos with a ragged tail.
+            let t = i < 8 ? Double(i) * 0.11 : 0.95 + Double(i - 8) * 0.12 + .random(in: 0...0.08)
+            targets.append((jittered, t))
+        }
+        // Darken the sky a touch while the guns fire.
+        let dim = SKSpriteNode(color: .black, size: CGSize(width: 6000, height: 6000))
+        dim.alpha = 0
+        dim.position = cam.position
+        dim.zPosition = fxLayer.zPosition - 1     // below the shells and flashes, above the units
+        world.addChild(dim)
+        dim.run(.sequence([.fadeAlpha(to: 0.18, duration: 0.3), .wait(forDuration: 2.4 / speed),
+                           .fadeOut(withDuration: 0.6), .removeFromParent()]))
+        for (p, t) in targets {
+            Effects.incomingShell(to: p, delay: t, in: fxLayer, speed: speed) { [weak self] in self?.shake(3) }
+        }
+        let total = (targets.map(\.1).max() ?? 0) / speed + 1.2
+        run(.sequence([.wait(forDuration: total), .run { [weak self] in
+            self?.inputLocked = false
+            DispatchQueue.main.async(execute: completion)
+        }]), withKey: "bombardment")
+    }
+
+    /// Shakes the battlefield (not the camera), always settling back to rest.
+    private func shake(_ amount: CGFloat) {
+        world.removeAction(forKey: "shake")
+        world.run(.sequence([.move(to: CGPoint(x: amount, y: -amount * 0.6), duration: 0.03),
+                             .move(to: CGPoint(x: -amount * 0.6, y: amount * 0.5), duration: 0.05),
+                             .move(to: .zero, duration: 0.05)]), withKey: "shake")
     }
 
     func resetCamera() {

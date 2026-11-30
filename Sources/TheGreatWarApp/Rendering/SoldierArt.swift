@@ -1,0 +1,246 @@
+import SpriteKit
+import GameCore
+
+/// Original vector figures in a chunky, slightly exaggerated "little soldier" style:
+/// big helmets, small bodies, bold outlines. British are seen from behind (they face up the
+/// board towards the Germans); Germans are seen from the front, faces towards the viewer.
+enum SoldierArt {
+    struct Uniform {
+        let tunic: SKColor, trousers: SKColor, helmet: SKColor, kit: SKColor, boots: SKColor
+    }
+
+    static let skin = SKColor(red: 0.93, green: 0.76, blue: 0.62, alpha: 1)
+    static let outline = SKColor(red: 0.09, green: 0.08, blue: 0.06, alpha: 0.95)
+    static let steel = SKColor(red: 0.24, green: 0.25, blue: 0.24, alpha: 1)
+    static let wood = SKColor(red: 0.42, green: 0.27, blue: 0.14, alpha: 1)
+    static let brass = SKColor(red: 0.85, green: 0.68, blue: 0.30, alpha: 1)
+
+    static func uniform(_ side: Side) -> Uniform {
+        switch side {
+        case .british:
+            return Uniform(tunic: SKColor(red: 0.58, green: 0.51, blue: 0.32, alpha: 1),
+                           trousers: SKColor(red: 0.50, green: 0.44, blue: 0.28, alpha: 1),
+                           helmet: SKColor(red: 0.40, green: 0.41, blue: 0.27, alpha: 1),
+                           kit: SKColor(red: 0.74, green: 0.69, blue: 0.50, alpha: 1),
+                           boots: SKColor(red: 0.28, green: 0.19, blue: 0.11, alpha: 1))
+        case .german:
+            return Uniform(tunic: SKColor(red: 0.48, green: 0.52, blue: 0.47, alpha: 1),
+                           trousers: SKColor(red: 0.37, green: 0.40, blue: 0.37, alpha: 1),
+                           helmet: SKColor(red: 0.33, green: 0.37, blue: 0.34, alpha: 1),
+                           kit: SKColor(red: 0.22, green: 0.17, blue: 0.12, alpha: 1),
+                           boots: SKColor(red: 0.13, green: 0.11, blue: 0.09, alpha: 1))
+        }
+    }
+
+    // MARK: Primitives
+
+    static func shape(_ path: CGPath, _ fill: SKColor, line: CGFloat = 0.9, stroke: SKColor = outline) -> SKShapeNode {
+        let n = SKShapeNode(path: path)
+        n.fillColor = fill
+        n.strokeColor = line > 0 ? stroke : .clear
+        n.lineWidth = line
+        n.isAntialiased = true
+        return n
+    }
+
+    static func rect(_ r: CGRect, _ fill: SKColor, corner: CGFloat = 1, line: CGFloat = 0.9) -> SKShapeNode {
+        shape(CGPath(roundedRect: r, cornerWidth: corner, cornerHeight: corner, transform: nil), fill, line: line)
+    }
+
+    static func ellipse(_ r: CGRect, _ fill: SKColor, line: CGFloat = 0.9) -> SKShapeNode {
+        shape(CGPath(ellipseIn: r, transform: nil), fill, line: line)
+    }
+
+    static func stroke(_ from: CGPoint, _ to: CGPoint, _ color: SKColor, width: CGFloat) -> SKShapeNode {
+        let p = CGMutablePath()
+        p.move(to: from)
+        p.addLine(to: to)
+        let n = SKShapeNode(path: p)
+        n.strokeColor = color
+        n.lineWidth = width
+        n.lineCap = .round
+        return n
+    }
+
+    static func shadow(width: CGFloat, y: CGFloat) -> SKShapeNode {
+        let s = ellipse(CGRect(x: -width / 2, y: y - 2, width: width, height: 4.5), SKColor(white: 0, alpha: 0.35), line: 0)
+        return s
+    }
+
+    // MARK: Soldiers
+
+    /// A standing rifleman. `pose` varies rifle angle and lean so a squad doesn't look cloned.
+    static func rifleman(_ side: Side, pose: Int) -> SKNode {
+        let u = uniform(side)
+        let front = side == .german
+        let n = SKNode()
+        n.addChild(shadow(width: 13, y: -11))
+
+        // Legs and boots (a slight stride on odd poses).
+        let stride: CGFloat = pose % 2 == 0 ? 0 : 0.8
+        for (i, x) in [-2.2, 0.4].enumerated() {
+            let dy = i == 0 ? stride : -stride
+            n.addChild(rect(CGRect(x: x, y: -9.5 + dy, width: 2.6, height: 6), u.trousers, corner: 0.8))
+            n.addChild(rect(CGRect(x: x - 0.2, y: -11 + dy, width: 3, height: 2), u.boots, corner: 0.8))
+        }
+
+        // Body with webbing.
+        let body = rect(CGRect(x: -4.6, y: -4.2, width: 9.2, height: 9.4), u.tunic, corner: 3)
+        n.addChild(body)
+        n.addChild(rect(CGRect(x: -4.4, y: -2.2, width: 8.8, height: 1.4), u.kit, corner: 0.5, line: 0.5))
+        if front {
+            n.addChild(stroke(CGPoint(x: -3.6, y: 4.6), CGPoint(x: 2.6, y: -1), u.kit, width: 1.2))   // cross strap
+        } else {
+            n.addChild(rect(CGRect(x: -3.2, y: -1, width: 6.4, height: 5.2), u.kit, corner: 1.4, line: 0.7)) // pack
+            n.addChild(rect(CGRect(x: -2.2, y: 3.6, width: 4.4, height: 1.8), u.helmet, corner: 0.8, line: 0.5)) // bedroll
+        }
+
+        // Rifle with bayonet; angle varies with pose.
+        let angles: [CGFloat] = [0.95, 0.75, 1.1, 0.85]
+        let a = angles[pose % angles.count]
+        let butt = CGPoint(x: -5.5, y: -5)
+        let muzzle = CGPoint(x: butt.x + cos(a) * 15, y: butt.y + sin(a) * 15)
+        let tip = CGPoint(x: muzzle.x + cos(a) * 4.5, y: muzzle.y + sin(a) * 4.5)
+        n.addChild(stroke(butt, muzzle, wood, width: 1.8))
+        n.addChild(stroke(muzzle, tip, SKColor(white: 0.86, alpha: 1), width: 1.0))
+        // Hands on the rifle.
+        n.addChild(ellipse(CGRect(x: butt.x + cos(a) * 4 - 1.4, y: butt.y + sin(a) * 4 - 1.4, width: 2.8, height: 2.8), skin, line: 0.5))
+        n.addChild(ellipse(CGRect(x: butt.x + cos(a) * 9 - 1.4, y: butt.y + sin(a) * 9 - 1.4, width: 2.8, height: 2.8), skin, line: 0.5))
+
+        // Oversized head and helmet.
+        n.addChild(head(side, front: front, y: 8.4))
+        n.zRotation = pose == 3 ? -0.06 : (pose == 1 ? 0.05 : 0)
+        return n
+    }
+
+    /// A kneeling crewman for weapon teams.
+    static func crewman(_ side: Side, pose: Int) -> SKNode {
+        let u = uniform(side)
+        let front = side == .german
+        let n = SKNode()
+        n.addChild(shadow(width: 13, y: -8))
+        n.addChild(rect(CGRect(x: -5, y: -8, width: 7, height: 2.6), u.trousers, corner: 1))       // folded leg
+        n.addChild(rect(CGRect(x: 1, y: -8.5, width: 2.8, height: 4.5), u.trousers, corner: 0.8))  // knee
+        n.addChild(rect(CGRect(x: -6, y: -8.6, width: 2.8, height: 2), u.boots, corner: 0.8))
+        n.addChild(rect(CGRect(x: -4.4, y: -5.6, width: 8.8, height: 8.6), u.tunic, corner: 3))
+        n.addChild(rect(CGRect(x: -4.2, y: -3.6, width: 8.4, height: 1.3), u.kit, corner: 0.5, line: 0.5))
+        if !front { n.addChild(rect(CGRect(x: -2.8, y: -2.4, width: 5.6, height: 4.2), u.kit, corner: 1.2, line: 0.6)) }
+        // Arms reaching forward (towards the weapon).
+        let reach: CGFloat = pose % 2 == 0 ? 1 : -1
+        n.addChild(stroke(CGPoint(x: 3.5 * reach, y: 0), CGPoint(x: 6.5 * reach, y: 2.5), u.tunic, width: 2.4))
+        n.addChild(ellipse(CGRect(x: 6.5 * reach - 1.3, y: 1.3, width: 2.6, height: 2.6), skin, line: 0.5))
+        n.addChild(head(side, front: front, y: 6.6))
+        return n
+    }
+
+    static func head(_ side: Side, front: Bool, y: CGFloat) -> SKNode {
+        let u = uniform(side)
+        let n = SKNode()
+        n.position = CGPoint(x: 0, y: y)
+        n.addChild(ellipse(CGRect(x: -4, y: -4, width: 8, height: 8), skin, line: 0.9))
+        if front {
+            // Little face: two dark eyes and a hint of moustache.
+            for x in [-1.6, 1.6] as [CGFloat] {
+                n.addChild(ellipse(CGRect(x: x - 0.7, y: -1.6, width: 1.4, height: 1.6), outline, line: 0))
+            }
+            n.addChild(stroke(CGPoint(x: -1.4, y: -2.9), CGPoint(x: 1.4, y: -2.9), SKColor(red: 0.35, green: 0.22, blue: 0.12, alpha: 1), width: 0.9))
+        }
+        switch side {
+        case .british:
+            // Brodie helmet: wide shallow brim with a low dome.
+            n.addChild(ellipse(CGRect(x: -6.6, y: 0.4, width: 13.2, height: 4.6), u.helmet))
+            n.addChild(ellipse(CGRect(x: -3.6, y: 1.6, width: 7.2, height: 4.6), u.helmet))
+            n.addChild(stroke(CGPoint(x: -2.4, y: 4.6), CGPoint(x: 1.6, y: 5.4), SKColor(white: 1, alpha: 0.25), width: 0.8))
+        case .german:
+            // Stahlhelm: rounded crown with flared skirt over the ears.
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: -6, y: -1.2))
+            p.addLine(to: CGPoint(x: -4.6, y: 0.6))
+            p.addCurve(to: CGPoint(x: 4.6, y: 0.6), control1: CGPoint(x: -4.8, y: 8.2), control2: CGPoint(x: 4.8, y: 8.2))
+            p.addLine(to: CGPoint(x: 6, y: -1.2))
+            p.addLine(to: CGPoint(x: 4.2, y: -0.6))
+            p.addLine(to: CGPoint(x: -4.2, y: -0.6))
+            p.closeSubpath()
+            n.addChild(shape(p, u.helmet))
+            n.addChild(stroke(CGPoint(x: -2.4, y: 4.4), CGPoint(x: 1.2, y: 5.2), SKColor(white: 1, alpha: 0.22), width: 0.8))
+        }
+        return n
+    }
+
+    // MARK: Weapons (drawn pointing up the screen; rotated for the side that faces down)
+
+    static func machineGun(_ side: Side) -> SKNode {
+        let n = SKNode()
+        n.addChild(shadow(width: 22, y: -8))
+        // Sandbag crescent in front of the gun.
+        let sand = SKColor(red: 0.69, green: 0.62, blue: 0.45, alpha: 1)
+        for i in 0..<5 {
+            let a = CGFloat.pi * (0.2 + CGFloat(i) * 0.15)
+            let bag = rect(CGRect(x: -3.6, y: -2, width: 7.2, height: 4), sand, corner: 2, line: 0.7)
+            bag.position = CGPoint(x: cos(a) * 13, y: sin(a) * 9 + 2)
+            bag.zRotation = a - .pi / 2
+            n.addChild(bag)
+        }
+        // Tripod.
+        for (dx, dy) in [(-6.0, -7.0), (6.0, -7.0), (0.0, -9.5)] as [(CGFloat, CGFloat)] {
+            n.addChild(stroke(.zero, CGPoint(x: dx, y: dy), steel, width: 1.4))
+        }
+        // Receiver, water jacket and muzzle.
+        n.addChild(rect(CGRect(x: -3.2, y: -4.5, width: 6.4, height: 7), steel, corner: 1.2))
+        n.addChild(rect(CGRect(x: -2.2, y: 2, width: 4.4, height: 10), SKColor(red: 0.34, green: 0.35, blue: 0.32, alpha: 1), corner: 2))
+        n.addChild(rect(CGRect(x: -1, y: 11.5, width: 2, height: 3), steel, corner: 0.6, line: 0.6))
+        // Ammunition box and brass belt.
+        n.addChild(rect(CGRect(x: 4, y: -5, width: 5, height: 4), uniform(side).helmet, corner: 0.8))
+        for i in 0..<4 {
+            n.addChild(ellipse(CGRect(x: 3.2 - CGFloat(i) * 1.6, y: -1.2 + CGFloat(i) * 0.4, width: 1.3, height: 1.3), brass, line: 0))
+        }
+        return n
+    }
+
+    static func mortar(_ side: Side) -> SKNode {
+        let n = SKNode()
+        n.addChild(shadow(width: 18, y: -7))
+        n.addChild(ellipse(CGRect(x: -6.5, y: -7, width: 13, height: 5), steel))          // baseplate
+        n.addChild(stroke(CGPoint(x: 1, y: 3), CGPoint(x: -4, y: -4), steel, width: 1.3))  // bipod
+        n.addChild(stroke(CGPoint(x: 1, y: 3), CGPoint(x: 5, y: -4), steel, width: 1.3))
+        let tube = rect(CGRect(x: -2.2, y: -2, width: 4.4, height: 15), SKColor(red: 0.30, green: 0.31, blue: 0.29, alpha: 1), corner: 1.6)
+        tube.position = CGPoint(x: 0, y: -4)
+        tube.zRotation = -0.35
+        n.addChild(tube)
+        // Ammunition crate with shell noses.
+        n.addChild(rect(CGRect(x: -12, y: -6.5, width: 6.5, height: 5), wood, corner: 0.8))
+        for i in 0..<3 {
+            n.addChild(ellipse(CGRect(x: -11.4 + CGFloat(i) * 2, y: -2.4, width: 1.6, height: 2.2), brass, line: 0.4))
+        }
+        return n
+    }
+
+    // MARK: Type badges (shown on the unit's base so types read at a glance)
+
+    static func badge(_ kind: UnitKind, side: Side) -> SKNode {
+        let n = SKNode()
+        let disc = ellipse(CGRect(x: -7, y: -7, width: 14, height: 14), SKColor(white: 0.08, alpha: 0.85), line: 1.2)
+        disc.strokeColor = Palette.sideColor(side)
+        n.addChild(disc)
+        let ink = SKColor(red: 0.95, green: 0.88, blue: 0.66, alpha: 1)
+        switch kind {
+        case .infantry:   // crossed rifles
+            n.addChild(stroke(CGPoint(x: -3.5, y: -3.5), CGPoint(x: 3.5, y: 3.5), ink, width: 1.4))
+            n.addChild(stroke(CGPoint(x: -3.5, y: 3.5), CGPoint(x: 3.5, y: -3.5), ink, width: 1.4))
+        case .machineGun: // three rounds
+            for x in [-3.2, 0, 3.2] as [CGFloat] {
+                n.addChild(ellipse(CGRect(x: x - 1.2, y: -1.2, width: 2.4, height: 2.4), ink, line: 0))
+            }
+        case .mortar:     // high arc
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: -4, y: -3))
+            p.addQuadCurve(to: CGPoint(x: 4, y: -3), control: CGPoint(x: 0, y: 7))
+            let arc = SKShapeNode(path: p)
+            arc.strokeColor = ink
+            arc.lineWidth = 1.4
+            n.addChild(arc)
+            n.addChild(ellipse(CGRect(x: 2.6, y: -4.4, width: 2.6, height: 2.6), ink, line: 0))
+        }
+        return n
+    }
+}

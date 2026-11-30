@@ -2,7 +2,9 @@
 
 | Asset | Source | Licence |
 |---|---|---|
-| Terrain art, unit figures, effects | Procedural vector drawing in `Rendering/` (original code) | Project-owned |
+| Terrain art, unit figures, effects | Procedural vector drawing in `Rendering/` (original code): `SoldierArt`, `TrenchArt`, `CraterArt`, `Effects`, `SoftTextures` | Project-owned |
+| Command card illustrations and frames | Procedural SwiftUI Canvas drawing in `UserInterface/CardViews.swift` (original) | Project-owned |
+| Card titles | Base-game card titles (short names, used as identifiers so user photos map to cards). Effect text is paraphrased, and no publisher wording or art is included | Titles only |
 | Card names and text (`CardLibrary.json`) | Original placeholder text | Project-owned |
 | Demo scenario "Ridge 104" | Original, fictional | Project-owned |
 | UI icons | Apple SF Symbols through `Image(systemName:)` | Apple SF Symbols licence (for use in apps on Apple platforms) |

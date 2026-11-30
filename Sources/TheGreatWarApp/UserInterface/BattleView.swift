@@ -24,6 +24,7 @@ struct BattleView: View {
                             .background(Capsule().fill(Color.red.opacity(0.35)))
                             .padding(.bottom, 12)
                     }
+                    if vm.introPlaying { bombardmentTitle }
                     if let pa = vm.advanceOffer { advancePrompt(pa) }
                     if let w = vm.state.winner { victoryBanner(w) }
                 }
@@ -35,6 +36,7 @@ struct BattleView: View {
         .overlay { if vm.handHidden { handoverCurtain } }
         .animation(.easeInOut(duration: 0.2), value: leftOpen)
         .animation(.easeInOut(duration: 0.2), value: rightOpen)
+        .animation(.easeInOut(duration: 0.5), value: vm.introPlaying)
     }
 
     // MARK: Top bar
@@ -181,22 +183,41 @@ struct BattleView: View {
     // MARK: Bottom panel
 
     private var bottomPanel: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("COMMAND CARDS · \(vm.viewingSide.displayName.uppercased())")
-                    .font(Palette.title(10)).foregroundStyle(Palette.dim)
-                HStack(spacing: 10) {
-                    ForEach(vm.visibleHand) { card in
-                        CardView(card: card,
-                                 enabled: vm.isHumanTurn && vm.state.phase == .playCard && vm.viewingSide == vm.state.activeSide)
-                            .onTapGesture { vm.playCard(card) }
-                    }
+        HStack(alignment: .bottom, spacing: 16) {
+            // Card currently in play (after it has been played this turn).
+            VStack(spacing: 4) {
+                Text(vm.state.activeCard == nil ? "NO CARD IN PLAY" : "IN PLAY")
+                    .font(Palette.title(9)).foregroundStyle(Palette.dim)
+                if let c = vm.state.activeCard {
+                    CardFace(card: c).scaleEffect(0.62, anchor: .bottom)
+                        .frame(width: CardFace.size.width * 0.62, height: CardFace.size.height * 0.62)
+                } else {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .frame(width: CardFace.size.width * 0.62, height: CardFace.size.height * 0.62)
                 }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 6) {
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("COMMAND CARDS · \(vm.viewingSide.displayName.uppercased())")
+                    Spacer()
+                    Text("Deck \(vm.state.decks[vm.viewingSide]?.count ?? 0) · Discard \(vm.state.discards[vm.viewingSide]?.count ?? 0)")
+                }
+                .font(Palette.title(9)).foregroundStyle(Palette.dim)
+                HandView(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
+                         onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) })
+                    .frame(maxWidth: .infinity)
+            }
+
+            VStack(alignment: .trailing, spacing: 8) {
                 Text("Combat cards & reserve artillery: Phase 2").font(Palette.body(10)).foregroundStyle(Palette.dim)
                 if vm.aiThinking { ProgressView().controlSize(.small) }
+                if let card = vm.selectedCard {
+                    Button("Play \(card.name)") { vm.playSelectedCard() }
+                        .keyboardShortcut(.return, modifiers: [])
+                        .buttonStyle(.borderedProminent).tint(Color(red: 0.55, green: 0.44, blue: 0.20))
+                        .help("Play the selected card (↩). Double-click a card to play it directly.")
+                }
                 HStack {
                     Button("Deselect") { vm.deselect() }
                         .keyboardShortcut(.escape, modifiers: [])
@@ -207,13 +228,25 @@ struct BattleView: View {
                         .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
                 }
             }
+            .frame(width: 230, alignment: .trailing)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(height: 150)
+        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
+        .frame(height: 196)
         .background(Palette.panel)
     }
 
     // MARK: Overlays
+
+    private var bombardmentTitle: some View {
+        VStack(spacing: 6) {
+            Text("PREPARATORY BOMBARDMENT").font(Palette.title(26)).tracking(3).foregroundStyle(Palette.accent)
+            Text(vm.state.scenarioName).font(Palette.body(14)).foregroundStyle(Palette.text.opacity(0.85))
+        }
+        .shadow(color: .black, radius: 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
 
     private func advancePrompt(_ pa: PendingAdvance) -> some View {
         HStack(spacing: 14) {
@@ -264,64 +297,5 @@ struct BattleView: View {
     private func statRow(_ k: String, _ v: String) -> some View {
         HStack { Text(k).foregroundStyle(Palette.dim); Spacer(); Text(v).foregroundStyle(Palette.text) }
             .font(Palette.body(12))
-    }
-}
-
-struct CardView: View {
-    let card: CommandCard
-    let enabled: Bool
-    @State private var hover = false
-
-    private var photo: NSImage? { CardArt.shared.image(for: card.definitionID) }
-
-    var body: some View {
-        Group {
-            if let photo {
-                Image(nsImage: photo)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(hover && enabled ? Palette.accent : Color.white.opacity(0.15), lineWidth: 1.5))
-            } else {
-                drawnFace
-            }
-        }
-        .opacity(enabled ? 1 : 0.6)
-        .scaleEffect(hover ? (photo == nil ? 1.18 : 2.4) : 1, anchor: .bottom)
-        .zIndex(hover ? 1 : 0)
-        .shadow(color: .black.opacity(0.6), radius: hover ? 10 : 3, y: 3)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.15), value: hover)
-        .help("\(card.name): \(card.text)")
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private var drawnFace: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(card.name.uppercased()).font(Palette.title(11)).foregroundStyle(Palette.text)
-            HStack(spacing: 3) {
-                ForEach(Sector.allCases, id: \.self) { s in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(card.sectors.contains(s) ? Palette.accent : Color.white.opacity(0.12))
-                        .frame(height: 6)
-                }
-            }
-            Text(card.text).font(Palette.body(10)).foregroundStyle(Palette.dim)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Text(card.count >= 99 ? "ORDERS ALL" : card.perSector ? "\(card.count) PER SECTOR" : "ORDERS \(card.count)").font(Palette.title(10)).foregroundStyle(Palette.accent)
-        }
-        .padding(9)
-        .frame(width: 128, height: 112, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [Color(red: 0.24, green: 0.23, blue: 0.17), Color(red: 0.13, green: 0.13, blue: 0.10)],
-                                     startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(hover && enabled ? Palette.accent : Color.white.opacity(0.15), lineWidth: 1.5))
     }
 }

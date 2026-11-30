@@ -1,0 +1,418 @@
+import SwiftUI
+import AppKit
+import GameCore
+
+// MARK: - Illustration
+
+/// Which original illustration a command card uses, derived from its definition id.
+enum CardArtKind {
+    case recon, probe, attack, assault, reconInForce, forward, outFlanked, generic
+
+    init(definitionID id: String) {
+        switch true {
+        case id == "recon_in_force": self = .reconInForce
+        case id.hasPrefix("recon"): self = .recon
+        case id.hasPrefix("probe"): self = .probe
+        case id.hasPrefix("attack"): self = .attack
+        case id.hasPrefix("assault"): self = .assault
+        case id == "forward": self = .forward
+        case id == "out_flanked": self = .outFlanked
+        default: self = .generic
+        }
+    }
+
+    var category: String {
+        switch self {
+        case .recon, .probe, .attack, .assault: return "SECTION"
+        case .reconInForce, .forward, .outFlanked: return "ALL SECTIONS"
+        case .generic: return "COMMAND"
+        }
+    }
+}
+
+/// Original painted-style vignettes drawn with SwiftUI Canvas: dusk sky, broken horizon,
+/// wire and figures in silhouette. No external artwork.
+struct CardIllustration: View {
+    let kind: CardArtKind
+    let sectors: [Sector]
+
+    private static let ink = Color(red: 0.09, green: 0.08, blue: 0.06)
+    private static let brass = Color(red: 0.86, green: 0.70, blue: 0.38)
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            let horizon = h * 0.64
+
+            // Sky and ground.
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: w, height: horizon + 2)),
+                     with: .linearGradient(Gradient(colors: [Color(red: 0.25, green: 0.25, blue: 0.24),
+                                                             Color(red: 0.55, green: 0.45, blue: 0.31),
+                                                             Color(red: 0.72, green: 0.55, blue: 0.33)]),
+                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: horizon)))
+            ctx.fill(Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)),
+                     with: .linearGradient(Gradient(colors: [Color(red: 0.27, green: 0.22, blue: 0.15),
+                                                             Color(red: 0.13, green: 0.11, blue: 0.08)]),
+                                           startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
+
+            // Drifting smoke banks.
+            ctx.drawLayer { layer in
+                layer.addFilter(.blur(radius: w * 0.05))
+                for (i, x) in [0.18, 0.55, 0.85].enumerated() {
+                    let r = CGRect(x: w * x - w * 0.22, y: horizon - h * (0.18 + Double(i) * 0.06), width: w * 0.44, height: h * 0.16)
+                    layer.fill(Path(ellipseIn: r), with: .color(Color(white: 0.85, opacity: 0.18)))
+                }
+            }
+            // Shattered tree stumps on the horizon.
+            for (x, th) in [(0.08, 0.20), (0.27, 0.12), (0.64, 0.24), (0.9, 0.14)] {
+                var p = Path()
+                p.move(to: CGPoint(x: w * x, y: horizon))
+                p.addLine(to: CGPoint(x: w * x + 1, y: horizon - h * th))
+                p.move(to: CGPoint(x: w * x + 1, y: horizon - h * th * 0.6))
+                p.addLine(to: CGPoint(x: w * x + w * 0.04, y: horizon - h * th * 0.78))
+                ctx.stroke(p, with: .color(Self.ink.opacity(0.75)), lineWidth: max(1.4, w * 0.012))
+            }
+            // Ground undulation.
+            var ridge = Path()
+            ridge.move(to: CGPoint(x: 0, y: horizon))
+            ridge.addCurve(to: CGPoint(x: w, y: horizon - h * 0.02),
+                           control1: CGPoint(x: w * 0.3, y: horizon - h * 0.06), control2: CGPoint(x: w * 0.7, y: horizon + h * 0.05))
+            ridge.addLine(to: CGPoint(x: w, y: h)); ridge.addLine(to: CGPoint(x: 0, y: h)); ridge.closeSubpath()
+            ctx.fill(ridge, with: .color(Color(red: 0.19, green: 0.16, blue: 0.11).opacity(0.85)))
+
+            let ground = horizon + h * 0.08
+            func soldier(_ x: Double, _ y: Double, _ s: Double, lean: Double = 0, kneel: Bool = false, flip: Bool = false) {
+                drawSoldier(&ctx, at: CGPoint(x: x, y: y), scale: s, lean: lean, kneel: kneel, flip: flip)
+            }
+
+            switch kind {
+            case .recon:
+                flare(&ctx, CGPoint(x: w * 0.78, y: h * 0.16), r: w * 0.16)
+                wire(&ctx, y: ground + h * 0.05, w: w, h: h)
+                parapet(&ctx, w: w, h: h)
+                binoculars(&ctx, center: CGPoint(x: w * 0.5, y: h * 0.80), w: w)
+            case .probe:
+                wire(&ctx, y: ground, w: w, h: h)
+                soldier(w * 0.36, ground + h * 0.14, h * 0.20, lean: 0.9, kneel: true)
+                soldier(w * 0.62, ground + h * 0.18, h * 0.22, lean: 0.8, kneel: true)
+            case .attack:
+                flare(&ctx, CGPoint(x: w * 0.2, y: h * 0.14), r: w * 0.12)
+                for (i, x) in [0.22, 0.5, 0.78].enumerated() {
+                    soldier(w * x, ground + h * (0.16 + Double(i % 2) * 0.05), h * 0.27, lean: 0.35)
+                }
+            case .assault:
+                flare(&ctx, CGPoint(x: w * 0.52, y: h * 0.12), r: w * 0.2)
+                for x in [0.12, 0.3, 0.7, 0.88] { soldier(w * x, ground + h * 0.03, h * 0.16, lean: 0.4) }
+                parapet(&ctx, w: w, h: h)
+                ladder(&ctx, base: CGPoint(x: w * 0.5, y: h), top: CGPoint(x: w * 0.55, y: h * 0.66), w: w)
+                soldier(w * 0.54, h * 0.82, h * 0.26, lean: 0.25)
+            case .reconInForce:
+                for x in [0.18, 0.5, 0.82] { soldier(w * x, ground + h * 0.1, h * 0.19, lean: 0.7, kneel: true) }
+                arrows(&ctx, from: [0.18, 0.5, 0.82].map { CGPoint(x: w * $0, y: h * 0.62) }, dy: -h * 0.28, w: w)
+            case .forward:
+                for (i, x) in [0.1, 0.3, 0.5, 0.7, 0.9].enumerated() {
+                    soldier(w * x, ground + h * (0.12 + Double(i % 2) * 0.06), h * 0.22, lean: 0.4)
+                }
+                arrows(&ctx, from: [CGPoint(x: w * 0.5, y: h * 0.5)], dy: -h * 0.3, w: w)
+            case .outFlanked:
+                // Enemy trench in the middle, two arrows sweeping round the flanks.
+                var trench = Path()
+                trench.move(to: CGPoint(x: w * 0.3, y: horizon - h * 0.04))
+                for i in 1...6 { trench.addLine(to: CGPoint(x: w * (0.3 + Double(i) * 0.067), y: horizon - h * (i % 2 == 0 ? 0.04 : 0.07))) }
+                ctx.stroke(trench, with: .color(Self.ink), lineWidth: w * 0.03)
+                for flip in [false, true] {
+                    var a = Path()
+                    let sx = flip ? w * 0.92 : w * 0.08
+                    a.move(to: CGPoint(x: sx, y: h * 0.92))
+                    a.addCurve(to: CGPoint(x: w * 0.5 + (flip ? w * 0.06 : -w * 0.06), y: h * 0.26),
+                               control1: CGPoint(x: sx, y: h * 0.4), control2: CGPoint(x: flip ? w * 0.75 : w * 0.25, y: h * 0.22))
+                    ctx.stroke(a, with: .color(Self.brass.opacity(0.9)), style: StrokeStyle(lineWidth: w * 0.025, lineCap: .round, dash: [w * 0.05, w * 0.03]))
+                }
+                soldier(w * 0.15, h * 0.9, h * 0.18, lean: 0.4)
+                soldier(w * 0.85, h * 0.9, h * 0.18, lean: -0.4, flip: true)
+            case .generic:
+                flare(&ctx, CGPoint(x: w * 0.5, y: h * 0.18), r: w * 0.15)
+                wire(&ctx, y: ground, w: w, h: h)
+            }
+
+            // Sector emphasis: a faint brass glow over the part of the scene this card commands.
+            if sectors.count == 1, let s = sectors.first {
+                let x: CGFloat = s == .left ? 0 : (s == .centre ? w / 3 : w * 2 / 3)
+                ctx.fill(Path(CGRect(x: x, y: 0, width: w / 3, height: h)),
+                         with: .linearGradient(Gradient(colors: [Self.brass.opacity(0.16), .clear]),
+                                               startPoint: CGPoint(x: 0, y: h), endPoint: CGPoint(x: 0, y: 0)))
+            }
+            // Vignette.
+            ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                     with: .radialGradient(Gradient(colors: [.clear, Color.black.opacity(0.55)]),
+                                           center: CGPoint(x: w / 2, y: h / 2), startRadius: min(w, h) * 0.35, endRadius: max(w, h) * 0.75))
+        }
+    }
+
+    // MARK: Drawing helpers
+
+    private func drawSoldier(_ ctx: inout GraphicsContext, at p: CGPoint, scale s: Double, lean: Double, kneel: Bool, flip: Bool) {
+        var g = ctx
+        g.translateBy(x: p.x, y: p.y)
+        if flip { g.scaleBy(x: -1, y: 1) }
+        g.rotate(by: .radians(lean * 0.35))
+        let u = s / 10
+        var body = Path()
+        // Legs
+        if kneel {
+            body.addRect(CGRect(x: -2.2 * u, y: -3 * u, width: 6 * u, height: 2 * u))
+            body.addRect(CGRect(x: 2 * u, y: -3 * u, width: 2 * u, height: 3 * u))
+        } else {
+            body.move(to: CGPoint(x: -1.6 * u, y: -4 * u)); body.addLine(to: CGPoint(x: -3 * u, y: 0))
+            body.addLine(to: CGPoint(x: -1.6 * u, y: 0)); body.addLine(to: CGPoint(x: 0, y: -3 * u))
+            body.addLine(to: CGPoint(x: 1.8 * u, y: 0)); body.addLine(to: CGPoint(x: 3.2 * u, y: 0))
+            body.addLine(to: CGPoint(x: 1.6 * u, y: -4 * u)); body.closeSubpath()
+        }
+        let torsoBottom = kneel ? -2.5 * u : -3.8 * u
+        body.addRoundedRect(in: CGRect(x: -2 * u, y: torsoBottom - 4.6 * u, width: 4.2 * u, height: 5 * u), cornerSize: CGSize(width: u, height: u))
+        body.addEllipse(in: CGRect(x: -1.3 * u, y: torsoBottom - 6.6 * u, width: 2.6 * u, height: 2.6 * u))
+        // Helmet brim
+        body.addEllipse(in: CGRect(x: -2.4 * u, y: torsoBottom - 7.1 * u, width: 4.8 * u, height: 1.6 * u))
+        g.fill(body, with: .color(Self.ink))
+        // Rifle and bayonet
+        var rifle = Path()
+        rifle.move(to: CGPoint(x: -1.5 * u, y: torsoBottom - 1 * u))
+        rifle.addLine(to: CGPoint(x: 5.5 * u, y: torsoBottom - 6.5 * u))
+        g.stroke(rifle, with: .color(Self.ink), lineWidth: max(1, 0.7 * u))
+        var bayonet = Path()
+        bayonet.move(to: CGPoint(x: 5.5 * u, y: torsoBottom - 6.5 * u))
+        bayonet.addLine(to: CGPoint(x: 7 * u, y: torsoBottom - 7.7 * u))
+        g.stroke(bayonet, with: .color(Color(white: 0.75)), lineWidth: max(0.7, 0.35 * u))
+    }
+
+    private func flare(_ ctx: inout GraphicsContext, _ c: CGPoint, r: Double) {
+        ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                 with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.95, blue: 0.8), Color(red: 1, green: 0.8, blue: 0.45).opacity(0.5), .clear]),
+                                       center: c, startRadius: 0, endRadius: r))
+        var trail = Path()
+        trail.move(to: CGPoint(x: c.x, y: c.y))
+        trail.addQuadCurve(to: CGPoint(x: c.x - r * 1.2, y: c.y + r * 2.8), control: CGPoint(x: c.x - r * 0.2, y: c.y + r))
+        ctx.stroke(trail, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
+    }
+
+    private func wire(_ ctx: inout GraphicsContext, y: Double, w: Double, h: Double) {
+        var pickets = Path()
+        for i in stride(from: 0.06, through: 0.96, by: 0.15) {
+            pickets.move(to: CGPoint(x: w * i, y: y + h * 0.05)); pickets.addLine(to: CGPoint(x: w * i + 2, y: y - h * 0.08))
+        }
+        ctx.stroke(pickets, with: .color(Self.ink), lineWidth: max(1.2, w * 0.01))
+        var coil = Path()
+        coil.move(to: CGPoint(x: 0, y: y - h * 0.02))
+        var x = 0.0
+        while x < w {
+            coil.addCurve(to: CGPoint(x: x + w * 0.05, y: y - h * 0.02),
+                          control1: CGPoint(x: x, y: y - h * 0.08), control2: CGPoint(x: x + w * 0.06, y: y - h * 0.08))
+            x += w * 0.035
+        }
+        ctx.stroke(coil, with: .color(Self.ink.opacity(0.85)), lineWidth: 0.8)
+    }
+
+    private func parapet(_ ctx: inout GraphicsContext, w: Double, h: Double) {
+        let bagW = w / 7
+        for row in 0..<2 {
+            for i in 0..<9 {
+                let x = Double(i) * bagW - (row == 1 ? bagW / 2 : 0) - bagW * 0.2
+                let r = CGRect(x: x, y: h * (0.86 + Double(row) * 0.08), width: bagW * 0.96, height: h * 0.08)
+                ctx.fill(Path(roundedRect: r, cornerRadius: h * 0.03),
+                         with: .color(Color(red: 0.46 + Double(i % 3) * 0.03, green: 0.40, blue: 0.28)))
+                ctx.stroke(Path(roundedRect: r, cornerRadius: h * 0.03), with: .color(Self.ink.opacity(0.6)), lineWidth: 0.7)
+            }
+        }
+    }
+
+    private func binoculars(_ ctx: inout GraphicsContext, center c: CGPoint, w: Double) {
+        let r = w * 0.11
+        for dx in [-r * 1.05, r * 1.05] {
+            let lens = CGRect(x: c.x + dx - r, y: c.y - r * 1.5, width: r * 2, height: r * 2.6)
+            ctx.fill(Path(roundedRect: lens, cornerRadius: r * 0.7), with: .color(Self.ink))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x + dx - r * 0.7, y: c.y - r * 1.4, width: r * 1.4, height: r * 0.9)),
+                     with: .color(Color(red: 0.45, green: 0.55, blue: 0.6).opacity(0.55)))
+        }
+        ctx.fill(Path(CGRect(x: c.x - r * 0.4, y: c.y - r * 0.6, width: r * 0.8, height: r * 0.7)), with: .color(Self.ink))
+    }
+
+    private func ladder(_ ctx: inout GraphicsContext, base: CGPoint, top: CGPoint, w: Double) {
+        let off = w * 0.05
+        var rails = Path()
+        rails.move(to: CGPoint(x: base.x - off, y: base.y)); rails.addLine(to: CGPoint(x: top.x - off, y: top.y))
+        rails.move(to: CGPoint(x: base.x + off, y: base.y)); rails.addLine(to: CGPoint(x: top.x + off, y: top.y))
+        for t in stride(from: 0.15, through: 0.9, by: 0.2) {
+            let x = base.x + (top.x - base.x) * t, y = base.y + (top.y - base.y) * t
+            rails.move(to: CGPoint(x: x - off, y: y)); rails.addLine(to: CGPoint(x: x + off, y: y))
+        }
+        ctx.stroke(rails, with: .color(Color(red: 0.36, green: 0.25, blue: 0.14)), lineWidth: max(1.5, w * 0.018))
+    }
+
+    private func arrows(_ ctx: inout GraphicsContext, from starts: [CGPoint], dy: Double, w: Double) {
+        for s in starts {
+            var a = Path()
+            a.move(to: s)
+            a.addLine(to: CGPoint(x: s.x, y: s.y + dy))
+            ctx.stroke(a, with: .color(Self.brass.opacity(0.9)), style: StrokeStyle(lineWidth: w * 0.025, lineCap: .round, dash: [w * 0.05, w * 0.03]))
+            var head = Path()
+            head.move(to: CGPoint(x: s.x - w * 0.045, y: s.y + dy + w * 0.05))
+            head.addLine(to: CGPoint(x: s.x, y: s.y + dy))
+            head.addLine(to: CGPoint(x: s.x + w * 0.045, y: s.y + dy + w * 0.05))
+            ctx.stroke(head, with: .color(Self.brass), style: StrokeStyle(lineWidth: w * 0.025, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+// MARK: - Card face
+
+/// A command card: title band, illustration, order medallion, sector strip and effect text.
+/// If the player has supplied a photo of their own card, that is shown instead.
+struct CardFace: View {
+    let card: CommandCard
+    var highlighted = false
+
+    static let size = CGSize(width: 150, height: 214)
+    private static let brass = Color(red: 0.86, green: 0.70, blue: 0.38)
+    private static let brassDark = Color(red: 0.50, green: 0.38, blue: 0.18)
+    private static let parchment = Color(red: 0.92, green: 0.86, blue: 0.72)
+
+    private var kind: CardArtKind { CardArtKind(definitionID: card.definitionID) }
+    private var orderLabel: String {
+        if card.count >= 99 { return "ALL" }
+        return card.perSector ? "\(card.count)×\(card.sectors.count)" : "\(card.count)"
+    }
+
+    var body: some View {
+        Group {
+            if let photo = CardArt.shared.image(for: card.definitionID) {
+                Image(nsImage: photo).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            } else {
+                drawn
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(LinearGradient(colors: highlighted ? [Color.white, Self.brass] : [Self.brass, Self.brassDark],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: highlighted ? 2.5 : 1.6)
+        )
+        .shadow(color: highlighted ? Self.brass.opacity(0.7) : .black.opacity(0.55), radius: highlighted ? 12 : 5, y: 3)
+    }
+
+    private var drawn: some View {
+        VStack(spacing: 0) {
+            Text(card.name.uppercased())
+                .font(.system(size: 11.5, weight: .heavy, design: .serif))
+                .tracking(0.6)
+                .foregroundStyle(Self.parchment)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(LinearGradient(colors: [Color(red: 0.22, green: 0.19, blue: 0.13), Color(red: 0.12, green: 0.10, blue: 0.07)],
+                                           startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .bottom) { Rectangle().fill(Self.brass.opacity(0.8)).frame(height: 1) }
+
+            ZStack(alignment: .bottomLeading) {
+                CardIllustration(kind: kind, sectors: card.sectors)
+                    .frame(height: 98)
+                    .clipped()
+                // Order medallion.
+                ZStack {
+                    Circle().fill(RadialGradient(colors: [Color(red: 0.30, green: 0.25, blue: 0.15), Color(red: 0.12, green: 0.10, blue: 0.06)],
+                                                 center: .center, startRadius: 0, endRadius: 18))
+                    Circle().strokeBorder(Self.brass, lineWidth: 1.6)
+                    Text(orderLabel).font(.system(size: orderLabel.count > 2 ? 9 : 12, weight: .black, design: .serif))
+                        .foregroundStyle(Self.parchment)
+                }
+                .frame(width: 32, height: 32)
+                .offset(x: 6, y: 14)
+            }
+            .zIndex(1)
+
+            sectorStrip
+                .padding(.top, 18).padding(.horizontal, 8)
+
+            Text(card.text)
+                .font(.system(size: 11, weight: .regular, design: .serif))
+                .foregroundStyle(Self.parchment.opacity(0.95))
+                .multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+
+            HStack {
+                Text("COMMAND"); Spacer(); Text(kind.category)
+            }
+            .font(.system(size: 7, weight: .bold, design: .serif)).tracking(0.8)
+            .foregroundStyle(Self.brass.opacity(0.75))
+            .padding(.horizontal, 9).padding(.bottom, 6)
+        }
+        .background(
+            LinearGradient(colors: [Color(red: 0.20, green: 0.17, blue: 0.12), Color(red: 0.09, green: 0.08, blue: 0.06)],
+                           startPoint: .top, endPoint: .bottom)
+        )
+    }
+
+    private var sectorStrip: some View {
+        HStack(spacing: 3) {
+            ForEach(Sector.allCases, id: \.self) { s in
+                let on = card.sectors.contains(s)
+                Text(s == .left ? "LEFT" : s == .centre ? "CENTRE" : "RIGHT")
+                    .font(.system(size: 7.5, weight: .bold, design: .serif))
+                    .foregroundStyle(on ? Color.black.opacity(0.8) : Self.parchment.opacity(0.35))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2.5)
+                    .background(RoundedRectangle(cornerRadius: 2)
+                        .fill(on ? AnyShapeStyle(LinearGradient(colors: [Self.brass, Self.brassDark], startPoint: .top, endPoint: .bottom))
+                                 : AnyShapeStyle(Color.white.opacity(0.06))))
+            }
+        }
+        .accessibilityLabel("Sectors: " + card.sectors.map(\.rawValue).joined(separator: ", "))
+    }
+}
+
+// MARK: - Hand
+
+/// The player's hand as a fanned spread. Hover to lift and enlarge a card; click to select it
+/// (its sectors and units light up on the map); double-click, or the Play button, to play it.
+struct HandView: View {
+    let cards: [CommandCard]
+    let enabled: Bool
+    let selectedID: String?
+    let onSelect: (CommandCard) -> Void
+    let onPlay: (CommandCard) -> Void
+    @State private var hoverID: String?
+
+    private let restScale: CGFloat = 0.82
+    private let spacing: CGFloat = 112
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
+                let d = Double(i) - Double(cards.count - 1) / 2
+                let hovered = hoverID == card.id
+                let selected = selectedID == card.id
+                CardFace(card: card, highlighted: selected)
+                    .scaleEffect(hovered ? 1.32 : (selected ? 1.0 : restScale), anchor: .bottom)
+                    .rotationEffect(.degrees(hovered || selected ? 0 : d * 4.5), anchor: .bottom)
+                    .offset(x: d * spacing, y: hovered ? -26 : (selected ? -18 : abs(d) * 6 + 10))
+                    .saturation(enabled ? 1 : 0.55)
+                    .brightness(enabled ? 0 : -0.08)
+                    .zIndex(hovered ? 100 : (selected ? 50 : Double(i)))
+                    .onHover { inside in
+                        if inside { hoverID = card.id } else if hoverID == card.id { hoverID = nil }
+                    }
+                    .onTapGesture(count: 2) { if enabled { onPlay(card) } }
+                    .onTapGesture { if enabled { onSelect(card) } }
+                    .help("\(card.name): \(card.text)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(card.name). \(card.text)")
+                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .frame(width: CGFloat(max(cards.count - 1, 0)) * spacing + CardFace.size.width, height: 170, alignment: .bottom)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hoverID)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: selectedID)
+    }
+}
