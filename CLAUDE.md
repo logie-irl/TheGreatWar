@@ -58,6 +58,16 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Flags: `Emblems.swift` draws the Union Jack and the Iron Cross in code. Each unit carries its colours on a staff (German flag = Iron Cross on white); `SideEmblem` is used in the top bar, the unit panel, the victory banner and the hotseat curtain.
 - **Uncompiled.** The new tests are in `Tests/GameCoreTests/CombatCardTests.swift`. The old tests pass `combatCards: []` so random reactions can't interfere.
 
+### 2026-11-30: session 2, continued (rulebook scenarios, artillery, sound)
+- The owner uploaded the base rulebook PDF. All rules were re-checked against it; `RULES_IMPLEMENTATION.md` is rewritten around it.
+- **Rule fixes from the rulebook:** one shared command deck; Battle Fury is a combat card, not automatic; half-hexes on the offset rows are unplayable; section lines run through hexes 3 and 7 of the offset rows.
+- **New engine features:** wire and crater tokens (`BattleMap.wire/craters`, `rules(at:)`), mine crater, sunken lane, fortified buildings, hill line of sight, Bombers, reserve artillery (`Artillery.swift`), No-Man's-Land shelling, Recon draw-two, Time Pressure, Breakthrough exits, the medal objective types (`MedalObjective` in `ScenarioRules.swift`), Observation Advantage, roll for first player, Bomber placement set-up phase, per-side starting assets.
+- **Scenarios:** all 16 rulebook scenarios are transcribed by `~/scen/gen.py` (cloud workspace, not in the repo) into `LocalContent/Scenarios/*.json`, which is git-ignored, and copied to the Mac. The app loads them from `~/TheGreatWar/LocalContent/Scenarios` and `~/Library/Application Support/TheGreatWar/Scenarios` (`ScenarioLibrary`). Choose them on the new `ScenarioSelectView` (map preview, briefing, assets, side and mode).
+- **Sound:** `Audio/SoundFX.swift` synthesises every effect in code (no audio files).
+- **Medal clarity:** kill medals and objective medals are shown differently; every medal pops a banner with its reason. A test checks every medal change is explained.
+- The Python simulator in `Tools/sim` has not been updated for any of this.
+- **Uncompiled.** New tests are in `ScenarioRulesTests.swift`; `testInstalledScenariosLoadAndPlay` plays every local scenario AI-vs-AI.
+
 ## Known defects / risks
 - **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
@@ -70,3 +80,4 @@ Read `ARCHITECTURE.md` first. Hard rules:
 2. Play a full game against the AI and note problems.
 3. Phase 2 remaining: Machine Gun Cross Fire, wire clearing, tactic cards, the other 16 combat cards (the ones that need artillery, tanks, wire or special personnel), reserve artillery.
 4. Replace the placeholder combat-card HQ costs with the real ones from the user's cards.
+5. Tactic cards (18), the remaining 16 combat cards, Machine Gun Cross Fire, letting the owner choose retreat hexes.

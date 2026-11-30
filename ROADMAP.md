@@ -19,10 +19,14 @@
 - [x] Gaining Ground and Battle Fury
 - [x] Machine guns and mortars
 - [x] Objective medals (temporary/permanent)
-- [ ] Machine Gun Cross Fire, wire clearing, mine craters
+- [x] Wire tokens and wire clearing, mine craters, shell crater tokens, sunken lane, fortified buildings, hill sight lines
+- [x] Reserve artillery with the targeting template, Observation Advantage, No-Man's-Land shelling
+- [x] Bombers, Recon draw-two, Time Pressure, Breakthrough, all medal objective types
+- [x] All 16 rulebook scenarios (local content) and a scenario selection screen
+- [ ] Machine Gun Cross Fire
 - [x] Combat cards: 12 of 28 kinds, with timing windows, reactions and the HQ economy (costs ⚠ placeholder)
 - [ ] Tactic cards (18), the remaining combat cards
-- [ ] Reserve artillery, scenario special rules
+- [x] Scenario special rules from the rulebook
 
 ## Phase 3: Visual modernisation
 - [x] Dashed sector boundaries with flank labels for each player

@@ -11,7 +11,16 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var selectedUnitID: Int? = nil
     @Published private(set) var moves: [HexCoord: Int] = [:]
     @Published private(set) var attacks: [AttackPreview] = []
-    @Published var hoveredHex: HexCoord? = nil
+    @Published var hoveredHex: HexCoord? = nil {
+        didSet {
+            guard artilleryMode else { return }
+            if let h = hoveredHex, GameEngine.canOrderArtillery(at: h, in: state) {
+                scene.showTemplate(target: h, ring: GameEngine.templateHexes(around: h, firedBy: state.activeSide).filter { state.map.contains($0) })
+            } else {
+                scene.showTemplate(target: nil, ring: [])
+            }
+        }
+    }
     @Published var message: String = ""
     @Published var lastCombat: String = ""
     /// Faces of the most recent dice roll and whether it was close combat (for the dice readout).
@@ -37,13 +46,19 @@ final class GameViewModel: ObservableObject {
     @Published var animationSpeed: Double = 1 { didSet { scene.animationSpeed = animationSpeed } }
 
     let mode: Mode
-    let humanSide: Side = .british
+    let humanSide: Side
     let scenario: ScenarioDefinition
     let scene: BattleScene
 
-    init(mode: Mode, scenario: ScenarioDefinition = Scenarios.demo, seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
+    /// Reserve artillery: the player is choosing a target hex.
+    @Published private(set) var artilleryMode = false
+    @Published var artilleryDice = 1
+
+    init(mode: Mode, scenario: ScenarioDefinition = Scenarios.demo, humanSide: Side = .british,
+         seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
         self.mode = mode
         self.scenario = scenario
+        self.humanSide = humanSide
         state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck)
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: true)
@@ -51,20 +66,23 @@ final class GameViewModel: ObservableObject {
 
     init(mode: Mode, restoring saved: GameState) {
         self.mode = mode
-        self.scenario = Scenarios.demo
+        self.scenario = ScenarioLibrary.all().first { $0.name == saved.scenarioName } ?? Scenarios.demo
+        let stored = UserDefaults.standard.string(forKey: "game.humanSide").flatMap(Side.init(rawValue:))
+        self.humanSide = stored ?? .british
         state = saved
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: false)
     }
 
     private func commonInit(intro: Bool) {
-        scene.configure(map: state.map)
+        scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }
         refresh()
         if intro && animationSpeed > 0 {
             introPlaying = true
-            scene.playOpeningBombardment { [weak self] in self?.introFinished() }
+            let shelled = scenario.noMansLandRows == nil ? [] : Array(state.map.craters)
+            scene.playOpeningBombardment(craters: shelled) { [weak self] in self?.introFinished() }
         } else if isAITurn {
             runAI()
         }
@@ -79,14 +97,31 @@ final class GameViewModel: ObservableObject {
     // MARK: Derived
 
     var viewingSide: Side { mode == .vsAI ? humanSide : state.activeSide }
+    /// The computer is to act: its turn, its reaction, or its set-up choice.
     var isAITurn: Bool {
-        mode == .vsAI && state.activeSide != humanSide && state.winner == nil && state.pendingReaction?.side != humanSide
+        mode == .vsAI && state.choosingSide != humanSide && state.winner == nil
     }
     /// The AI defender is deciding whether to answer the human's attack.
     var awaitingEnemyReaction: Bool {
         mode == .vsAI && state.pendingReaction.map { $0.side != humanSide } ?? false
     }
-    var isHumanTurn: Bool { !isAITurn && state.winner == nil && !introPlaying && !awaitingEnemyReaction }
+    var isHumanTurn: Bool {
+        !isAITurn && state.winner == nil && !introPlaying && !awaitingEnemyReaction && state.phase != .setup
+    }
+    /// Bombers the player at the screen must place during set-up.
+    var bomberPlacement: BomberPlacement? {
+        guard state.phase == .setup, let b = state.pendingBombers.first, !introPlaying else { return nil }
+        return (mode == .hotseat || b.side == humanSide) ? b : nil
+    }
+    /// Recon: the two cards to choose between (the player at the screen only).
+    var reconChoice: [CommandCard] {
+        guard !state.pendingReconDraw.isEmpty, !isAITurn, !handHidden else { return [] }
+        return state.pendingReconDraw
+    }
+    var canTakeTimePressureMedal: Bool {
+        state.scenarioRules.timePressureSide == state.activeSide && state.medalCount(state.activeSide) + 1 < state.rules.medalsToWin
+    }
+    func sideName(_ side: Side) -> String { state.sideName(side) }
     /// A Butt & Bayonet / Return Fire offer the human must answer (possibly during the enemy's turn).
     var reactionOffer: PendingReaction? {
         guard let r = state.pendingReaction, !introPlaying else { return nil }
@@ -100,7 +135,7 @@ final class GameViewModel: ObservableObject {
     }
     /// Medals a side currently holds from objectives (the rest are for units wiped out).
     func objectiveMedals(_ side: Side) -> Int {
-        state.objectiveHolders.values.filter { $0 == side }.count
+        state.objectives.indices.filter { state.objectiveHolders[$0] == side }.reduce(0) { $0 + state.objectives[$1].value }
     }
     var targetingCard: CombatCard? { targetingCardID.flatMap { id in combatHand.first { $0.id == id } } }
     var armedCard: CombatCard? { armedCardID.flatMap { id in combatHand.first { $0.id == id } } }
@@ -158,13 +193,15 @@ final class GameViewModel: ObservableObject {
     var advanceOffer: PendingAdvance? { isHumanTurn && !handHidden ? state.pendingAdvance : nil }
 
     var phaseDescription: String {
-        if let w = state.winner { return "Battle over — \(w.displayName) victorious" }
+        if let w = state.winner { return "Battle over — \(sideName(w)) victorious" }
+        if let b = state.pendingBombers.first { return "Set-up · \(sideName(b.side)) place \(b.count) Bomber\(b.count == 1 ? "" : "s")" }
+        if !state.pendingReconDraw.isEmpty { return "5 · Recon: keep one of two command cards" }
         switch state.phase {
         case .playCard:
             if introPlaying { return "Preparatory bombardment…" }
             if let c = selectedCard {
                 let inSector = state.units.filter { u in
-                    u.side == viewingSide && c.sectors.contains { $0.contains(col: u.position.col, mapWidth: state.map.width, for: viewingSide) }
+                    u.side == viewingSide && c.sectors.contains { $0.contains(u.position, mapWidth: state.map.width, for: viewingSide) }
                 }.count
                 let limit = c.count >= 99 ? inSector : min(c.totalOrders, inSector)
                 return "1 · \(c.name): orders \(limit) of \(inSector) units in range"
@@ -173,13 +210,18 @@ final class GameViewModel: ObservableObject {
         case .act:
             let c = state.activeCard
             let limit = (c?.count ?? 0) >= 99 ? "all" : "\(c?.totalOrders ?? 0)"
-            let stage = state.attacked.isEmpty ? "Order & move, then battle" : "Battle"
+            let stage = state.battleStarted ? "Battle" : "Order & move, then battle"
             return "2-4 · \(stage) (\(state.ordered.count)/\(limit) ordered)"
+        case .setup:
+            return "Set-up"
         }
     }
 
     var contextHelp: String {
         if state.winner != nil { return "Start a new battle from the menu." }
+        if bomberPlacement != nil { return "Click one of your infantry units to attach a Bomber: +1 die in close combat, and Deadly sides also hit at range 2." }
+        if !reconChoice.isEmpty { return "Recon: you drew two command cards. Keep one; the other is discarded." }
+        if artilleryMode { return "Reserve artillery: hover a hex to see the template, click to fire \(artilleryDice) targeting dice. Matching dice land On Target; three of a kind leaves a shell crater." }
         if reactionOffer != nil { return "Your unit held its ground. You may answer with a combat card, or let it pass." }
         if awaitingEnemyReaction { return "The enemy is deciding whether to answer your attack…" }
         if isAITurn { return "The enemy is issuing orders…" }
@@ -196,7 +238,9 @@ final class GameViewModel: ObservableObject {
                 let def = u.kind.def
                 return "\(def.name): move \(def.moveAndFire) and battle, or move up to \(def.moveAllowance) without battling. Dice by range 1–\(def.range): \(def.diceByRange.map(String.init).joined(separator: "/")). A unit next to an enemy must close-combat it. Forest, wire, buildings and rubble stop movement."
             }
-            return state.attacked.isEmpty ? "Click a highlighted unit in an activated sector to move it. Once any unit battles, no more movement is allowed this turn. Gold dots mark ordered units." : "Battle phase: ordered units that have not yet fought may attack. Press End Turn when finished."
+            return state.battleStarted ? "Battle phase: ordered units that have not yet fought may attack. Press End Turn when finished." : "Click a highlighted unit in an activated sector to move it. The reserve artillery (⌘A) fires first, before any unit battles. Once battle begins no more movement is allowed. Gold dots mark ordered units."
+        case .setup:
+            return "Waiting for the set-up to finish."
         }
     }
 
@@ -248,7 +292,7 @@ final class GameViewModel: ObservableObject {
         guard isHumanTurn else { return }
         endTurnChoiceOpen = false
         send(.endTurnChoosing(choice))
-        if mode == .hotseat && state.winner == nil { handHidden = true }
+        if mode == .hotseat && state.winner == nil && state.pendingReconDraw.isEmpty { handHidden = true }
     }
 
     // MARK: Combat cards
@@ -259,6 +303,8 @@ final class GameViewModel: ObservableObject {
         switch c.timing {
         case .afterEnemyCloseCombat, .afterEnemyRangedCombat:
             return "Played when the enemy attacks one of your units and it holds its ground."
+        case .afterOwnCloseCombat:
+            return "Offered when one of your infantry units wins a close combat and may gain ground."
         case .endOfTurn:
             return "Choose it when you end your turn and take HQ."
         default: break
@@ -299,6 +345,67 @@ final class GameViewModel: ObservableObject {
         }
     }
 
+    // MARK: Reserve artillery, wire, breakthrough, Recon
+
+    var artilleryStrength: Int { state.scenarioRules.artilleryStrength(state.activeSide) }
+    var maxArtilleryDice: Int { GameEngine.maxTargetingDice(for: state.activeSide, in: state) }
+    var observationSide: Side? { GameEngine.observationAdvantage(in: state) }
+
+    /// Why the artillery can't be ordered now (nil if it can).
+    var artilleryBlocker: String? {
+        guard isHumanTurn else { return "Not your turn." }
+        guard state.phase == .act, let card = state.activeCard else { return "Play a Command Card first." }
+        if artilleryStrength == 0 { return "No reserve artillery in this scenario." }
+        if card.count >= 99 || card.definitionID == "forward" { return "\(card.name) orders battlefield units only." }
+        if state.artilleryFired { return "The artillery has already fired this turn." }
+        if !state.attacked.isEmpty { return "The artillery must fire before any unit battles." }
+        if maxArtilleryDice == 0 { return "No HQ tokens to buy targeting dice." }
+        if !state.map.allCoords.contains(where: { GameEngine.canOrderArtillery(at: $0, in: state) }) {
+            return "No order left in a section for the artillery."
+        }
+        return nil
+    }
+
+    func toggleArtillery() {
+        if artilleryMode { artilleryMode = false; scene.showTemplate(target: nil, ring: []); refresh(); return }
+        if let why = artilleryBlocker { message = why; return }
+        selectedUnitID = nil
+        artilleryDice = maxArtilleryDice
+        artilleryMode = true
+        refresh()
+    }
+
+    func clearWire() {
+        guard let id = selectedUnitID else { return }
+        send(.clearWire(unitID: id))
+    }
+
+    func exitBattlefield() {
+        guard let id = selectedUnitID else { return }
+        send(.exitBattlefield(unitID: id))
+    }
+
+    func keepCommandCard(_ c: CommandCard) {
+        send(.keepCommandCard(c.id))
+        if mode == .hotseat && state.winner == nil { handHidden = true }
+    }
+    func takeTimePressureMedal() {
+        send(.takeTimePressureMedal)
+        if mode == .hotseat && state.winner == nil { handHidden = true }
+    }
+
+    /// The Battle Fury card the player could play with the current advance, if any.
+    var furyCard: CombatCard? {
+        guard let pa = advanceOffer, pa.battleFury, !state.combatPlayedOnOwnTurn else { return nil }
+        return combatHand.first { $0.effect == .battleFury && $0.hqCost <= state.hqCount(state.activeSide) }
+    }
+
+    func advanceWithFury() {
+        guard let pa = advanceOffer, let c = furyCard else { return }
+        selectedUnitID = pa.unitID
+        send(.advanceWithFury(unitID: pa.unitID, cardID: c.id))
+    }
+
     func react() {
         guard let r = reactionOffer else { return }
         send(.react(cardID: r.cardID))
@@ -328,12 +435,33 @@ final class GameViewModel: ObservableObject {
         targetingCardID = nil
         armedCardID = nil
         endTurnChoiceOpen = false
+        artilleryMode = false
+        scene.showTemplate(target: nil, ring: [])
         refresh()
     }
 
     func hexClicked(_ c: HexCoord) {
-        guard isHumanTurn, !handHidden, state.pendingReaction == nil else { return }
+        // Set-up: click infantry to give them Bombers.
+        if let b = bomberPlacement {
+            if let u = state.unit(at: c), u.side == b.side, u.kind == .infantry, !u.bomber {
+                send(.placeBomber(unitID: u.id))
+            } else {
+                message = "Click one of your infantry units without a Bomber."
+            }
+            return
+        }
+        guard isHumanTurn, !handHidden, state.pendingReaction == nil, state.pendingReconDraw.isEmpty else { return }
         if let pa = advanceOffer, c == pa.to { advance(); return }
+        if artilleryMode {
+            if GameEngine.canOrderArtillery(at: c, in: state) {
+                artilleryMode = false
+                scene.showTemplate(target: nil, ring: [])
+                send(.artillery(target: c, dice: artilleryDice))
+            } else {
+                message = "The artillery can only target a hex in a section your card orders."
+            }
+            return
+        }
         if let card = targetingCard {
             if let u = state.unit(at: c), combatTargetIDs.contains(u.id) {
                 targetingCardID = nil
@@ -347,6 +475,9 @@ final class GameViewModel: ObservableObject {
         }
         if let sel = selectedUnitID {
             if moves[c] != nil { send(.move(unitID: sel, to: c)); return }
+            if GameEngine.wireTargets(for: sel, in: state).contains(c), state.unit(at: c) == nil {
+                send(.shellWire(unitID: sel, hex: c)); return
+            }
             if let p = attackPreview(on: c) {
                 if let card = armedCard, p.isClose || card.timing == .beforeOwnCombat {
                     armedCardID = nil
@@ -376,6 +507,7 @@ final class GameViewModel: ObservableObject {
             let url = Self.saveURL
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try SaveGame.encode(state).write(to: url, options: .atomic)
+            UserDefaults.standard.set(humanSide.rawValue, forKey: "game.humanSide")
         } catch {
             message = "Autosave failed: \(error.localizedDescription)"
         }
@@ -409,7 +541,6 @@ final class GameViewModel: ObservableObject {
         }
         refresh()
         if isAITurn { runAI() }
-        if awaitingEnemyReaction { runAIReaction() }
     }
 
     /// The AI defender answers the human's attack after the dice have landed.
@@ -455,25 +586,39 @@ final class GameViewModel: ObservableObject {
             case .unitAdvanced(let id, _, _, let fury): parts.append("#\(id) gained ground\(fury ? " and may attack again (Battle Fury)" : "").")
             case .retreatBlocked(let id): parts.append("#\(id) could not retreat (+1 casualty).")
             case .unitDestroyed(let id, let by):
-                showBanner("🎖 \(by.displayName) medal: unit #\(id) wiped out")
-                parts.append("#\(id) wiped out (last figure) — \(by.displayName) gains a medal.")
+                showBanner("🎖 \(sideName(by)) medal: unit #\(id) wiped out")
+                parts.append("#\(id) wiped out (last figure) — \(sideName(by)) gains a medal.")
             case .objectiveTaken(let name, let side):
-                showBanner("★ \(side.displayName) medal: holding \(name)")
-                parts.append("\(side.displayName) takes \(name) — objective medal.")
+                showBanner("★ \(sideName(side)) medal: holding \(name)")
+                parts.append("\(sideName(side)) takes \(name) — objective medal.")
             case .objectiveLost(let name, let side):
-                parts.append("\(side.displayName) loses the \(name) medal.")
+                parts.append("\(sideName(side)) loses the \(name) medal.")
             case .combatCardPlayed(let side, let name):
-                showBanner("\(side.displayName): \(name)")
-                parts.append("\(side.displayName) plays \(name).")
+                showBanner("\(sideName(side)): \(name)")
+                parts.append("\(sideName(side)) plays \(name).")
             case .combatCardRolled(let name, let t, let f):
                 lastRoll = f.map(DieFace.init(roll:))
                 lastRollClose = false
                 parts.append("\(name) on #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
             case .unitRecovered(let id, let n): parts.append("#\(id) recovers \(n) figure(s).")
             case .unitRemoved(let id): parts.append("#\(id) carried from the field — no medal.")
-            case .hqTaken(let side, let n): parts.append("\(side.displayName) takes \(n) HQ.")
+            case .hqTaken(let side, let n): parts.append("\(sideName(side)) takes \(n) HQ.")
             case .reactionOffered(let side, let d):
                 if mode == .hotseat || side == humanSide { parts.append("#\(d) may answer with a combat card.") }
+            case .artilleryFired(let side, _, let dice, let on):
+                showBanner("\(sideName(side)) reserve artillery: \(dice.count) targeting dice")
+                parts.append("Artillery: targeting \(dice.map(String.init).joined(separator: " "))\(on > 0 ? ", \(on) on target" : "").")
+            case .shellsLanded(let h, let f, let on):
+                lastRoll = f.map(DieFace.init(roll:))
+                lastRollClose = on
+                parts.append("Shells at (\(h.col),\(h.row)): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
+            case .craterCreated(let h): parts.append("A shell crater opens at (\(h.col),\(h.row)).")
+            case .wireRemoved(let h): parts.append("Wire cleared at (\(h.col),\(h.row)).")
+            case .medalAwarded(let side, let why):
+                showBanner("🎖 \(sideName(side)) medal: \(why)")
+                parts.append("\(sideName(side)) gains a medal: \(why).")
+            case .unitExited(let id, _): parts.append("#\(id) breaks through.")
+            case .bomberPlaced(let id): parts.append("A Bomber joins unit #\(id).")
             default: break
             }
         }
@@ -489,6 +634,14 @@ final class GameViewModel: ObservableObject {
             scene.sync(state: state, moves: [], targets: Set(targets), selected: nil, sectors: state.activeCard?.sectors ?? [])
             return
         }
+        if artilleryMode {
+            moves = [:]
+            attacks = []
+            let targets = state.map.allCoords.filter { GameEngine.canOrderArtillery(at: $0, in: state) && state.unit(at: $0)?.side != state.activeSide }
+            scene.sync(state: state, moves: [], targets: Set(targets.filter { state.unit(at: $0) != nil }), selected: nil,
+                       sectors: state.activeCard?.sectors ?? [])
+            return
+        }
         if let id = selectedUnitID {
             moves = GameEngine.legalMoves(for: id, in: state)
             attacks = GameEngine.attackOptions(for: id, in: state, modifiers: AttackModifiers.forCard(armedCard?.effect))
@@ -501,13 +654,14 @@ final class GameViewModel: ObservableObject {
         if let card = selectedCard {
             let side = viewingSide
             let candidates = state.units.filter { u in
-                u.side == side && card.sectors.contains { $0.contains(col: u.position.col, mapWidth: state.map.width, for: side) }
+                u.side == side && card.sectors.contains { $0.contains(u.position, mapWidth: state.map.width, for: side) }
             }
             scene.sync(state: state, moves: [], targets: [], selected: nil, sectors: card.sectors,
                        sectorSide: side, previewUnits: Set(candidates.map(\.id)))
             return
         }
-        scene.sync(state: state, moves: Set(moves.keys), targets: Set(attacks.map(\.target)),
+        let wireTargets = selectedUnitID.map { GameEngine.wireTargets(for: $0, in: state) } ?? []
+        scene.sync(state: state, moves: Set(moves.keys), targets: Set(attacks.map(\.target)).union(wireTargets),
                    selected: selectedUnit?.position, sectors: state.activeCard?.sectors ?? [])
     }
 
@@ -516,7 +670,15 @@ final class GameViewModel: ObservableObject {
         guard isHumanTurn, !handHidden, state.phase == .act, state.pendingAdvance == nil, state.pendingReaction == nil
         else { return false }
         let mine = GameEngine.eligibleUnits(in: state).filter { $0.side == state.activeSide }
-        return !mine.contains { !GameEngine.legalMoves(for: $0.id, in: state).isEmpty || !GameEngine.attackOptions(for: $0.id, in: state).isEmpty }
+        if mine.contains(where: { u in
+            !GameEngine.legalMoves(for: u.id, in: state).isEmpty || !GameEngine.attackOptions(for: u.id, in: state).isEmpty
+                || GameEngine.canClearWire(u.id, in: state) || !GameEngine.wireTargets(for: u.id, in: state).isEmpty
+                || GameEngine.canExit(u.id, in: state)
+        }) { return false }
+        // The reserve artillery can still fire on an enemy.
+        let gunsReady = state.attacked.isEmpty && !state.artilleryFired && maxArtilleryDice > 0
+            && state.units.contains { $0.side != state.activeSide && GameEngine.canOrderArtillery(at: $0.position, in: state) }
+        return !gunsReady
     }
 
     private func runAI() {

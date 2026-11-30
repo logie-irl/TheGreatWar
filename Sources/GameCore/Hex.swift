@@ -63,19 +63,37 @@ public struct HexCoord: Hashable, Codable, Sendable {
 public enum Sector: String, Codable, CaseIterable, Sendable {
     case left, centre, right
 
-    /// Sector membership from a player's own side of the table. The top player faces the
-    /// other way, so their left flank is the bottom player's right flank.
-    public func contains(col: Int, mapWidth width: Int, for side: Side) -> Bool {
-        contains(col: side.baselineAtTop ? width - 1 - col : col, mapWidth: width)
+    /// The same section seen from the other end of the table.
+    public var mirrored: Sector {
+        switch self {
+        case .left: return .right
+        case .centre: return .centre
+        case .right: return .left
+        }
     }
 
-    /// Board-absolute sectors, as seen from the bottom edge. They overlap by one or two
-    /// columns, so some hexes belong to two sectors.
-    public func contains(col: Int, mapWidth width: Int) -> Bool {
+    /// Section membership from a player's own side of the table. The top player faces the
+    /// other way, so their left section is the bottom player's right section.
+    public func contains(_ c: HexCoord, mapWidth width: Int, for side: Side) -> Bool {
+        (side.baselineAtTop ? mirrored : self).contains(c, mapWidth: width)
+    }
+
+    /// Board sections as seen from the bottom edge. On the 12-wide board the two section lines
+    /// run between columns 3|4 and 7|8 on full rows, and through hexes 3 and 7 of the offset
+    /// (odd) rows, so those odd-row hexes belong to two sections.
+    public func contains(_ c: HexCoord, mapWidth width: Int) -> Bool {
         let third = width / 3
+        let col = c.col
+        if c.row & 1 == 0 {
+            switch self {
+            case .left: return col < third
+            case .centre: return col >= third && col < 2 * third
+            case .right: return col >= 2 * third
+            }
+        }
         switch self {
-        case .left: return col <= third
-        case .centre: return col >= third - 1 && col <= 2 * third
+        case .left: return col <= third - 1
+        case .centre: return col >= third - 1 && col <= 2 * third - 1
         case .right: return col >= 2 * third - 1
         }
     }

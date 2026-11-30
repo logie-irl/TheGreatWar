@@ -10,6 +10,7 @@ public enum CombatTiming: String, Codable, Sendable {
     case afterEnemyCloseCombat  // reaction: after the opponent's close combat is resolved
     case afterEnemyRangedCombat // reaction: after the opponent's ranged combat is resolved
     case endOfTurn              // when taking HQ at the end of your turn
+    case afterOwnCloseCombat    // after one of your close combats succeeds (Battle Fury)
 
     public var label: String {
         switch self {
@@ -19,6 +20,7 @@ public enum CombatTiming: String, Codable, Sendable {
         case .afterEnemyCloseCombat: return "Reaction · enemy close combat"
         case .afterEnemyRangedCombat: return "Reaction · enemy ranged fire"
         case .endOfTurn: return "End of turn"
+        case .afterOwnCloseCombat: return "After a successful close combat"
         }
     }
 }
@@ -27,6 +29,7 @@ public enum CombatTiming: String, Codable, Sendable {
 public enum CombatEffect: String, Codable, Sendable {
     case machineGunBarrage, mortarBarrage, messengerPigeons, gasAttack, threeOnAMatch
     case physician, stretcherBearer, handGrenade, lice, buttAndBayonet, returnFire, improvedLogistics
+    case battleFury
 
     /// Cards that need a unit chosen as their target when played.
     public var targetsUnit: Bool { self == .threeOnAMatch || self == .physician || self == .stretcherBearer }
@@ -70,7 +73,8 @@ public enum CombatLibrary {
      {"id":"lice","name":"Lice","text":"The target of one of your attacks cannot ignore flags.","hqCost":1,"copies":1,"timing":"beforeOwnCombat","effect":"lice"},
      {"id":"butt_and_bayonet","name":"Butt & Bayonet","text":"After an enemy close combat, if your unit is neither eliminated nor forced back, it battles back with 1 extra die.","hqCost":1,"copies":5,"timing":"afterEnemyCloseCombat","effect":"buttAndBayonet"},
      {"id":"return_fire","name":"Return Fire","text":"After enemy ranged fire, if your unit is neither eliminated nor forced back and not adjacent to an enemy, it fires back with 2 extra dice.","hqCost":1,"copies":2,"timing":"afterEnemyRangedCombat","effect":"returnFire"},
-     {"id":"improved_logistics","name":"Improved Logistics","text":"When you take HQ at the end of your turn, take 4 instead of 2.","hqCost":0,"copies":1,"timing":"endOfTurn","effect":"improvedLogistics"}
+     {"id":"improved_logistics","name":"Improved Logistics","text":"When you take HQ at the end of your turn, take 4 instead of 2.","hqCost":0,"copies":1,"timing":"endOfTurn","effect":"improvedLogistics"},
+     {"id":"battle_fury","name":"Battle Fury","text":"After one of your infantry units eliminates or forces back the enemy in close combat, it gains ground and may close combat once more.","hqCost":1,"copies":2,"timing":"afterOwnCloseCombat","effect":"battleFury"}
     ]
     """#
 

@@ -1,0 +1,266 @@
+import SwiftUI
+import AppKit
+import GameCore
+
+/// Choose a battle: the scenario book on the left, briefing, map and starting assets on the right.
+struct ScenarioSelectView: View {
+    var onStart: (GameViewModel) -> Void
+    var onBack: () -> Void
+
+    @State private var scenarios: [ScenarioDefinition] = ScenarioLibrary.all()
+    @State private var selection: Int = 0
+    @AppStorage("select.mode") private var hotseat = false
+    @AppStorage("select.side") private var playGerman = false
+
+    private var current: ScenarioDefinition? { scenarios.indices.contains(selection) ? scenarios[selection] : nil }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            list
+                .frame(width: 330)
+                .background(Color.black.opacity(0.55))
+            Rectangle().fill(Color.black.opacity(0.6)).frame(width: 1)
+            if let s = current {
+                ScrollView { detail(s).padding(24) }
+            } else {
+                Spacer()
+            }
+        }
+        .background(Color(red: 0.07, green: 0.08, blue: 0.07))
+        .onExitCommand { onBack() }
+    }
+
+    // MARK: List
+
+    private var groups: [(String, [Int])] {
+        var order: [String] = []
+        var map: [String: [Int]] = [:]
+        for (i, s) in scenarios.enumerated() {
+            let g = s.campaign ?? "Demonstration"
+            if map[g] == nil { order.append(g) }
+            map[g, default: []].append(i)
+        }
+        return order.map { ($0, map[$0]!) }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button { onBack() } label: { Label("Menu", systemImage: "chevron.left") }
+                    .buttonStyle(.plain).foregroundStyle(Palette.dim)
+                Spacer()
+                Menu {
+                    Button("Import scenario files…") {
+                        _ = ScenarioLibrary.importWithPanel()
+                        scenarios = ScenarioLibrary.all()
+                    }
+                    Button("Open scenarios folder") { ScenarioLibrary.revealFolder() }
+                    Button("Reload") { scenarios = ScenarioLibrary.all() }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuIndicator(.hidden).fixedSize()
+            }
+            .padding(14)
+            Text("CHOOSE A BATTLE").font(Palette.title(22)).foregroundStyle(Palette.accent).padding(.horizontal, 14)
+            Text("\(scenarios.count) scenario\(scenarios.count == 1 ? "" : "s")").font(Palette.body(11)).foregroundStyle(Palette.dim)
+                .padding(.horizontal, 14).padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(groups, id: \.0) { group in
+                        Text(group.0.uppercased()).font(Palette.title(11)).foregroundStyle(Palette.dim)
+                            .padding(.top, 10).padding(.horizontal, 14)
+                        ForEach(group.1, id: \.self) { i in row(i) }
+                    }
+                    if scenarios.count == 1 {
+                        Text("Only the demonstration is installed. Put scenario files in ~/TheGreatWar/LocalContent/Scenarios or import them from the … menu.")
+                            .font(Palette.body(11)).foregroundStyle(Palette.dim).padding(14)
+                    }
+                    ForEach(ScenarioLibrary.loadErrors, id: \.self) {
+                        Text("⚠ \($0)").font(Palette.body(10)).foregroundStyle(.orange).padding(.horizontal, 14)
+                    }
+                }
+                .padding(.bottom, 20)
+            }
+        }
+    }
+
+    private func row(_ i: Int) -> some View {
+        let s = scenarios[i]
+        let on = i == selection
+        return Button { selection = i } label: {
+            HStack(spacing: 10) {
+                Text(s.number.map { "\($0)" } ?? "★")
+                    .font(Palette.title(13)).foregroundStyle(on ? Color.black : Palette.accent)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(on ? Palette.accent : Color.white.opacity(0.06)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(s.name).font(Palette.title(13)).foregroundStyle(Palette.text).lineLimit(2)
+                    if let d = s.date { Text(d).font(Palette.body(10)).foregroundStyle(Palette.dim) }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(on ? Palette.accent.opacity(0.14) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Detail
+
+    private func detail(_ s: ScenarioDefinition) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(s.name.uppercased()).font(Palette.title(26)).foregroundStyle(Palette.accent)
+                Text([s.campaign, s.date].compactMap { $0 }.joined(separator: " · ")).font(Palette.body(13)).foregroundStyle(Palette.dim)
+            }
+            HStack(alignment: .top, spacing: 20) {
+                ScenarioMapPreview(scenario: s)
+                    .frame(width: 430, height: 360)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.accent.opacity(0.4)))
+                VStack(alignment: .leading, spacing: 12) {
+                    assets(s, .german)
+                    assets(s, .british)
+                    Text("Victory: \(s.medalsToWin) medals").font(Palette.title(14)).foregroundStyle(Palette.text)
+                }
+                .frame(minWidth: 220, alignment: .leading)
+            }
+            Text(s.introduction).font(Palette.body(14)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+            section("Victory conditions", s.objectives)
+            section("Special rules", s.specialRules ?? [])
+            if let src = s.source {
+                Text(src).font(Palette.body(10)).foregroundStyle(Palette.dim)
+            }
+            Divider().overlay(Palette.accent.opacity(0.3))
+            controls(s)
+        }
+        .frame(maxWidth: 900, alignment: .leading)
+    }
+
+    private func sideName(_ s: ScenarioDefinition, _ side: Side) -> String {
+        side == .british ? (s.britishName ?? "British") : "German"
+    }
+
+    private func assets(_ s: ScenarioDefinition, _ side: Side) -> some View {
+        let a = s.assets(side)
+        let first = s.rollForFirstPlayer == true ? false : s.firstSide == side
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                SideEmblem(side: side, height: 13)
+                Text(sideName(s, side).uppercased()).font(Palette.title(13)).foregroundStyle(Palette.side(side))
+                if first { Text("MOVES FIRST").font(Palette.title(9)).foregroundStyle(Color.black)
+                    .padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(Palette.accent)) }
+            }
+            Text("Command cards \(a.commandCards) · Combat cards \(a.combatCards)").font(Palette.body(12)).foregroundStyle(Palette.text)
+            Text("HQ tokens \(a.hq) · Reserve artillery \(a.artillery)").font(Palette.body(12)).foregroundStyle(Palette.text)
+        }
+    }
+
+    private func section(_ title: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !lines.isEmpty {
+                Text(title.uppercased()).font(Palette.title(11)).foregroundStyle(Palette.dim)
+                ForEach(lines, id: \.self) {
+                    Text("• \($0)").font(Palette.body(13)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func controls(_ s: ScenarioDefinition) -> some View {
+        HStack(spacing: 16) {
+            Picker("", selection: $hotseat) {
+                Text("Against the computer").tag(false)
+                Text("Two players (hotseat)").tag(true)
+            }
+            .pickerStyle(.segmented).frame(width: 330)
+            if !hotseat {
+                Picker("Command", selection: $playGerman) {
+                    Text(sideName(s, .british)).tag(false)
+                    Text("German").tag(true)
+                }
+                .pickerStyle(.segmented).frame(width: 200)
+            }
+            Spacer()
+            Button {
+                onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: s,
+                                      humanSide: playGerman && !hotseat ? .german : .british))
+            } label: {
+                Text("TO BATTLE").font(Palette.title(16)).padding(.horizontal, 18).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            .keyboardShortcut(.return, modifiers: [])
+        }
+    }
+}
+
+/// A small top-down drawing of a scenario map: terrain, wire, craters, objectives and units.
+struct ScenarioMapPreview: View {
+    let scenario: ScenarioDefinition
+
+    var body: some View {
+        Canvas { ctx, size in
+            let map = scenario.makeMap()
+            let cols = CGFloat(map.width) + 0.5
+            let rows = CGFloat(map.height - 1) * 0.75 + 1
+            let w = min(size.width / cols, size.height / (rows * 2 / sqrt(3)))   // hex width
+            let r = w / sqrt(3)                                                   // hex radius
+            let ox = (size.width - cols * w) / 2 + w / 2
+            let oy = (size.height - rows * 2 * r) / 2 + r
+            func centre(_ c: HexCoord) -> CGPoint {
+                CGPoint(x: ox + w * (CGFloat(c.col) + (c.row & 1 == 1 ? 0.5 : 0)), y: oy + r * 1.5 * CGFloat(c.row))
+            }
+            func hex(_ p: CGPoint, _ rad: CGFloat) -> Path {
+                var path = Path()
+                for i in 0..<6 {
+                    let a = CGFloat.pi / 180 * (60 * CGFloat(i) - 30)
+                    let q = CGPoint(x: p.x + rad * cos(a), y: p.y + rad * sin(a))
+                    if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
+                }
+                path.closeSubpath()
+                return path
+            }
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.12, green: 0.13, blue: 0.10)))
+            for c in map.allCoords {
+                let t = map.terrain(at: c)
+                ctx.fill(hex(centre(c), r * 0.98), with: .color(Color(nsColor: Palette.terrainFill(t))))
+                ctx.stroke(hex(centre(c), r), with: .color(.black.opacity(0.25)), lineWidth: 0.5)
+                let p = centre(c)
+                if t == .trench || t == .communicationTrench {
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - r * 0.55, y: p.y - r * 0.15, width: r * 1.1, height: r * 0.3)),
+                             with: .color(Color(red: 0.18, green: 0.13, blue: 0.08)))
+                }
+                if map.hasWire(c) {
+                    var z = Path()
+                    z.move(to: CGPoint(x: p.x - r * 0.6, y: p.y))
+                    for k in 1...6 { z.addLine(to: CGPoint(x: p.x - r * 0.6 + r * 0.2 * CGFloat(k), y: p.y + (k % 2 == 0 ? -r * 0.2 : r * 0.2))) }
+                    ctx.stroke(z, with: .color(.black.opacity(0.8)), lineWidth: 1)
+                }
+                if map.hasCrater(c) {
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - r * 0.3, y: p.y - r * 0.22, width: r * 0.6, height: r * 0.44)),
+                             with: .color(Color(red: 0.2, green: 0.15, blue: 0.1)))
+                }
+            }
+            // Objectives.
+            for o in scenario.allMedalObjectives {
+                for h in o.hexes {
+                    ctx.stroke(hex(centre(h), r * 0.82), with: .color(Color(red: 0.95, green: 0.82, blue: 0.4).opacity(0.85)), lineWidth: 1.2)
+                }
+            }
+            // Units.
+            for u in scenario.units {
+                let p = centre(HexCoord(u.col, u.row))
+                let box = CGRect(x: p.x - r * 0.42, y: p.y - r * 0.42, width: r * 0.84, height: r * 0.84)
+                ctx.fill(Path(roundedRect: box, cornerRadius: 2),
+                         with: .color(u.side == .british ? Color(red: 0.78, green: 0.15, blue: 0.15) : Color(white: 0.12)))
+                let tag: String
+                switch u.kind {
+                case .infantry: tag = (u.bomber ?? false) ? "B" : "R"
+                case .machineGun: tag = "MG"
+                case .mortar: tag = "MT"
+                }
+                ctx.draw(Text(tag).font(.system(size: r * 0.5, weight: .heavy)).foregroundColor(.white), at: p)
+            }
+        }
+    }
+}

@@ -4,6 +4,7 @@ import GameCore
 
 struct MainMenuView: View {
     var onStart: (GameViewModel) -> Void
+    var onChooseBattle: () -> Void
     @State private var showHowTo = false
 
     var body: some View {
@@ -17,10 +18,10 @@ struct MainMenuView: View {
                     menuButton("Continue Battle", enabled: GameViewModel.loadAutosave() != nil) {
                         if let s = GameViewModel.loadAutosave() { onStart(GameViewModel(mode: .vsAI, restoring: s)) }
                     }
-                    menuButton("New Battle (vs AI)") { onStart(GameViewModel(mode: .vsAI)) }
-                    menuButton("Local Multiplayer (Hotseat)") { onStart(GameViewModel(mode: .hotseat)) }
+                    menuButton("Choose a Battle") { UserDefaults.standard.set(false, forKey: "select.mode"); onChooseBattle() }
+                    menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
+                    menuButton("Quick Battle (Ridge 104 vs AI)") { onStart(GameViewModel(mode: .vsAI)) }
                     menuButton("Historical Campaign", enabled: false) {}
-                    menuButton("Skirmish", enabled: false) {}
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }
                     menuButton("Card Pictures…") { CardArt.shared.exportTemplate() }
@@ -70,7 +71,7 @@ struct HowToPlayView: View {
                 Text("2. Click an eligible (gold-ringed) unit in an activated sector.")
                 Text("3. Click a green hex to move. Infantry move 2 hexes, or move 1 and still battle. A unit next to an enemy must close-combat it.")
                 Text("4. Click a red hex to attack. Close combat rolls 3 dice; ranged fire 2 / 1 / 1 at range 2 / 3 / 4. Terrain lets defenders ignore some Soldier and Flag symbols. Hover a target for exact odds.")
-                Text("5. Press End Turn (⌘↩). You draw back up to your hand size.")
+                Text("5. Press End Turn (⌘↩): draw a combat card or take 2 HQ. Reserve artillery (⌘A) costs HQ per targeting die and fires before any unit battles.")
                 Text("Destroy enemy units to earn Victory Medals. Scroll to pan, pinch to zoom, G toggles the grid.")
             }.font(Palette.body(13))
             Text("Rules follow the published system where verified; open items are listed in RULES_IMPLEMENTATION.md.")

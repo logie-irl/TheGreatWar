@@ -19,17 +19,29 @@ final class HexTests: XCTestCase {
         for (p, q) in zip(l, l.dropFirst()) { XCTAssertEqual(p.distance(to: q), 1) }
     }
 
-    func testSectorOverlap() {
-        // 12 wide: left 0-4, centre 3-8, right 7-11
-        XCTAssertTrue(Sector.left.contains(col: 4, mapWidth: 12))
-        XCTAssertTrue(Sector.centre.contains(col: 4, mapWidth: 12))
-        XCTAssertFalse(Sector.right.contains(col: 4, mapWidth: 12))
-        XCTAssertTrue(Sector.right.contains(col: 7, mapWidth: 12))
-        XCTAssertTrue(Sector.centre.contains(col: 7, mapWidth: 12))
-        // The top player's left flank is the bottom player's right flank.
-        XCTAssertTrue(Sector.left.contains(col: 11, mapWidth: 12, for: .german))
-        XCTAssertFalse(Sector.left.contains(col: 0, mapWidth: 12, for: .german))
-        XCTAssertTrue(Sector.left.contains(col: 0, mapWidth: 12, for: .british))
+    func testSectionsFollowTheBoardLines() {
+        // Full rows split 0-3 | 4-7 | 8-11; offset rows share hexes 3 and 7.
+        XCTAssertTrue(Sector.left.contains(HexCoord(3, 0), mapWidth: 12))
+        XCTAssertFalse(Sector.centre.contains(HexCoord(3, 0), mapWidth: 12))
+        XCTAssertTrue(Sector.centre.contains(HexCoord(4, 0), mapWidth: 12))
+        XCTAssertTrue(Sector.right.contains(HexCoord(8, 0), mapWidth: 12))
+        XCTAssertTrue(Sector.left.contains(HexCoord(3, 1), mapWidth: 12))
+        XCTAssertTrue(Sector.centre.contains(HexCoord(3, 1), mapWidth: 12))
+        XCTAssertTrue(Sector.centre.contains(HexCoord(7, 1), mapWidth: 12))
+        XCTAssertTrue(Sector.right.contains(HexCoord(7, 1), mapWidth: 12))
+        XCTAssertFalse(Sector.right.contains(HexCoord(6, 1), mapWidth: 12))
+        // The top player's left section is the bottom player's right section.
+        XCTAssertTrue(Sector.left.contains(HexCoord(11, 0), mapWidth: 12, for: .german))
+        XCTAssertFalse(Sector.left.contains(HexCoord(0, 0), mapWidth: 12, for: .german))
+        XCTAssertTrue(Sector.left.contains(HexCoord(0, 0), mapWidth: 12, for: .british))
+    }
+
+    func testOddRowsHaveElevenHexes() {
+        let m = BattleMap(width: 12, height: 11, cells: Array(repeating: .open, count: 132))
+        XCTAssertTrue(m.contains(HexCoord(11, 0)))
+        XCTAssertFalse(m.contains(HexCoord(11, 1)), "the right half-hex of an offset row is not playable")
+        XCTAssertTrue(m.contains(HexCoord(10, 1)))
+        XCTAssertEqual(m.allCoords.count, 6 * 12 + 5 * 11)
     }
 }
 
@@ -258,10 +270,8 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(CardLibrary.makeDeck(from: CardLibrary.standard).count, 40)
     }
 
-    func testGainingGroundAndBattleFury() throws {
-        var exercised = false
+    func testGainingGroundWithoutCardGivesNoBonusAttack() throws {
         for seed in UInt64(1)...200 {
-            // British at (5,5) attacks a 1-figure German at (5,4); another German waits at (5,3).
             var s = newGame([inf(.british, 5, 5), inf(.german, 5, 4, 1), inf(.german, 5, 3)], seed: seed)
             try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
             try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
@@ -270,19 +280,35 @@ final class EngineTests: XCTestCase {
             XCTAssertTrue(GameEngine.attackOptions(for: 1, in: s).isEmpty, "no attacks while the offer is open")
             try GameEngine.apply(.advance(unitID: 1), to: &s)
             XCTAssertEqual(s.unit(1)?.position, HexCoord(5, 4))
-            let fury = GameEngine.attackOptions(for: 1, in: s)
-            XCTAssertEqual(fury.map(\.targetID), [3])
-            XCTAssertTrue(fury.allSatisfy(\.isClose))
+            XCTAssertTrue(GameEngine.attackOptions(for: 1, in: s).isEmpty, "a bonus close combat needs the Battle Fury card")
+            return
+        }
+        XCTFail("no elimination in 200 seeds")
+    }
+
+    func testBattleFuryCardGivesOneBonusCloseCombat() throws {
+        let fury = CombatLibrary.makeDeck(from: CombatLibrary.standard.filter { $0.id == "battle_fury" })[0]
+        for seed in UInt64(1)...200 {
+            var s = newGame([inf(.british, 5, 5), inf(.german, 5, 4, 1), inf(.german, 5, 3)], seed: seed)
+            s.combatHands[.british] = [fury]
+            s.hq[.british] = 1
+            try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
+            try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            guard s.unit(2) == nil else { continue }
+            try GameEngine.apply(.advanceWithFury(unitID: 1, cardID: fury.id), to: &s)
+            XCTAssertEqual(s.hqCount(.british), 0)
+            let bonus = GameEngine.attackOptions(for: 1, in: s)
+            XCTAssertEqual(bonus.map(\.targetID), [3])
+            XCTAssertTrue(bonus.allSatisfy(\.isClose))
             try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s)
             if let pa = s.pendingAdvance {
                 XCTAssertFalse(pa.battleFury, "only one Battle Fury")
                 try GameEngine.apply(.holdGround, to: &s)
             }
             XCTAssertThrowsError(try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s))
-            exercised = true
-            break
+            return
         }
-        XCTAssertTrue(exercised)
+        XCTFail("no elimination in 200 seeds")
     }
 
     func testAdvanceOfferLapsesOnOtherCommand() throws {
@@ -429,7 +455,8 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(s.hand(.british).count, 4)
         XCTAssertEqual(s.activeSide, .german)
         XCTAssertEqual(s.phase, .playCard)
-        XCTAssertEqual(s.discards[.british]?.count, 1)
+        XCTAssertEqual(s.hand(.british).count + s.hand(.german).count + s.commandDeck.count + s.commandDiscard.count, 8,
+                       "one shared deck: every card is in a hand, the deck or the discard pile")
         try GameEngine.apply(.playCard(s.hand(.german)[0].id), to: &s)
         try GameEngine.apply(.endTurn, to: &s)
         XCTAssertEqual(s.turn, 2)

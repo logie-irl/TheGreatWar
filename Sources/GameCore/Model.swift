@@ -103,7 +103,9 @@ public extension UnitKind {
 public struct PendingAdvance: Codable, Sendable, Equatable {
     public let unitID: Int
     public let to: HexCoord
-    public let battleFury: Bool   // advancing grants one bonus close combat
+    /// The unit may play a Battle Fury combat card with this advance for one bonus close combat
+    /// (infantry only; a bonus close combat cannot earn another).
+    public let battleFury: Bool
 }
 
 public struct BattleUnit: Codable, Identifiable, Sendable {
@@ -112,8 +114,31 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     public let kind: UnitKind
     public var position: HexCoord
     public var strength: Int
+    /// Special Personnel Bomber attached (infantry only): +1 die in close combat, and Deadly
+    /// sides also hit at range 2. The figure is not removed for losses; it falls with the unit.
+    public var bomber: Bool = false
 
-    public var name: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name) #\(id)" }
+    public init(id: Int, side: Side, kind: UnitKind, position: HexCoord, strength: Int, bomber: Bool = false) {
+        self.id = id
+        self.side = side
+        self.kind = kind
+        self.position = position
+        self.strength = strength
+        self.bomber = bomber
+    }
+
+    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        side = try c.decode(Side.self, forKey: .side)
+        kind = try c.decode(UnitKind.self, forKey: .kind)
+        position = try c.decode(HexCoord.self, forKey: .position)
+        strength = try c.decode(Int.self, forKey: .strength)
+        bomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
+    }
+
+    public var name: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)" }
 }
 
 // MARK: - Cards
@@ -201,6 +226,14 @@ public enum Command: Codable, Sendable, Equatable {
     case react(cardID: String)                                        // Butt & Bayonet / Return Fire
     case declineReaction
     case endTurnChoosing(EndTurnChoice)
+    case artillery(target: HexCoord, dice: Int)                       // order the reserve artillery
+    case clearWire(unitID: Int)                                       // infantry removes wire instead of battling
+    case shellWire(unitID: Int, hex: HexCoord)                        // mortar fires on a wire hex
+    case exitBattlefield(unitID: Int)                                 // breakthrough off the enemy baseline
+    case advanceWithFury(unitID: Int, cardID: String)                 // gain ground and play Battle Fury
+    case keepCommandCard(String)                                      // Recon: keep one of the two drawn
+    case takeTimePressureMedal                                        // Recon under Time Pressure: medal instead
+    case placeBomber(unitID: Int)                                     // scenario set-up
     case advance(unitID: Int)      // accept Gaining Ground
     case holdGround                // decline Gaining Ground
     case endTurn
@@ -230,6 +263,16 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case unitRecovered(id: Int, figures: Int)
     case unitRemoved(id: Int)
     case reactionOffered(side: Side, defender: Int)
+    case artilleryFired(side: Side, target: HexCoord, targeting: [Int], onTarget: Int)
+    case shellsLanded(hex: HexCoord, faces: [Int], onTarget: Bool)
+    case craterCreated(hex: HexCoord)
+    case wireRemoved(hex: HexCoord)
+    case unitExited(id: Int, side: Side)
+    case medalAwarded(side: Side, reason: String)
+    case noMansLandShelled(side: Side, craters: [HexCoord])
+    case bomberPlaced(id: Int)
+    case reconDraw(side: Side)
+    case firstPlayerRolled(british: Int, german: Int, first: Side)
 
     public var description: String {
         switch self {
@@ -254,6 +297,18 @@ public enum GameEvent: Codable, Sendable, Equatable {
         case .unitRecovered(let id, let n): return "Unit #\(id) recovers \(n) figure(s)."
         case .unitRemoved(let id): return "Unit #\(id) is carried from the field."
         case .reactionOffered(let s, let d): return "\(s.displayName) may respond with unit #\(d)."
+        case .artilleryFired(let s, let t, let dice, let on):
+            return "\(s.displayName) reserve artillery fires on (\(t.col),\(t.row)): targeting dice \(dice.map(String.init).joined(separator: " "))\(on > 0 ? ", \(on) on target" : "")."
+        case .shellsLanded(let h, let f, let on):
+            return "Shells \(on ? "on target" : "land") at (\(h.col),\(h.row)): \(f.map { DieFace(roll: $0).symbol }.joined(separator: " "))"
+        case .craterCreated(let h): return "A shell crater opens at (\(h.col),\(h.row))."
+        case .wireRemoved(let h): return "Wire cleared at (\(h.col),\(h.row))."
+        case .unitExited(let id, let s): return "Unit #\(id) breaks through off the enemy baseline (+1 medal to \(s.displayName))."
+        case .medalAwarded(let s, let why): return "\(s.displayName) gains a medal: \(why)."
+        case .noMansLandShelled(let s, let c): return "\(s.displayName) shells No-Man's-Land: \(c.count) crater(s)."
+        case .bomberPlaced(let id): return "A Bomber joins unit #\(id)."
+        case .reconDraw(let s): return "\(s.displayName) draws two command cards and keeps one (Recon)."
+        case .firstPlayerRolled(let b, let g, let f): return "Roll for the first move: British \(b), German \(g). \(f.displayName) moves first."
         case .turnEnded(let s): return "\(s.displayName) ends their turn."
         case .gameWon(let s): return "\(s.displayName) win the battle!"
         }
@@ -265,6 +320,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
     case notYourUnit, cannotOrder, illegalMove, illegalTarget, noLineOfSight
     case alreadyAttacked, movedTooFar, alreadyMoved, mustCloseCombat, battleStarted, noAdvance
     case notInHand, notEnoughHQ, wrongTiming, combatCardAlreadyPlayed, invalidTarget, reactionPending, noReaction, handFull
+    case noArtillery, artilleryAlreadyFired, notInSection, noWire, notOnBaseline, choicePending, setupPending
 
     public var errorDescription: String? {
         switch self {
@@ -291,6 +347,13 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .reactionPending: return "Waiting for the defender to respond."
         case .noReaction: return "There is nothing to respond to."
         case .handFull: return "Your combat card hand is full."
+        case .noArtillery: return "The reserve artillery cannot be ordered with this card, or there is no HQ to spend."
+        case .artilleryAlreadyFired: return "The reserve artillery has already fired this turn (it always fires first)."
+        case .notInSection: return "That hex is not in a section this card orders."
+        case .noWire: return "There is no wire there."
+        case .notOnBaseline: return "Only a unit on the enemy baseline can break through."
+        case .choicePending: return "Choose which command card to keep first."
+        case .setupPending: return "Finish placing the Bombers first."
         }
     }
 }

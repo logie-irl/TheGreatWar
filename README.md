@@ -35,6 +35,12 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 - **Controls:** scroll to pan, pinch to zoom, G toggles the grid, Esc deselects, ⌘[ and ⌘] collapse the sidebars.
 - The game autosaves after every turn to `~/Library/Application Support/TheGreatWar/autosave.json`. Use *Continue Battle* to resume.
 
+## Scenarios
+**Choose a Battle** in the main menu lists every scenario found on this Mac, with a map preview, the briefing, each side's starting assets and the victory conditions. Pick your side (or two-player hotseat) and press **To Battle**.
+
+- The original demo, *Ridge 104*, is built in.
+- Scenarios transcribed from your own rulebook are personal content and are **not in the repository**. The app reads them from `~/TheGreatWar/LocalContent/Scenarios/` (git-ignored) and from `~/Library/Application Support/TheGreatWar/Scenarios/`. Use **… → Import scenario files** on the battle screen to add more.
+
 ## Using pictures of your own cards
 The game can show photos or scans of your own physical cards in place of the drawn placeholders.
 1. In the main menu, choose **Card Pictures…**. This opens `~/Library/Application Support/TheGreatWar/CardArt/` and writes `cards.template.json` there.

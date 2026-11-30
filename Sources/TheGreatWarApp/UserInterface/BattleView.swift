@@ -9,6 +9,7 @@ struct BattleView: View {
     @AppStorage("panel.sidebar") private var sidebarOpen = true
     @AppStorage("panel.hand") private var showHand = true
     @AppStorage("panel.combat") private var showCombat = true
+    @AppStorage("panel.artillery") private var showArtillery = true
     @AppStorage("sound.enabled") private var soundOn = true
     @AppStorage("sound.volume") private var soundVolume = 0.8
     @AppStorage("panel.unit") private var showUnit = true
@@ -108,6 +109,8 @@ struct BattleView: View {
                     if let b = vm.cardBanner { cardBannerView(b) }
                     if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }
                     if let r = vm.reactionOffer { VStack { Spacer(); reactionPrompt(r) } }
+                    if let b = vm.bomberPlacement { VStack { bomberPrompt(b); Spacer() } }
+                    if !vm.reconChoice.isEmpty { reconOverlay }
                     if vm.awaitingEnemyReaction {
                         VStack { Spacer(); Text("Enemy deciding whether to answer…").font(Palette.body(12)).foregroundStyle(Palette.text)
                             .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Color.black.opacity(0.7))).padding(.bottom, 52) }
@@ -170,7 +173,7 @@ struct BattleView: View {
             Label("Turn \(vm.state.turn)", systemImage: "clock").help("Current turn")
             HStack(spacing: 6) {
                 SideEmblem(side: vm.state.activeSide, height: 12)
-                Text(vm.state.activeSide.displayName)
+                Text(vm.sideName(vm.state.activeSide))
             }.help("Active player")
             if vm.aiThinking { ProgressView().controlSize(.small) }
             Spacer()
@@ -222,7 +225,7 @@ struct BattleView: View {
                 }
             }
         }
-        .help("\(side.displayName): \(vm.state.medalCount(side)) of \(vm.state.rules.medalsToWin) Victory Medals — \(max(0, vm.state.medalCount(side) - vm.objectiveMedals(side))) for units wiped out (medal), \(vm.objectiveMedals(side)) for objectives held (star). A unit only gives a medal when its last figure falls.")
+        .help("\(vm.sideName(side)): \(vm.state.medalCount(side)) of \(vm.state.rules.medalsToWin) Victory Medals — \(max(0, vm.state.medalCount(side) - vm.objectiveMedals(side))) for units wiped out (medal), \(vm.objectiveMedals(side)) for objectives held (star). A unit only gives a medal when its last figure falls.")
         .accessibilityElement(children: .combine)
     }
 
@@ -240,10 +243,25 @@ struct BattleView: View {
                     }
                     collapsible("Command cards", isOpen: $showHand) { handSection }
                     collapsible("Combat cards · \(vm.state.hqCount(vm.mode == .vsAI ? vm.humanSide : vm.state.activeSide)) HQ", isOpen: $showCombat) { combatSection }
+                    if vm.artilleryStrength > 0 || vm.state.scenarioRules.artilleryStrength(vm.viewingSide) > 0 {
+                        collapsible("Reserve artillery", isOpen: $showArtillery) { artillerySection }
+                    }
                     collapsible("Unit & terrain", isOpen: $showUnit) { unitSection }
                     collapsible("Objectives", isOpen: $showObjectives) {
                         ForEach(vm.scenario.objectives, id: \.self) {
                             Text("• \($0)").font(Palette.body(12)).foregroundStyle(Palette.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(Array(vm.state.objectives.enumerated()), id: \.offset) { i, o in
+                            HStack(spacing: 6) {
+                                if let h = vm.state.objectiveHolders[i] { SideEmblem(side: h, height: 10) }
+                                else { Image(systemName: "circle.dotted").font(.system(size: 10)).foregroundStyle(Palette.dim) }
+                                Text("\(o.name) — \(o.value) medal\(o.value == 1 ? "" : "s")\(vm.state.objectiveHolders[i].map { ", held by \(vm.sideName($0))" } ?? "")")
+                                    .font(Palette.body(11)).foregroundStyle(Palette.dim)
+                            }
+                        }
+                        ForEach(vm.scenario.specialRules ?? [], id: \.self) {
+                            Text("▸ \($0)").font(Palette.body(11)).foregroundStyle(Palette.accent.opacity(0.85))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -309,7 +327,7 @@ struct BattleView: View {
                     RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .frame(width: CardFace.size.width * 0.68, height: CardFace.size.height * 0.68)
                 }
-                Text("Deck \(vm.state.decks[vm.viewingSide]?.count ?? 0)\nDiscard \(vm.state.discards[vm.viewingSide]?.count ?? 0)")
+                Text("Deck \(vm.state.commandDeck.count)\nDiscard \(vm.state.commandDiscard.count)")
                     .font(Palette.body(10)).foregroundStyle(Palette.dim)
             }
         }
@@ -333,6 +351,34 @@ struct BattleView: View {
             }
             Text("Deck \(vm.state.combatDeck.count) · Discard \(vm.state.combatDiscard.count) · hand limit \(vm.state.rules.combatHandLimit)")
                 .font(Palette.body(10)).foregroundStyle(Palette.dim)
+        }
+    }
+
+    /// Reserve artillery: strength, the Observation Advantage, dice to buy and the fire button.
+    private var artillerySection: some View {
+        let side = vm.state.activeSide
+        let free = GameEngine.freeTargetingDice(for: side, in: vm.state)
+        return VStack(alignment: .leading, spacing: 6) {
+            statRow("Battery strength", "\(vm.artilleryStrength) dice max")
+            if let o = vm.state.scenarioRules.observation {
+                statRow("Observation (\(o.name))", vm.observationSide.map { vm.sideName($0) } ?? "No one")
+            }
+            if vm.artilleryMode {
+                Stepper(value: $vm.artilleryDice, in: 1...max(1, vm.maxArtilleryDice)) {
+                    Text("Targeting dice: \(vm.artilleryDice) · costs \(max(0, vm.artilleryDice - free)) HQ")
+                        .font(Palette.body(12)).foregroundStyle(Palette.text)
+                }
+            }
+            Button { vm.toggleArtillery() } label: {
+                Label(vm.artilleryMode ? "Cancel artillery" : "Order artillery (A)", systemImage: "scope")
+                    .frame(maxWidth: .infinity)
+            }
+            .keyboardShortcut("a", modifiers: [.command])
+            .disabled(vm.artilleryBlocker != nil && !vm.artilleryMode)
+            .help(vm.artilleryBlocker ?? "Uses one order from your card, in the target's section. Fires before any unit battles.")
+            if let why = vm.artilleryBlocker, !vm.artilleryMode, vm.isHumanTurn, vm.state.phase == .act {
+                Text(why).font(Palette.body(10)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -370,19 +416,30 @@ struct BattleView: View {
                     Text(vm.moves.isEmpty ? "No moves available" : "\(vm.moves.count) hexes reachable (green)")
                         .font(Palette.body(12)).foregroundStyle(Palette.dim)
                     ForEach(vm.attacks, id: \.self) { p in attackCard(p) }
+                    if GameEngine.canClearWire(u.id, in: vm.state) {
+                        Button { vm.clearWire() } label: { Label("Clear the wire (instead of battling)", systemImage: "scissors").frame(maxWidth: .infinity) }
+                    }
+                    if !GameEngine.wireTargets(for: u.id, in: vm.state).isEmpty {
+                        Text("Red wire hexes can be shelled: a Burst blows the wire away.").font(Palette.body(11)).foregroundStyle(Palette.dim)
+                    }
+                    if GameEngine.canExit(u.id, in: vm.state) {
+                        Button { vm.exitBattlefield() } label: { Label("Break through — exit for a medal", systemImage: "arrow.up.forward.circle").frame(maxWidth: .infinity) }
+                            .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+                    }
                 } else {
                     Text("No unit selected").foregroundStyle(Palette.dim).font(Palette.body(13))
                 }
                 if let h = vm.hoveredHex {
                     sectionTitle("Terrain")
-                    let t = vm.state.map.terrain(at: h)
-                    Text(t.displayName).font(Palette.title(14)).foregroundStyle(Palette.text)
-                    statRow("Movement", t.rules.stopsMovement ? "Stops on entry" : "No limit")
-                    statRow("Ignores (ranged)", "\(t.rules.ignoreSoldiersRanged) soldier · \(t.rules.ignoreFlagsRanged) flag")
-                    statRow("Ignores (close)", "\(t.rules.ignoreSoldiersClose) soldier · \(t.rules.ignoreFlagsClose) flag")
-                    statRow("Blocks sight", t.rules.blocksLOS ? "Yes" : "No")
-                    if let o = vm.state.objectives.first(where: { $0.coord == h }) {
-                        statRow("Objective", o.name + (o.permanent ? " (permanent)" : " (temporary)"))
+                    let r = vm.state.map.rules(at: h)
+                    Text(vm.state.map.describe(h)).font(Palette.title(14)).foregroundStyle(Palette.text)
+                    statRow("Movement", r.stopsMovement ? "Stops on entry" : "No limit")
+                    statRow("Ignores (ranged)", "\(r.ignoreSoldiersRanged) soldier · \(r.ignoreFlagsRanged) flag")
+                    statRow("Ignores (close)", "\(r.ignoreSoldiersClose) soldier · \(r.ignoreFlagsClose) flag")
+                    statRow("Blocks sight", r.blocksLOS ? "Yes" : (r.elevated ? "Hill: blocks sight past it" : "No"))
+                    if vm.state.map.hasWire(h) { statRow("Wire", "Stops movement · −1 die to battle from it") }
+                    ForEach(vm.state.objectives.filter { $0.hexes.contains(h) }, id: \.name) { o in
+                        statRow("Objective", "\(o.name) · \(o.value) medal\(o.value == 1 ? "" : "s")")
                     }
                     statRow("Your sectors", vm.state.sectors(of: h, for: vm.viewingSide).map(\.rawValue.capitalized).joined(separator: " + "))
                     if let p = vm.attackPreview(on: h) {
@@ -445,13 +502,18 @@ struct BattleView: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("GAIN GROUND?").font(Palette.title(14)).foregroundStyle(Palette.accent)
-                Text(pa.battleFury ? "Advance into the green hex and make one more close combat (Battle Fury)."
-                                   : "Advance into the green hex.")
+                Text("Advance into the green hex.")
                     .font(Palette.body(12)).foregroundStyle(Palette.text)
             }
             Button("Advance") { vm.advance() }
                 .keyboardShortcut("a", modifiers: [])
                 .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            if let fury = vm.furyCard {
+                Button("Advance + Battle Fury (\(fury.hqCost) HQ)") { vm.advanceWithFury() }
+                    .keyboardShortcut("f", modifiers: [])
+                    .buttonStyle(.borderedProminent).tint(Color(red: 0.5, green: 0.12, blue: 0.1))
+                    .help("Play Battle Fury: gain ground and close combat once more.")
+            }
             Button("Hold") { vm.holdGround() }
                 .keyboardShortcut("h", modifiers: [])
         }
@@ -524,11 +586,45 @@ struct BattleView: View {
             .transition(.opacity)
     }
 
+    private func bomberPrompt(_ b: BomberPlacement) -> some View {
+        HStack(spacing: 10) {
+            SideEmblem(side: b.side, height: 14)
+            Text("SET-UP: \(vm.sideName(b.side).uppercased()) PLACE \(b.count) BOMBER\(b.count == 1 ? "" : "S")").font(Palette.title(14)).foregroundStyle(Palette.accent)
+            Text("Click an infantry unit.").font(Palette.body(12)).foregroundStyle(Palette.text)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.8)))
+        .padding(.top, 16)
+    }
+
+    /// Recon: keep one of the two drawn command cards (or take the Time Pressure medal).
+    private var reconOverlay: some View {
+        VStack(spacing: 14) {
+            Text("RECON — KEEP ONE CARD").font(Palette.title(20)).foregroundStyle(Palette.accent)
+            HStack(spacing: 22) {
+                ForEach(vm.reconChoice) { c in
+                    Button { vm.keepCommandCard(c) } label: { CardFace(card: c) }
+                        .buttonStyle(.plain)
+                        .help("Keep \(c.name)")
+                }
+            }
+            if vm.canTakeTimePressureMedal {
+                Button("Take a Victory Medal instead (time pressure)") { vm.takeTimePressureMedal() }
+                    .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+                    .help("You keep only the first card drawn.")
+            }
+        }
+        .padding(24)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.88)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.35))
+    }
+
     private func victoryBanner(_ w: Side) -> some View {
         VStack(spacing: 10) {
             SideEmblem(side: w, height: 40)
             Text("VICTORY").font(Palette.title(44)).foregroundStyle(Palette.accent)
-            Text("\(w.displayName) carries the field.").font(Palette.body(16)).foregroundStyle(Palette.text)
+            Text("The \(vm.sideName(w)) carry the field.").font(Palette.body(16)).foregroundStyle(Palette.text)
             Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
         }
         .padding(30)
@@ -542,7 +638,7 @@ struct BattleView: View {
             VStack(spacing: 14) {
                 SideEmblem(side: vm.state.activeSide, height: 36)
                 Text("PASS CONTROL").font(Palette.title(28)).foregroundStyle(Palette.accent)
-                Text("\(vm.state.activeSide.displayName) to command.").font(Palette.body(16)).foregroundStyle(Palette.text)
+                Text("\(vm.sideName(vm.state.activeSide)) to command.").font(Palette.body(16)).foregroundStyle(Palette.text)
                 Button("Reveal hand") { vm.revealHand() }.buttonStyle(.borderedProminent)
                     .keyboardShortcut(.space, modifiers: [])
             }

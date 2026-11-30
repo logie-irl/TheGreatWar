@@ -16,9 +16,20 @@ public struct UnitPlacement: Codable, Sendable {
     public var col: Int
     public var row: Int
     public var strength: Int?
+    public var bomber: Bool? = nil     // infantry unit with a Special Personnel Bomber figure
+
+    public init(side: Side, kind: UnitKind, col: Int, row: Int, strength: Int? = nil, bomber: Bool? = nil) {
+        self.side = side
+        self.kind = kind
+        self.col = col
+        self.row = row
+        self.strength = strength
+        self.bomber = bomber
+    }
 }
 
-/// A scenario as stored on disk (JSON). Original content only.
+/// A scenario as stored on disk (JSON). The built-in demo is original content; scenarios
+/// transcribed from a rulebook the user owns are loaded from a local folder and never committed.
 public struct ScenarioDefinition: Codable, Sendable {
     public var name: String
     public var introduction: String
@@ -35,10 +46,39 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var objectiveHexes: [ObjectiveHex]? = nil
     public var startingCombatCards: Int? = nil   // default 2 each
 
+    // Rulebook scenario format (all optional so older files still load).
+    public var id: String? = nil
+    public var number: Int? = nil                // order in the scenario book
+    public var campaign: String? = nil           // e.g. "Loos 1915"
+    public var date: String? = nil
+    public var source: String? = nil             // where the layout came from
+    public var british: SideAssets? = nil
+    public var german: SideAssets? = nil
+    public var wire: [HexCoord]? = nil
+    public var craters: [HexCoord]? = nil
+    public var medalObjectives: [MedalObjective]? = nil
+    public var noMansLandRows: [Int]? = nil
+    public var shellingSide: Side? = nil         // who rolls the No-Man's-Land shelling
+    public var breakthroughSide: Side? = nil
+    public var timePressureSide: Side? = nil
+    public var observation: ObservationRule? = nil
+    public var rollForFirstPlayer: Bool? = nil   // both roll 2 targeting dice; highest moves first
+    public var bomberPlacement: [BomberPlacement]? = nil
+    public var britishName: String? = nil        // e.g. "Canadian"
+    public var specialRules: [String]? = nil
+    public var labels: [MapLabel]? = nil         // place names printed on the map
+
     public static let legend: [Character: Terrain] = [
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,
-        "f": .woods, "h": .hills, "b": .building, "r": .ruins, "k": .bunker, "=": .road
+        "f": .woods, "h": .hills, "b": .building, "r": .ruins, "k": .bunker, "=": .road,
+        "m": .mineCrater, "s": .sunkenLane, "B": .fortifiedBuilding
     ]
+
+    public func assets(_ side: Side) -> SideAssets {
+        let given = side == .british ? british : german
+        return given ?? SideAssets(commandCards: handSize, combatCards: startingCombatCards ?? 2,
+                                   hq: startingHQ ?? 0, artillery: 0)
+    }
 
     public func makeMap() -> BattleMap {
         var cells: [Terrain] = []
@@ -48,8 +88,32 @@ public struct ScenarioDefinition: Codable, Sendable {
                 cells.append(c < chars.count ? (Self.legend[chars[c]] ?? .open) : .open)
             }
         }
-        return BattleMap(width: width, height: height, cells: cells)
+        var map = BattleMap(width: width, height: height, cells: cells,
+                            wire: Set(wire ?? []), craters: Set(craters ?? []))
+        // Legacy "w"/"o" tiles become tokens on countryside.
+        for c in map.allCoords {
+            switch map.terrain(at: c) {
+            case .wire: map.setTerrain(.open, at: c); map.wire.insert(c)
+            case .crater: map.setTerrain(.open, at: c); map.craters.insert(c)
+            default: break
+            }
+        }
+        return map
     }
+
+    /// All medal objectives, including the simple single-hex ones of older scenario files.
+    public var allMedalObjectives: [MedalObjective] {
+        (objectiveHexes ?? []).map {
+            MedalObjective(name: $0.name, hexes: [$0.coord], side: $0.side, kind: $0.permanent ? .permanent : .temporary)
+        } + (medalObjectives ?? [])
+    }
+}
+
+/// A place name drawn on the map (e.g. "La Boisselle").
+public struct MapLabel: Codable, Sendable, Equatable {
+    public var text: String
+    public var col: Int
+    public var row: Int
 }
 
 public enum Scenarios {
@@ -57,10 +121,10 @@ public enum Scenarios {
     /// Germans hold the top edge (row 0), British the bottom edge.
     public static let demo: ScenarioDefinition = {
         let german: [(Int, Int, UnitKind)] = [(0, 1, .infantry), (2, 1, .infantry), (3, 1, .machineGun), (6, 1, .infantry),
-                                              (7, 1, .infantry), (9, 1, .infantry), (10, 1, .infantry), (11, 1, .infantry),
+                                              (7, 1, .infantry), (9, 1, .infantry), (10, 1, .infantry), (4, 1, .infantry),
                                               (6, 0, .mortar)]
         let british: [(Int, Int, UnitKind)] = [(0, 9, .infantry), (2, 9, .infantry), (4, 9, .infantry), (5, 9, .infantry),
-                                               (6, 9, .infantry), (9, 9, .machineGun), (10, 9, .infantry), (11, 9, .infantry),
+                                               (6, 9, .infantry), (9, 9, .machineGun), (10, 9, .infantry), (8, 9, .infantry),
                                                (5, 10, .mortar)]
         return ScenarioDefinition(
             name: "Ridge 104 (Demonstration)",

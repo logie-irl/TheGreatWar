@@ -22,11 +22,11 @@ final class CombatCardTests: XCTestCase {
     }
 
     func testLibraryDecodesAndDeals() {
-        XCTAssertEqual(CombatLibrary.standard.reduce(0) { $0 + $1.copies }, 20)
+        XCTAssertEqual(CombatLibrary.standard.reduce(0) { $0 + $1.copies }, 22)
         let s = GameEngine.newGame(scenario: Scenarios.demo, seed: 4)
         XCTAssertEqual(s.combatHand(.british).count, 2)
         XCTAssertEqual(s.combatHand(.german).count, 2)
-        XCTAssertEqual(s.combatDeck.count, 16)
+        XCTAssertEqual(s.combatDeck.count, 18)
     }
 
     func testDefaultEndTurnDrawsACard() throws {
@@ -267,11 +267,13 @@ final class MedalTests: XCTestCase {
                 let events = try GameEngine.apply(c, to: &s)
                 for side in Side.allCases {
                     var expected = before[side]!
+                    func worth(_ name: String) -> Int { s.objectives.first { $0.name == name }?.value ?? 1 }
                     for e in events {
                         switch e {
                         case .unitDestroyed(_, let by) where by == side: expected += 1
-                        case .objectiveTaken(_, let t) where t == side: expected += 1
-                        case .objectiveLost(_, let t) where t == side: expected -= 1
+                        case .objectiveTaken(let n, let t) where t == side: expected += worth(n)
+                        case .objectiveLost(let n, let t) where t == side: expected -= worth(n)
+                        case .medalAwarded(let t, _) where t == side: expected += 1
                         default: break
                         }
                     }

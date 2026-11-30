@@ -18,6 +18,7 @@ extension CombatEffect {
         case .buttAndBayonet: return "shield.lefthalf.filled"
         case .returnFire: return "arrow.uturn.backward.circle.fill"
         case .improvedLogistics: return "shippingbox.fill"
+        case .battleFury: return "bolt.fill"
         }
     }
 }
@@ -31,6 +32,7 @@ extension CombatTiming {
         case .afterEnemyCloseCombat: return "ENEMY CLOSE COMBAT"
         case .afterEnemyRangedCombat: return "ENEMY RANGED FIRE"
         case .endOfTurn: return "END OF TURN"
+        case .afterOwnCloseCombat: return "AFTER YOUR CLOSE COMBAT"
         }
     }
 }

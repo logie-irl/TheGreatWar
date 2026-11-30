@@ -15,6 +15,7 @@ final class UnitNode: SKNode {
     /// Where fallen figures are left lying (the battlefield's corpse layer).
     weak var corpseLayer: SKNode?
     private var flagStaff: SKNode?
+    private var bomberFigure: SKNode?
 
     /// Formation slots (index 0 is the weapon for weapon teams).
     private static let infantrySlots: [CGPoint] = [CGPoint(x: -11, y: 7), CGPoint(x: 10, y: 8), CGPoint(x: -9, y: -9), CGPoint(x: 12, y: -8)]
@@ -73,14 +74,18 @@ final class UnitNode: SKNode {
 
         buildFigures(count: unit.strength)
         strength = unit.strength
+        setBomber(unit.bomber)
         update(unit: unit, ordered: false, eligible: false)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     private func buildFigures(count: Int) {
+        let hadBomber = bomberFigure != nil
+        bomberFigure = nil
         figuresLayer.removeAllChildren()
         figures = []
+        defer { if hadBomber { setBomber(true) } }
         let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
         // Weapons face the enemy: British fire up the board, Germans down.
         let weaponFacing: CGFloat = side == .british ? 0 : .pi
@@ -113,8 +118,32 @@ final class UnitNode: SKNode {
                                     : Palette.sideColor(side).withAlphaComponent(0.75)
     }
 
+    /// The Special Personnel Bomber: an extra figure on a square base, arm raised to throw.
+    func setBomber(_ on: Bool) {
+        guard on != (bomberFigure != nil) else { return }
+        if !on { bomberFigure?.removeFromParent(); bomberFigure = nil; return }
+        let n = SKNode()
+        n.position = CGPoint(x: 1, y: -1)
+        n.zPosition = 0.05
+        let base = SKShapeNode(rectOf: CGSize(width: 10, height: 6), cornerRadius: 1)
+        base.position = CGPoint(x: 0, y: -9)
+        base.fillColor = SKColor(white: 0.92, alpha: 0.9)
+        base.strokeColor = SKColor(white: 0, alpha: 0.6)
+        n.addChild(base)
+        let f = SoldierArt.crewman(side, pose: 2)
+        n.addChild(f)
+        let grenade = SKShapeNode(circleOfRadius: 2.2)
+        grenade.position = CGPoint(x: 7, y: 9)
+        grenade.fillColor = SKColor(white: 0.15, alpha: 1)
+        grenade.strokeColor = SKColor(white: 0.6, alpha: 0.6)
+        n.addChild(grenade)
+        figuresLayer.addChild(n)
+        bomberFigure = n
+    }
+
     func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
         setMarks(ordered: ordered, eligible: eligible)
+        setBomber(unit.bomber)
         guard unit.strength != strength else { return }
         if unit.strength < strength {
             // Topple the lost figures (last in the list first, so weapon teams lose crew before the gun).
@@ -131,6 +160,7 @@ final class UnitNode: SKNode {
 
     /// Every remaining figure falls (the unit was wiped out).
     func fallAll() {
+        if let b = bomberFigure { topple(b); bomberFigure = nil }
         for f in figures { topple(f) }
         figures.removeAll()
         strength = 0

@@ -11,7 +11,9 @@
 | Demo scenario "Ridge 104" | Original, fictional | Project-owned |
 | UI icons | Apple SF Symbols through `Image(systemName:)` | Apple SF Symbols licence (for use in apps on Apple platforms) |
 | Fonts | System serif (New York) | Apple system font |
-| Audio | None yet | n/a |
+| Sound effects | Synthesised in code at launch (`Audio/SoundFX.swift`): noise, filters and decaying tones | Project-owned |
+
+Rulebook scenario layouts are transcribed by the owner's request from their own copy of the rulebook, for personal use. They live in `LocalContent/Scenarios` (git-ignored) or `~/Library/Application Support/TheGreatWar/Scenarios`, never in the repository or app bundle. Their briefings and rule notes are paraphrased.
 
 User-supplied card photos and `cards.json` live only in `~/Library/Application Support/TheGreatWar/CardArt/`, for the owner's personal use. They are not part of the repository or app bundle, and `CardArt/` is git-ignored.
 

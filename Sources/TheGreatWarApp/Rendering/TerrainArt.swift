@@ -76,6 +76,49 @@ enum TerrainArt {
                 glint.position = CGPoint(x: 0.6, y: 0.6)
                 tile.addChild(glint)
             }
+        case .mineCrater:
+            // A huge blast crater: wide raised lip of thrown chalk and a deep dark bowl.
+            let box = SeededRNGBox(seed: rng.next())
+            let lip = SKShapeNode(path: Blob.path(radius: size * 0.82, squash: 0.8, jag: 0.25, points: 18, rng: box))
+            lip.fillColor = SKColor(red: 0.70, green: 0.66, blue: 0.55, alpha: 0.55)
+            lip.strokeColor = .clear
+            tile.addChild(lip)
+            CraterArt.addCrater(to: tile, radius: size * 0.55, at: .zero, rng: box)
+            let pit = SKShapeNode(ellipseOf: CGSize(width: size * 0.5, height: size * 0.34))
+            pit.fillColor = SKColor(white: 0.05, alpha: 0.55)
+            pit.strokeColor = .clear
+            tile.addChild(pit)
+        case .sunkenLane:
+            // A lane cut below the fields, with grassy banks either side.
+            let lane = SKShapeNode(rectOf: CGSize(width: size * 2, height: size * 0.5))
+            lane.fillColor = SKColor(red: 0.28, green: 0.23, blue: 0.15, alpha: 0.9)
+            lane.strokeColor = .clear
+            tile.addChild(lane)
+            for y in [size * 0.3, -size * 0.3] {
+                let bank = SKShapeNode(rectOf: CGSize(width: size * 2, height: 5))
+                bank.position = CGPoint(x: 0, y: y)
+                bank.fillColor = SKColor(red: 0.30, green: 0.36, blue: 0.20, alpha: 0.9)
+                bank.strokeColor = SKColor(white: 0, alpha: 0.25)
+                tile.addChild(bank)
+            }
+        case .fortifiedBuilding:
+            for (dx, dy) in [(-9.0, 7.0), (10.0, 4.0), (-2.0, -9.0)] as [(CGFloat, CGFloat)] {
+                let shadow = SKShapeNode(rectOf: CGSize(width: 16, height: 13), cornerRadius: 1)
+                shadow.position = CGPoint(x: dx + 3, y: dy - 3)
+                shadow.fillColor = SKColor(white: 0, alpha: 0.35); shadow.strokeColor = .clear
+                tile.addChild(shadow)
+                let b = SKShapeNode(rectOf: CGSize(width: 16, height: 13), cornerRadius: 1)
+                b.position = CGPoint(x: dx, y: dy)
+                b.fillColor = SKColor(red: 0.50, green: 0.40, blue: 0.33, alpha: 1)
+                b.strokeColor = SKColor(white: 0.1, alpha: 0.8)
+                tile.addChild(b)
+            }
+            // Sandbag ring.
+            let ring = SKShapeNode(ellipseOf: CGSize(width: size * 1.45, height: size * 1.1))
+            ring.strokeColor = SKColor(red: 0.62, green: 0.55, blue: 0.40, alpha: 0.9)
+            ring.lineWidth = 4
+            ring.fillColor = .clear
+            tile.addChild(ring)
         case .building, .bunker, .ruins:
             let w: CGFloat = terrain == .bunker ? 34 : 30
             let shadow = SKShapeNode(rectOf: CGSize(width: w, height: 22), cornerRadius: 2)

@@ -27,12 +27,15 @@ struct GreatWarMain: App {
 
 struct RootView: View {
     @State private var game: GameViewModel?
+    @State private var choosing = false
 
     var body: some View {
         if let game {
             BattleView(vm: game) { self.game = nil }
+        } else if choosing {
+            ScenarioSelectView(onStart: { choosing = false; self.game = $0 }, onBack: { choosing = false })
         } else {
-            MainMenuView { self.game = $0 }
+            MainMenuView(onStart: { self.game = $0 }, onChooseBattle: { choosing = true })
         }
     }
 }
