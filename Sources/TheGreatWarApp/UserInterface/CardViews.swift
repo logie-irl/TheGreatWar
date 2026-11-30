@@ -383,6 +383,8 @@ struct HandColumn: View {
     let enabled: Bool
     let selectedID: String?
     let draggingID: String?
+    /// Slot where a dragged card would be dropped back into the hand (shows a gold line).
+    let insertionIndex: Int?
     let coordinateSpace: String
     @Binding var hovered: CommandCard?
     let onSelect: (CommandCard) -> Void
@@ -396,10 +398,21 @@ struct HandColumn: View {
     private var selectedIndex: Int? { cards.firstIndex { $0.id == selectedID } }
 
     /// Vertical position of card i; cards below the selected one move down so it shows in full.
-    private func y(_ i: Int) -> CGFloat {
-        var v = CGFloat(i) * Self.step
-        if let s = selectedIndex, i > s { v += CardFace.size.height - Self.step + 6 }
+    static func y(_ i: Int, selectedIndex: Int?) -> CGFloat {
+        var v = CGFloat(i) * step
+        if let s = selectedIndex, i > s { v += CardFace.size.height - step + 6 }
         return v
+    }
+    private func y(_ i: Int) -> CGFloat { Self.y(i, selectedIndex: selectedIndex) }
+
+    /// The hand slot under a point `localY` pixels from the top of the column.
+    static func slot(atLocalY localY: CGFloat, count: Int, selectedIndex: Int?) -> Int {
+        guard count > 0 else { return 0 }
+        var slot = 0
+        for i in 0..<count where y(i, selectedIndex: selectedIndex) <= localY { slot = i }
+        // Below the middle of the last card means "after it".
+        if localY > y(count - 1, selectedIndex: selectedIndex) + CardFace.size.height / 2 { slot = count }
+        return slot
     }
 
     var body: some View {
@@ -418,14 +431,25 @@ struct HandColumn: View {
                     .onTapGesture(count: 2) { if enabled { onPlay(card) } }
                     .onTapGesture { if enabled { onSelect(card) } }
                     .gesture(
+                        // Always draggable: drop in the hand to reorder, on the battlefield to play.
                         DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
-                            .onChanged { g in if enabled { hoverTask?.cancel(); hovered = nil; onDragChanged(card, g.location) } }
-                            .onEnded { g in if enabled { onDragEnded(card, g.location) } }
+                            .onChanged { g in hoverTask?.cancel(); hovered = nil; onDragChanged(card, g.location) }
+                            .onEnded { g in onDragEnded(card, g.location) }
                     )
                     .help(enabled ? "Click to read · drag onto the battlefield to play" : card.name)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            }
+            if let slot = insertionIndex, !cards.isEmpty {
+                let lineY = slot >= cards.count ? y(cards.count - 1) + CardFace.size.height + 3 : y(slot) - 4
+                Capsule()
+                    .fill(Color(red: 0.95, green: 0.80, blue: 0.40))
+                    .frame(width: CardFace.size.width + 8, height: 4)
+                    .shadow(color: Color(red: 0.95, green: 0.8, blue: 0.4).opacity(0.8), radius: 5)
+                    .offset(y: lineY)
+                    .zIndex(1000)
+                    .allowsHitTesting(false)
             }
             if cards.isEmpty {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -438,6 +462,10 @@ struct HandColumn: View {
                alignment: .topLeading)
         .animation(.spring(response: 0.25, dampingFraction: 0.85), value: hovered?.id)
         .animation(.spring(response: 0.25, dampingFraction: 0.85), value: selectedID)
+        .animation(.spring(response: 0.25, dampingFraction: 0.85), value: cards.map(\.id))
+        .background(GeometryReader { g in
+            Color.clear.preference(key: HandFrameKey.self, value: g.frame(in: .named(coordinateSpace)))
+        })
         .onDisappear { hoverTask?.cancel(); hovered = nil }
     }
 
@@ -452,6 +480,15 @@ struct HandColumn: View {
         } else if hovered?.id == card.id {
             hovered = nil
         }
+    }
+}
+
+/// Reports the hand column's frame so drops can be recognised as reorders.
+struct HandFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let n = nextValue()
+        if n != .zero { value = n }
     }
 }
 

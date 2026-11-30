@@ -17,9 +17,18 @@ struct BattleView: View {
     @State private var dragCard: CommandCard?
     @State private var dragLocation: CGPoint = .zero
     @State private var battlefieldFrame: CGRect = .zero
+    @State private var handFrame: CGRect = .zero
     private static let space = "battleScreen"
 
-    private var dragOverBattlefield: Bool { dragCard != nil && battlefieldFrame.contains(dragLocation) }
+    private var dragOverBattlefield: Bool { dragCard != nil && battlefieldFrame.contains(dragLocation) && vm.canPlayCards }
+
+    /// The hand slot a dragged card would drop into, if it is over the hand.
+    private var insertionSlot: Int? {
+        guard dragCard != nil, handFrame.insetBy(dx: -30, dy: -20).contains(dragLocation) else { return nil }
+        let hand = vm.visibleHand
+        let selectedIndex = hand.firstIndex { $0.id == vm.selectedCardID }
+        return HandColumn.slot(atLocalY: dragLocation.y - handFrame.minY, count: hand.count, selectedIndex: selectedIndex)
+    }
 
     static let sidebarWidth: CGFloat = 300
 
@@ -38,7 +47,7 @@ struct BattleView: View {
                 ZStack {
                     SpriteView(scene: vm.scene, preferredFramesPerSecond: 60)
                         .accessibilityLabel("Battlefield")
-                    if let c = dragCard {
+                    if let c = dragCard, vm.canPlayCards, insertionSlot == nil {
                         // Drop zone feedback while a card is dragged out of the hand.
                         RoundedRectangle(cornerRadius: 6)
                             .strokeBorder(Palette.accent.opacity(dragOverBattlefield ? 0.9 : 0.35),
@@ -46,7 +55,7 @@ struct BattleView: View {
                             .padding(6)
                             .allowsHitTesting(false)
                         VStack {
-                            Text(dragOverBattlefield ? "Release to play \(c.name)" : "Drag onto the battlefield to play")
+                            Text(dragOverBattlefield ? "Release to play \(c.name)" : "Drag onto the battlefield to play · or back into your hand to reorder")
                                 .font(Palette.title(14)).foregroundStyle(Palette.accent)
                                 .padding(.horizontal, 14).padding(.vertical, 7)
                                 .background(Capsule().fill(Color.black.opacity(0.7)))
@@ -210,21 +219,27 @@ struct BattleView: View {
     private var handSection: some View {
         HStack(alignment: .top, spacing: 10) {
             HandColumn(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
-                       draggingID: dragCard?.id, coordinateSpace: Self.space,
+                       draggingID: dragCard?.id, insertionIndex: insertionSlot, coordinateSpace: Self.space,
                        hovered: $previewCard,
                        onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) },
                        onDragChanged: { card, location in
-                           if dragCard?.id != card.id {
-                               dragCard = card
-                               vm.pickUpCard(card)      // light up its sectors and units while dragging
-                           }
+                           dragCard = card
                            dragLocation = location
+                           // Once the card leaves the hand for the map, light up its sectors and units.
+                           if battlefieldFrame.contains(location) { vm.pickUpCard(card) }
                        },
                        onDragEnded: { card, location in
-                           let dropped = battlefieldFrame.contains(location)
+                           dragLocation = location
+                           let slot = insertionSlot
+                           let dropped = battlefieldFrame.contains(location) && vm.canPlayCards
                            dragCard = nil
-                           if dropped { vm.playCard(card) }
+                           if let slot {
+                               vm.moveCard(card, toSlot: slot)       // reorder within the hand
+                           } else if dropped {
+                               vm.playCard(card)                     // play onto the battlefield
+                           }
                        })
+            .onPreferenceChange(HandFrameKey.self) { handFrame = $0 }
             VStack(alignment: .leading, spacing: 6) {
                 Text(vm.state.activeCard == nil ? "NO CARD\nIN PLAY" : "IN PLAY")
                     .font(Palette.title(8)).foregroundStyle(Palette.dim)

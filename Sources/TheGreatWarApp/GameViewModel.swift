@@ -78,7 +78,30 @@ final class GameViewModel: ObservableObject {
         guard canPlayCards, let id = selectedCardID else { return nil }
         return visibleHand.first { $0.id == id }
     }
-    var visibleHand: [CommandCard] { handHidden ? [] : state.hand(viewingSide) }
+    /// The player's own ordering of their hand (display only; the rules don't care about order).
+    @Published private var handOrder: [Side: [String]] = [:]
+
+    var visibleHand: [CommandCard] {
+        guard !handHidden else { return [] }
+        let cards = state.hand(viewingSide)
+        let order = handOrder[viewingSide] ?? []
+        // Cards the player has placed keep their place; newly drawn cards go to the end.
+        return cards.enumerated().sorted { a, b in
+            let ia = order.firstIndex(of: a.element.id) ?? (order.count + a.offset)
+            let ib = order.firstIndex(of: b.element.id) ?? (order.count + b.offset)
+            return ia < ib
+        }.map(\.element)
+    }
+
+    /// Move a card to a new slot in the hand.
+    func moveCard(_ card: CommandCard, toSlot slot: Int) {
+        var ids = visibleHand.map(\.id)
+        guard let from = ids.firstIndex(of: card.id) else { return }
+        ids.remove(at: from)
+        let target = slot > from ? slot - 1 : slot
+        ids.insert(card.id, at: max(0, min(target, ids.count)))
+        handOrder[viewingSide] = ids
+    }
     var selectedUnit: BattleUnit? { selectedUnitID.flatMap { state.unit($0) } }
     /// A Gaining Ground offer the human player must answer.
     var advanceOffer: PendingAdvance? { isHumanTurn && !handHidden ? state.pendingAdvance : nil }
@@ -112,7 +135,7 @@ final class GameViewModel: ObservableObject {
             if selectedCard != nil {
                 return "Highlighted sectors and gold-ringed units show what this card would order. Drag it onto the battlefield, press Play (↩) or double-click it to commit; click it again to put it back."
             }
-            return "Click a Command Card to read it and preview it on the map, then drag it onto the battlefield to play it. It sets which sector you may order units in and how many."
+            return "Click a Command Card to read it and preview it on the map, then drag it onto the battlefield to play it (or within your hand to reorder). It sets which sector you may order units in and how many."
         case .act:
             if let u = selectedUnit {
                 let def = u.kind.def
