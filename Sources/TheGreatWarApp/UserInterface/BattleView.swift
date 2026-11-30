@@ -74,17 +74,22 @@ struct BattleView: View {
                                 .padding(.bottom, 12)
                         }
                     }
-                    if let c = previewCard, dragCard == nil, c.id != vm.selectedCardID {
-                        // Large read-only preview of the hovered card, beside the sidebar; ignores the mouse.
-                        HStack {
+                    if let c = previewCard, dragCard == nil {
+                        // Hovered card shown large over the middle of the map; ignores the mouse.
+                        VStack(spacing: 10) {
                             CardFace(card: c, highlighted: c.id == vm.selectedCardID)
-                                .scaleEffect(1.5, anchor: .leading)
-                                .frame(width: CardFace.size.width * 1.5, height: CardFace.size.height * 1.5)
-                                .padding(.leading, 18)
-                            Spacer()
+                                .scaleEffect(1.8)
+                                .frame(width: CardFace.size.width * 1.8, height: CardFace.size.height * 1.8)
+                                .shadow(color: .black.opacity(0.7), radius: 24, y: 10)
+                            Text(c.id == vm.selectedCardID ? "Selected · drag onto the map, double-click or press ↩ to play"
+                                                            : (vm.canPlayCards ? "Click to select" : "Not your turn to play a card"))
+                                .font(Palette.body(12)).foregroundStyle(Palette.text)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Capsule().fill(Color.black.opacity(0.7)))
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
-                        .transition(.opacity)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                     if vm.introPlaying { bombardmentTitle }
                     if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }

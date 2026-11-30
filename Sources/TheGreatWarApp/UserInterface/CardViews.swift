@@ -374,8 +374,8 @@ struct CardFace: View {
 
 // MARK: - Hand
 
-/// The player's hand as a cascade in the side panel. Each card shows its title band; the
-/// selected card opens up to full size so it can be read. Resting the pointer on a card (after a
+/// The player's hand as a cascade in the side panel. Each card shows its title band; hovering
+/// shows the full card large over the map. Resting the pointer on a card (after a
 /// short pause) reports it through `hovered` for a large preview. Click selects a card; drag it
 /// onto the battlefield (or double-click, or press Play) to play it.
 struct HandColumn: View {
@@ -397,11 +397,10 @@ struct HandColumn: View {
 
     private var selectedIndex: Int? { cards.firstIndex { $0.id == selectedID } }
 
-    /// Vertical position of card i; cards below the selected one move down so it shows in full.
+    /// Vertical position of card i in the cascade. (The full card is shown over the map on hover,
+    /// so the hand stays compact; `selectedIndex` is kept for callers but no longer changes layout.)
     static func y(_ i: Int, selectedIndex: Int?) -> CGFloat {
-        var v = CGFloat(i) * step
-        if let s = selectedIndex, i > s { v += CardFace.size.height - step + 6 }
-        return v
+        CGFloat(i) * step
     }
     private func y(_ i: Int) -> CGFloat { Self.y(i, selectedIndex: selectedIndex) }
 
@@ -474,7 +473,7 @@ struct HandColumn: View {
         hoverTask?.cancel()
         if inside {
             hoverTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 140_000_000)
+                try? await Task.sleep(nanoseconds: 80_000_000)
                 if !Task.isCancelled { hovered = card }
             }
         } else if hovered?.id == card.id {
