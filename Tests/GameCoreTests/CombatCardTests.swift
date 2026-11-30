@@ -16,8 +16,13 @@ final class CombatCardTests: XCTestCase {
         GameEngine.newGame(scenario: miniScenario(u), seed: seed, cards: cards, combatCards: [])
     }
 
+    /// Hand out cards with distinct instance ids (two copies of a card are two different cards).
     func give(_ s: inout GameState, _ side: Side, _ ids: [String], hq: Int) {
-        s.combatHands[side] = ids.map(card)
+        s.combatHands[side] = ids.enumerated().map { i, id in
+            var c = card(id)
+            c.id = "\(id)#\(i + 1)"
+            return c
+        }
         s.hq[side] = hq
     }
 

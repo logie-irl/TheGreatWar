@@ -140,20 +140,22 @@ final class BattleScene: SKScene {
             gridLayer.addChild(g)
         }
         // Half-hexes at the ends of the offset rows: part of the board, never played on.
-        let edgeLeft = Self.center(HexCoord(0, 0)).x - sqrt(3) * Self.hexSize / 2
-        let edgeRight = Self.center(HexCoord(map.width - 1, 0)).x + sqrt(3) * Self.hexSize / 2
+        // Drawn as plain half-hex polygons (inner half only) rather than with a crop node.
+        let r = Self.hexSize + 0.5
+        let halfW = sqrt(3) * r / 2
         for h in map.halfHexes {
-            let crop = SKCropNode()
-            let mask = SKShapeNode(rect: CGRect(x: edgeLeft, y: Self.center(h).y - Self.hexSize,
-                                                width: edgeRight - edgeLeft, height: Self.hexSize * 2))
-            mask.fillColor = .white
-            crop.maskNode = mask
-            let half = SKShapeNode(path: Self.hexPath(radius: Self.hexSize + 0.5))
+            let inward: CGFloat = h.col < 0 ? 1 : -1      // left edge: keep the right half; right edge: the left half
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: 0, y: r))
+            path.addLine(to: CGPoint(x: inward * halfW, y: r / 2))
+            path.addLine(to: CGPoint(x: inward * halfW, y: -r / 2))
+            path.addLine(to: CGPoint(x: 0, y: -r))
+            path.closeSubpath()
+            let half = SKShapeNode(path: path)
             half.position = Self.center(h)
             half.fillColor = Palette.terrainFill(.open).blended(withFraction: 0.45, of: .black) ?? .darkGray
             half.strokeColor = SKColor(white: 0, alpha: 0.3)
-            crop.addChild(half)
-            terrainLayer.addChild(crop)
+            terrainLayer.addChild(half)
         }
         // Trenches are drawn as one connected network over the tiles.
         let trenches = TrenchArt.network(map: map, hexSize: Self.hexSize) { Self.center($0) }
