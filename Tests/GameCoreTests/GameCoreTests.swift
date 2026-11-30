@@ -295,8 +295,9 @@ final class EngineTests: XCTestCase {
             try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
             try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
             guard s.unit(2) == nil else { continue }
+            let hqBefore = s.hqCount(.british)      // the attack may have rolled HQ symbols
             try GameEngine.apply(.advanceWithFury(unitID: 1, cardID: fury.id), to: &s)
-            XCTAssertEqual(s.hqCount(.british), 0)
+            XCTAssertEqual(s.hqCount(.british), hqBefore - fury.hqCost)
             let bonus = GameEngine.attackOptions(for: 1, in: s)
             XCTAssertEqual(bonus.map(\.targetID), [3])
             XCTAssertTrue(bonus.allSatisfy(\.isClose))
