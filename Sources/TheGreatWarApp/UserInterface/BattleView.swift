@@ -16,7 +16,7 @@ struct BattleView: View {
     @AppStorage("panel.phase") private var showPhase = true
     @State private var showObjectives = false
     @AppStorage("panel.lastCombat") private var showLastCombat = true
-    @AppStorage("panel.log") private var showLog = false
+    @State private var showLog = false
     @State private var previewCard: CommandCard?
     @State private var previewCombat: CombatCard?
     @State private var dragCard: CommandCard?
@@ -157,6 +157,7 @@ struct BattleView: View {
         }
         .background(Color(red: 0.07, green: 0.08, blue: 0.07))
         .overlay { if vm.handHidden { handoverCurtain } }
+        .sheet(isPresented: $showLog) { battleLogSheet }
         .animation(.easeInOut(duration: 0.2), value: sidebarOpen)
         .animation(.easeOut(duration: 0.12), value: previewCard?.id)
         .animation(.easeOut(duration: 0.12), value: previewCombat?.id)
@@ -225,6 +226,7 @@ struct BattleView: View {
                 Button("Fit whole battlefield (0)") { vm.scene.resetCamera() }
                 Button("Open card pictures folder…") { CardArt.shared.revealFolder() }
                 Divider()
+                Button("Battle log…") { showLog = true }
                 Button("Save & exit to menu") { vm.save(); onExit() }
             } label: { Image(systemName: "gearshape") }
                 .menuIndicator(.hidden).fixedSize()
@@ -342,15 +344,6 @@ struct BattleView: View {
                             Text(vm.lastCombat).font(Palette.body(12)).foregroundStyle(Palette.text)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                    }
-                    collapsible("Battle log", isOpen: $showLog) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(vm.state.log.suffix(40).reversed().enumerated()), id: \.offset) { _, line in
-                                Text(line).font(Palette.body(11)).foregroundStyle(Palette.dim)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(12)
@@ -581,6 +574,29 @@ struct BattleView: View {
     }
 
     // MARK: Overlays
+
+    /// The full battle log, newest first (opened from the gear menu).
+    private var battleLogSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("BATTLE LOG").font(Palette.title(16)).foregroundStyle(Palette.accent)
+                Spacer()
+                Button("Close") { showLog = false }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(vm.state.log.reversed().enumerated()), id: \.offset) { _, line in
+                        Text(line).font(Palette.body(12)).foregroundStyle(Palette.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 520, height: 520)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.07))
+    }
 
     /// Zoom buttons in the corner of the map (also + / − / 0 on the keyboard, or pinch).
     private var zoomControls: some View {

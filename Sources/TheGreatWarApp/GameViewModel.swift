@@ -247,68 +247,58 @@ final class GameViewModel: ObservableObject {
     var advanceOffer: PendingAdvance? { isHumanTurn && !handHidden ? state.pendingAdvance : nil }
 
     var phaseDescription: String {
-        if let w = state.winner { return "Battle over — \(sideName(w)) victorious" }
-        if let b = state.pendingBombers.first { return "Set-up · \(sideName(b.side)) place \(b.count) Bomber\(b.count == 1 ? "" : "s")" }
-        if !state.pendingReconDraw.isEmpty { return "5 · Recon: keep one of two command cards" }
+        if let w = state.winner { return "\(sideName(w)) victory" }
+        if let b = state.pendingBombers.first { return "Set-up: place \(b.count) Bomber\(b.count == 1 ? "" : "s")" }
+        if !state.pendingReconDraw.isEmpty { return "Recon: keep one card" }
         switch state.phase {
         case .playCard:
-            if introPlaying { return "Preparatory bombardment…" }
+            if introPlaying { return "Bombardment…" }
             if let c = selectedCard {
                 let p = GameEngine.previewOrders(c, side: viewingSide, in: state)
                 let n = p.plan.unlimited ? p.units.count : min(p.plan.totalOrders, p.units.count)
-                return "1 · \(c.name): \(p.plan.summary.isEmpty ? "no orders" : p.plan.summary) · \(n) unit\(n == 1 ? "" : "s") could be ordered"
+                return "\(c.name): \(n) unit\(n == 1 ? "" : "s")"
             }
-            return "1 · Play a Command Card"
+            return "Play a Command card"
         case .act:
-            if state.pendingReplacements != nil { return "2 · Replacements: hand out the figures rolled" }
+            if state.pendingReplacements != nil { return "Replacements" }
             let plan = state.orderPlan
             let limit = plan.unlimited ? "all" : "\(plan.totalOrders)"
-            let stage = state.battleStarted ? "Battle" : "Order & move, then battle"
             let units = state.ordered.filter { $0 >= 0 }.count
-            let what = plan.summary.isEmpty ? "" : " · \(plan.summary)"
-            return "2-4 · \(stage) (\(units)/\(limit) ordered)\(what)"
+            return "\(state.battleStarted ? "Battle" : "Orders") · \(units)/\(limit) ordered"
         case .setup:
             return "Set-up"
         }
     }
 
+    /// One short line of guidance under the phase title.
     var contextHelp: String {
         if state.winner != nil { return "Start a new battle from the menu." }
-        if bomberPlacement != nil { return "Click one of your infantry units to attach a Bomber: +1 die in close combat, and Deadly sides also hit at range 2." }
-        if !reconChoice.isEmpty { return "Recon: you drew two command cards. Keep one; the other is discarded." }
-        if artilleryMode { return "Reserve artillery: hover a hex to see the template, click to fire \(artilleryDice) targeting dice. Matching dice land On Target; three of a kind leaves a shell crater." }
-        if let r = reactionOffer { return r.window.prompt + " You may answer with a card, or let it pass." }
+        if bomberPlacement != nil { return "Click an infantry unit to give it a Bomber." }
+        if !reconChoice.isEmpty { return "Keep one card; the other is discarded." }
+        if artilleryMode { return "Click a hex to fire \(artilleryDice) targeting dice." }
+        if reactionOffer != nil { return "Play a card in answer, or pass." }
         if let c = choicePrompt {
             switch c.kind {
-            case .espionage: return "Combat Card Espionage: choose the one card your opponent keeps. The others are discarded."
-            case .mataHari: return "Mata Hari Spy: choose the one Command card your opponent keeps. The others are discarded."
-            case .shortSupply: return "Short Supply: click a highlighted hex on your baseline to move the unit to."
+            case .espionage, .mataHari: return "Choose the card your opponent keeps."
+            case .shortSupply: return "Click a highlighted baseline hex."
             }
         }
-        if let pool = replacementPool {
-            return "Replacements: click damaged units to return figures. \(pool.infantry) for infantry, \(pool.any) for any unit. Units that recover may then be ordered."
-        }
+        if let pool = replacementPool { return "Click damaged units: \(pool.infantry) infantry, \(pool.any) any." }
         if let x = state.pendingExtraMove, state.activeSide == viewingSide {
-            return "Over the top! Unit #\(x.unitID) may move \(x.hexes) more hex\(x.hexes == 1 ? "" : "es") now (green), or do anything else to stay."
+            return "Unit #\(x.unitID) may move \(x.hexes) more hex\(x.hexes == 1 ? "" : "es")."
         }
-        if awaitingEnemyReaction { return "The enemy is deciding how to answer…" }
+        if awaitingEnemyReaction { return "The enemy is deciding…" }
         if isAITurn { return "The enemy is issuing orders…" }
-        if let c = targetingCard { return "\(c.name): click a highlighted unit to target it. Esc to cancel." }
-        if let c = armedCard { return "\(c.name) is armed: your next \(c.timing == .beforeOwnCloseCombat ? "close combat" : "attack") uses it. Click the card again to disarm." }
+        if let c = targetingCard { return "\(c.name): click a highlighted unit." }
+        if let c = armedCard { return "\(c.name) armed for your next attack." }
         switch state.phase {
         case .playCard:
-            if selectedCard != nil {
-                return "Highlighted sectors and gold-ringed units show what this card would order. Release over the map to play it; release elsewhere to put it back."
-            }
-            return "Hover a Command Card to read it; click to bring it to the front of your hand. Drag it onto the map to play it: its sectors and units light up as you drag. It sets which sector you may order units in and how many."
+            return selectedCard != nil ? "Release over the map to play it." : "Drag a card onto the map."
         case .act:
-            if let u = selectedUnit {
-                let def = u.kind.def
-                return "\(def.name): move \(def.moveAndFire) and battle, or move up to \(def.moveAllowance) without battling. Dice by range 1–\(def.range): \(def.diceByRange.map(String.init).joined(separator: "/")). A unit next to an enemy must close-combat it. Forest, wire, buildings and rubble stop movement."
-            }
-            return state.battleStarted ? "Battle phase: ordered units that have not yet fought may attack. Press End Turn when finished." : "Click a highlighted unit in an activated sector to move it. The reserve artillery (⌘A) fires first, before any unit battles. Once battle begins no more movement is allowed. Gold dots mark ordered units."
+            if selectedUnit != nil { return "Green: move. Red: attack." }
+            return state.battleStarted ? "Attack with ordered units, then End Turn." : "Click a gold-ringed unit. Move first, then battle."
         case .setup:
-            return "Waiting for the set-up to finish."
+            return "Waiting for set-up."
         }
     }
 
@@ -714,7 +704,6 @@ final class GameViewModel: ObservableObject {
     private func announceTurn(_ side: Side) {
         guard state.winner == nil else { return }
         turnBanner = side
-        SoundFX.shared.play(.bugle, volume: 0.35)
         let turn = state.turn
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_200_000_000)
