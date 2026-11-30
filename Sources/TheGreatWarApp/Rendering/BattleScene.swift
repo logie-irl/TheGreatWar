@@ -115,6 +115,11 @@ final class BattleScene: SKScene {
         updateGridAlpha()
     }
 
+    /// Redraw the ground after the ground year changes.
+    func refreshGround() {
+        if let m = map { drawTerrain(m) }
+    }
+
     /// Tiles, half-hexes on the board edge, the trench network and the board frame.
     private func drawTerrain(_ map: BattleMap) {
         terrainLayer.removeAllChildren()
@@ -138,6 +143,26 @@ final class BattleScene: SKScene {
             g.lineWidth = 1
             g.fillColor = .clear
             gridLayer.addChild(g)
+        }
+        // Late-war ground: shell pocks and scorched patches on open country (decoration only; real
+        // craters are tokens). None in 1914, many by 1918.
+        let wear = Palette.groundWear
+        if wear > 0.3 {
+            var scars = SeededRNG(seed: 0x5CA2)
+            for c in map.allCoords where map.terrain(at: c) == .open || map.terrain(at: c) == .hills {
+                let count = Int((wear - 0.25) * 5 * CGFloat(scars.next() % 100) / 100 + 0.35)
+                for _ in 0..<count {
+                    let w = CGFloat(5 + scars.next() % 9), h = w * (0.55 + CGFloat(scars.next() % 30) / 100)
+                    let pock = SKShapeNode(ellipseOf: CGSize(width: w, height: h))
+                    let dx = CGFloat(scars.next() % 100) / 100 - 0.5, dy = CGFloat(scars.next() % 100) / 100 - 0.5
+                    pock.position = CGPoint(x: Self.center(c).x + dx * Self.hexSize * 1.1, y: Self.center(c).y + dy * Self.hexSize * 1.0)
+                    pock.fillColor = SKColor(red: 0.13, green: 0.10, blue: 0.07, alpha: 0.22 + wear * 0.2)
+                    pock.strokeColor = SKColor(red: 0.42, green: 0.35, blue: 0.24, alpha: 0.35)
+                    pock.lineWidth = 0.8
+                    pock.zPosition = 1
+                    terrainLayer.addChild(pock)
+                }
+            }
         }
         // Half-hexes at the ends of the offset rows: part of the board, never played on.
         // Drawn as plain half-hex polygons (inner half only) rather than with a crop node.

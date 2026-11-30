@@ -3,7 +3,57 @@ import SwiftUI
 import GameCore
 
 enum Palette {
+    /// The year of the battle being drawn (1914–1918). Early in the war the ground is green
+    /// farmland; by 1918 it is brown, churned and scarred. Set before the terrain is drawn.
+    static var groundYear = 1916
+
+    /// The ground year the players chose for battles without a historical date.
+    static var chosenGroundYear: Int {
+        let y = UserDefaults.standard.integer(forKey: "ground.year")
+        return (1914...1918).contains(y) ? y : 1916
+    }
+
+    /// The year of a historical scenario, read from its date or campaign ("Loos 1915"); nil if it has none.
+    static func historicalYear(of s: ScenarioDefinition) -> Int? {
+        for text in [s.date, s.campaign].compactMap({ $0 }) {
+            for y in 1914...1918 where text.contains(String(y)) { return y }
+        }
+        return nil
+    }
+
+    static func groundLabel(_ year: Int) -> String {
+        switch year {
+        case ...1914: return "1914 · green fields"
+        case 1915: return "1915 · trampled pasture"
+        case 1916: return "1916 · worn and muddy"
+        case 1917: return "1917 · churned mud"
+        default: return "1918 · scarred wasteland"
+        }
+    }
+
+    /// 0 (untouched, 1914) … 1 (devastated, 1918).
+    static var groundWear: CGFloat { CGFloat(min(max(groundYear, 1914), 1918) - 1914) / 4 }
+
+    /// Terrain colour for the current ground year.
     static func terrainFill(_ t: Terrain) -> SKColor {
+        let base = baseFill(t)
+        let wear = groundWear
+        let natural: CGFloat
+        switch t {
+        case .open, .hills, .woods, .wire: natural = 1
+        case .road, .sunkenLane, .crater, .mineCrater: natural = 0.5
+        default: natural = 0.25      // trenches, buildings and rubble change little
+        }
+        if wear < 0.5 {
+            let green = t == .woods ? SKColor(red: 0.17, green: 0.36, blue: 0.14, alpha: 1)
+                                    : SKColor(red: 0.33, green: 0.47, blue: 0.21, alpha: 1)
+            return base.blended(withFraction: (0.5 - wear) * 1.5 * natural, of: green) ?? base
+        }
+        let mud = SKColor(red: 0.27, green: 0.21, blue: 0.14, alpha: 1)
+        return base.blended(withFraction: (wear - 0.5) * 0.9 * natural, of: mud) ?? base
+    }
+
+    private static func baseFill(_ t: Terrain) -> SKColor {
         switch t {
         case .open: return SKColor(red: 0.42, green: 0.40, blue: 0.27, alpha: 1)
         case .trench, .communicationTrench: return SKColor(red: 0.33, green: 0.27, blue: 0.18, alpha: 1)

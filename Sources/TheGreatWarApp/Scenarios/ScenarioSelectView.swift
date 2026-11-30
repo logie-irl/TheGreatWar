@@ -9,6 +9,7 @@ struct ScenarioSelectView: View {
 
     @State private var scenarios: [ScenarioDefinition] = ScenarioLibrary.all()
     @State private var selection: Int = 0
+    @AppStorage("ground.year") private var groundYear = 1916
     @AppStorage("select.mode") private var hotseat = false
     @AppStorage("select.side") private var playGerman = false
 
@@ -108,13 +109,17 @@ struct ScenarioSelectView: View {
     // MARK: Detail
 
     private func detail(_ s: ScenarioDefinition) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        // The ground matches the year of the battle; without a date the players choose.
+        let fixedYear = Palette.historicalYear(of: s)
+        let _ = (Palette.groundYear = fixedYear ?? ((1914...1918).contains(groundYear) ? groundYear : 1916))
+        return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(s.name.uppercased()).font(Palette.title(26)).foregroundStyle(Palette.accent)
                 Text([s.campaign, s.date].compactMap { $0 }.joined(separator: " · ")).font(Palette.body(13)).foregroundStyle(Palette.dim)
             }
             HStack(alignment: .top, spacing: 20) {
                 ScenarioMapPreview(scenario: s)
+                    .id("\(s.name)-\(Palette.groundYear)")
                     .frame(width: 430, height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.accent.opacity(0.4)))
@@ -180,6 +185,16 @@ struct ScenarioSelectView: View {
                     Text("German").tag(true)
                 }
                 .pickerStyle(.segmented).frame(width: 200)
+            }
+            if Palette.historicalYear(of: s) == nil {
+                Picker("Ground", selection: $groundYear) {
+                    ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
+                }
+                .frame(width: 250)
+                .help("This battle has no historical date: choose how worn the ground is.")
+            } else {
+                Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
+                    .font(Palette.body(12)).foregroundStyle(Palette.dim)
             }
             Spacer()
             Button {

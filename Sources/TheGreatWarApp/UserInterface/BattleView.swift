@@ -213,6 +213,13 @@ struct BattleView: View {
                 Picker("Combat animations", selection: $vm.animationSpeed) {
                     Text("Normal").tag(1.0); Text("Fast").tag(3.0); Text("Off").tag(0.0)
                 }
+                if vm.groundYearFixed {
+                    Text("Ground: \(Palette.groundLabel(vm.groundYear))")
+                } else {
+                    Picker("Ground (year)", selection: Binding(get: { vm.groundYear }, set: { vm.setGroundYear($0) })) {
+                        ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
+                    }
+                }
                 Button("Zoom in (+)") { vm.scene.zoomStep(closer: true) }
                 Button("Zoom out (−)") { vm.scene.zoomStep(closer: false) }
                 Button("Fit whole battlefield (0)") { vm.scene.resetCamera() }

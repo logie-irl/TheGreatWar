@@ -6,6 +6,7 @@ struct MainMenuView: View {
     var onStart: (GameViewModel) -> Void
     var onChooseBattle: () -> Void
     @State private var showHowTo = false
+    @AppStorage("ground.year") private var quickGroundYear = 1916
 
     var body: some View {
         ZStack {
@@ -20,7 +21,14 @@ struct MainMenuView: View {
                     }
                     menuButton("Choose a Battle") { UserDefaults.standard.set(false, forKey: "select.mode"); onChooseBattle() }
                     menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
-                    menuButton("Quick Battle (Ridge 104 vs AI)") { onStart(GameViewModel(mode: .vsAI)) }
+                    HStack(spacing: 10) {
+                        menuButton("Quick Battle (Ridge 104 vs AI)") { onStart(GameViewModel(mode: .vsAI)) }
+                        Picker("", selection: $quickGroundYear) {
+                            ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
+                        }
+                        .labelsHidden().frame(width: 210)
+                        .help("Ground for the quick battle: green early in the war, brown and scarred later.")
+                    }
                     menuButton("Historical Campaign", enabled: false) {}
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }

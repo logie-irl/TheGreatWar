@@ -19,11 +19,21 @@ enum DiceArt {
         let n = SKNode()
         n.setScale(size / 22)       // icons are drawn for a 22 pt die
         switch f {
-        case .soldier:   // helmeted head and shoulders
-            n.addChild(SoldierArt.shape(rounded(CGRect(x: -6, y: -7, width: 12, height: 6), 2.5), ink, line: 0))
-            n.addChild(SoldierArt.ellipse(CGRect(x: -3, y: -2.5, width: 6, height: 6), ink, line: 0))
-            n.addChild(SoldierArt.ellipse(CGRect(x: -6, y: 1.8, width: 12, height: 4), ink, line: 0))
-            n.addChild(SoldierArt.ellipse(CGRect(x: -3.4, y: 2.6, width: 6.8, height: 4.6), ink, line: 0))
+        case .soldier:   // a standing infantryman: tin helmet, pack, and rifle with fixed bayonet at the slope
+            let legs = CGMutablePath()
+            legs.move(to: CGPoint(x: -3.0, y: -1.6)); legs.addLine(to: CGPoint(x: -0.3, y: -1.6))
+            legs.addLine(to: CGPoint(x: -1.0, y: -8.4)); legs.addLine(to: CGPoint(x: -3.8, y: -8.4)); legs.closeSubpath()
+            legs.move(to: CGPoint(x: 0.3, y: -1.6)); legs.addLine(to: CGPoint(x: 3.0, y: -1.6))
+            legs.addLine(to: CGPoint(x: 4.0, y: -8.4)); legs.addLine(to: CGPoint(x: 1.2, y: -8.4)); legs.closeSubpath()
+            n.addChild(SoldierArt.shape(legs, ink, line: 0))
+            // Rifle behind the body, bayonet glinting above the shoulder.
+            n.addChild(SoldierArt.stroke(CGPoint(x: -5.2, y: -4.6), CGPoint(x: 4.6, y: 6.6), SKColor(red: 0.36, green: 0.24, blue: 0.12, alpha: 1), width: 1.3))
+            n.addChild(SoldierArt.stroke(CGPoint(x: 4.6, y: 6.6), CGPoint(x: 6.4, y: 8.7), SKColor(white: 0.45, alpha: 1), width: 0.7))
+            n.addChild(SoldierArt.shape(rounded(CGRect(x: -3.3, y: -2.2, width: 6.6, height: 6.0), 1.7), ink, line: 0))        // tunic
+            n.addChild(SoldierArt.stroke(CGPoint(x: -2.6, y: 2.4), CGPoint(x: 1.6, y: -0.2), SKColor(white: 0.32, alpha: 1), width: 1.5)) // arm across the rifle
+            n.addChild(SoldierArt.ellipse(CGRect(x: -2.0, y: 3.4, width: 4.0, height: 3.4), ink, line: 0))                       // head
+            n.addChild(SoldierArt.ellipse(CGRect(x: -4.4, y: 5.5, width: 8.8, height: 1.9), ink, line: 0))                       // helmet brim
+            n.addChild(SoldierArt.ellipse(CGRect(x: -2.9, y: 5.9, width: 5.8, height: 3.0), ink, line: 0))                       // helmet crown
         case .burst:     // explosion star
             let p = CGMutablePath()
             for i in 0..<16 {

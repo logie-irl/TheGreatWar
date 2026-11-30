@@ -77,6 +77,9 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Units have `fullStrength` (cap for Replacements and Physician).
 - UI: tactic cards steel-blue, section diagram on section cards, HQ badge label (`costLabel`, "1?" when unverified), generic reaction prompt, overlays for card options. Zoom buttons and + / − / 0 keys (`BattleScene.zoomStep`). Turn banner (`vm.turnBanner`), coloured active-player pill and map frame, bigger hotseat hand-over screen.
 - The owner said to draw our own card pictures: only data and wording matter. The Application Support CardArt folder is still unreadable from here.
+- Objectives moved from the sidebar to the top bar (`objectivesBar`, popover for briefing and special rules).
+- Ground by year: `Palette.groundYear` (from the scenario's date/campaign, else the players' choice in UserDefaults `ground.year`) tints `terrainFill` and adds late-war pock marks in `drawTerrain`; `scene.refreshGround()` redraws.
+- New Soldier die face (standing infantryman with rifle) in `DiceArt`.
 - ⚠ **Three on a Match** cost/target unverified (placeholder 1 HQ, any enemy unit).
 - Old `cards.json` deck overrides are ignored (file is now `command-deck.json`). Old autosaves do not load.
 - **Uncompiled when written** (no Swift toolchain in the cloud workspace): expect compile fixes on the first Mac build.

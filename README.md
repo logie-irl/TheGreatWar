@@ -58,6 +58,11 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 
 Optional: to show your own photos of your cards, choose **Card Pictures…** in the main menu and save each picture in the folder it opens as `<card-id>.png` (the ids are in `cards.template.json`, written there). Pictures stay on your Mac and are never committed.
 
+## Top bar and ground
+- The top bar shows the turn, whose turn it is (in the side's colour), the goal and every medal objective with its current holder. Click **GOAL** for the briefing and special rules.
+- Each change of turn is announced across the map. In hotseat play a full-screen hand-over names the next player before any cards are shown.
+- The ground follows the year of the battle: green fields in 1914–15, brown, churned and shell-pocked by 1917–18. For battles with no historical date (the demo, quick battles, the non-historical scenarios) choose the year on the scenario screen, beside Quick Battle, or in the gear menu during play.
+
 ## Camera
 Pinch or use the **+ / −** buttons in the corner of the map (keys `+`, `-`, and `0` to fit the whole battlefield). Scroll to pan.
 

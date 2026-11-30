@@ -82,7 +82,21 @@ final class GameViewModel: ObservableObject {
         commonInit(intro: false)
     }
 
+    /// The scenario's own year decides the ground; battles without a date use the players' choice.
+    var groundYearFixed: Bool { Palette.historicalYear(of: scenario) != nil }
+    @Published private(set) var groundYear = 1916
+
+    func setGroundYear(_ year: Int) {
+        guard !groundYearFixed else { return }
+        UserDefaults.standard.set(year, forKey: "ground.year")
+        Palette.groundYear = year
+        groundYear = year
+        scene.refreshGround()
+    }
+
     private func commonInit(intro: Bool) {
+        Palette.groundYear = Palette.historicalYear(of: scenario) ?? Palette.chosenGroundYear
+        groundYear = Palette.groundYear
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }
