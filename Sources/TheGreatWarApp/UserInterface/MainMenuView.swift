@@ -5,7 +5,6 @@ import GameCore
 struct MainMenuView: View {
     var onStart: (GameViewModel) -> Void
     @State private var showHowTo = false
-    @State private var drift = false
 
     var body: some View {
         ZStack {
@@ -36,41 +35,14 @@ struct MainMenuView: View {
 
     private var background: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.22, green: 0.22, blue: 0.18), Color(red: 0.06, green: 0.06, blue: 0.05)],
-                           startPoint: .top, endPoint: .bottom)
-            // Slowly drifting smoke banks (original, procedural).
-            ForEach(0..<6, id: \.self) { i in
-                Ellipse()
-                    .fill(Color.white.opacity(0.05))
-                    .frame(width: 520, height: 140)
-                    .blur(radius: 40)
-                    .offset(x: drift ? CGFloat(i * 140 - 200) : CGFloat(i * 140 - 420),
-                            y: CGFloat(i * 70 - 160))
-            }
-            // Silhouetted horizon of shattered trees.
-            GeometryReader { g in
-                Path { p in
-                    let h = g.size.height, w = g.size.width
-                    p.move(to: CGPoint(x: 0, y: h))
-                    p.addLine(to: CGPoint(x: 0, y: h * 0.8))
-                    var x: CGFloat = 0
-                    var i = 0
-                    while x < w {
-                        let peak = h * (0.78 - CGFloat((i * 37) % 11) / 200)
-                        p.addLine(to: CGPoint(x: x + 30, y: peak))
-                        if i % 5 == 2 {
-                            p.addLine(to: CGPoint(x: x + 33, y: peak - 70))
-                            p.addLine(to: CGPoint(x: x + 36, y: peak))
-                        }
-                        x += 60; i += 1
-                    }
-                    p.addLine(to: CGPoint(x: w, y: h))
-                }
-                .fill(Color.black.opacity(0.85))
-            }
+            MenuBackdrop()
+            // Darken behind the menu so the text stays legible over the animation.
+            LinearGradient(colors: [Color.black.opacity(0.7), Color.black.opacity(0.25), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(.easeInOut(duration: 24).repeatForever(autoreverses: true)) { drift = true } }
     }
 
     private func menuButton(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
