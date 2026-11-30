@@ -14,6 +14,9 @@ final class GameViewModel: ObservableObject {
     @Published var hoveredHex: HexCoord? = nil
     @Published var message: String = ""
     @Published var lastCombat: String = ""
+    /// Faces of the most recent dice roll and whether it was close combat (for the dice readout).
+    @Published private(set) var lastRoll: [DieFace] = []
+    @Published private(set) var lastRollClose = false
     @Published private(set) var aiThinking = false
     @Published var handHidden = false
     /// A card the player has picked up but not yet played (previewed on the map).
@@ -107,9 +110,9 @@ final class GameViewModel: ObservableObject {
         switch state.phase {
         case .playCard:
             if selectedCard != nil {
-                return "Highlighted sectors and gold-ringed units show what this card would order. Press Play (↩) or double-click the card to commit; click it again to put it back."
+                return "Highlighted sectors and gold-ringed units show what this card would order. Drag it onto the battlefield, press Play (↩) or double-click it to commit; click it again to put it back."
             }
-            return "Click a Command Card in your hand to preview it on the map. It determines which sector you may order units in and how many."
+            return "Click a Command Card to read it and preview it on the map, then drag it onto the battlefield to play it. It sets which sector you may order units in and how many."
         case .act:
             if let u = selectedUnit {
                 let def = u.kind.def
@@ -133,6 +136,13 @@ final class GameViewModel: ObservableObject {
     func selectCard(_ card: CommandCard) {
         guard canPlayCards else { return }
         selectedCardID = selectedCardID == card.id ? nil : card.id
+        refresh()
+    }
+
+    /// Pick up a card without toggling (used when a drag starts).
+    func pickUpCard(_ card: CommandCard) {
+        guard canPlayCards, selectedCardID != card.id else { return }
+        selectedCardID = card.id
         refresh()
     }
 
@@ -231,6 +241,10 @@ final class GameViewModel: ObservableObject {
         for e in events {
             switch e {
             case .diceRolled(let a, let t, let f):
+                lastRoll = f.map(DieFace.init(roll:))
+                if let au = state.unit(a), let tu = state.unit(t) {
+                    lastRollClose = au.position.distance(to: tu.position) == 1
+                }
                 parts.append("#\(a) → #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
             case .unitHit(let id, let h, let r): parts.append("#\(id) loses \(h) figure(s), \(r) left.")
             case .hqGained(_, let n): parts.append("+\(n) HQ.")

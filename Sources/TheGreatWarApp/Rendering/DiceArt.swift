@@ -8,7 +8,7 @@ enum DiceArt {
     static let edge = SKColor(red: 0.35, green: 0.30, blue: 0.22, alpha: 1)
     static let ink = SKColor(red: 0.12, green: 0.11, blue: 0.09, alpha: 1)
     static let red = SKColor(red: 0.72, green: 0.13, blue: 0.10, alpha: 1)
-    static let size: CGFloat = 22
+    static let size: CGFloat = 32
 
     /// Time from the throw until the dice have settled (casualties wait for this).
     static func settleTime(speed: Double) -> Double { 0.85 / speed }
@@ -17,6 +17,7 @@ enum DiceArt {
 
     static func face(_ f: DieFace) -> SKNode {
         let n = SKNode()
+        n.setScale(size / 22)       // icons are drawn for a 22 pt die
         switch f {
         case .soldier:   // helmeted head and shoulders
             n.addChild(SoldierArt.shape(rounded(CGRect(x: -6, y: -7, width: 12, height: 6), 2.5), ink, line: 0))
@@ -110,7 +111,7 @@ enum DiceArt {
         let len = max(hypot(dx, dy), 1)
         let toward = CGPoint(x: dx / len, y: dy / len)
         let perp = CGPoint(x: -toward.y, y: toward.x)
-        let centre = CGPoint(x: b.x + toward.x * 44, y: b.y + toward.y * 44 + 8)
+        let centre = CGPoint(x: b.x + toward.x * 50, y: b.y + toward.y * 50 + 10)
         let start = CGPoint(x: a.x + toward.x * -10, y: a.y + 18)
         let settle = settleTime(speed: speed)
 

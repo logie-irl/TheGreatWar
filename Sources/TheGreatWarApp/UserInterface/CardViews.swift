@@ -374,21 +374,33 @@ struct CardFace: View {
 
 // MARK: - Hand
 
-/// The player's hand as a cascade in the side panel: each card shows its title band, the
-/// last card is fully visible. Resting the pointer on a card (after a short pause) reports it
-/// through `hovered` so the battle screen can show a large, read-only preview beside the panel.
-/// Click selects a card (its sectors and units light up on the map); double-click, or the
-/// Play button, plays it.
+/// The player's hand as a cascade in the side panel. Each card shows its title band; the
+/// selected card opens up to full size so it can be read. Resting the pointer on a card (after a
+/// short pause) reports it through `hovered` for a large preview. Click selects a card; drag it
+/// onto the battlefield (or double-click, or press Play) to play it.
 struct HandColumn: View {
     let cards: [CommandCard]
     let enabled: Bool
     let selectedID: String?
+    let draggingID: String?
+    let coordinateSpace: String
     @Binding var hovered: CommandCard?
     let onSelect: (CommandCard) -> Void
     let onPlay: (CommandCard) -> Void
+    let onDragChanged: (CommandCard, CGPoint) -> Void
+    let onDragEnded: (CommandCard, CGPoint) -> Void
     @State private var hoverTask: Task<Void, Never>?
 
     static let step: CGFloat = 54
+
+    private var selectedIndex: Int? { cards.firstIndex { $0.id == selectedID } }
+
+    /// Vertical position of card i; cards below the selected one move down so it shows in full.
+    private func y(_ i: Int) -> CGFloat {
+        var v = CGFloat(i) * Self.step
+        if let s = selectedIndex, i > s { v += CardFace.size.height - Self.step + 6 }
+        return v
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -396,7 +408,8 @@ struct HandColumn: View {
                 let lifted = hovered?.id == card.id
                 let selected = selectedID == card.id
                 CardFace(card: card, highlighted: selected)
-                    .offset(x: selected ? 8 : (lifted ? 4 : 0), y: CGFloat(i) * Self.step)
+                    .offset(x: selected ? 8 : (lifted ? 4 : 0), y: y(i))
+                    .opacity(draggingID == card.id ? 0.3 : 1)
                     .saturation(enabled ? 1 : 0.55)
                     .brightness(enabled ? 0 : -0.08)
                     .zIndex(Double(i))
@@ -404,6 +417,12 @@ struct HandColumn: View {
                     .onHover { inside in hover(card, inside) }
                     .onTapGesture(count: 2) { if enabled { onPlay(card) } }
                     .onTapGesture { if enabled { onSelect(card) } }
+                    .gesture(
+                        DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
+                            .onChanged { g in if enabled { hoverTask?.cancel(); hovered = nil; onDragChanged(card, g.location) } }
+                            .onEnded { g in if enabled { onDragEnded(card, g.location) } }
+                    )
+                    .help(enabled ? "Click to read · drag onto the battlefield to play" : card.name)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -415,10 +434,10 @@ struct HandColumn: View {
             }
         }
         .frame(width: CardFace.size.width + 8,
-               height: cards.isEmpty ? 60 : CGFloat(cards.count - 1) * Self.step + CardFace.size.height,
+               height: cards.isEmpty ? 60 : y(cards.count - 1) + CardFace.size.height,
                alignment: .topLeading)
-        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: hovered?.id)
-        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: selectedID)
+        .animation(.spring(response: 0.25, dampingFraction: 0.85), value: hovered?.id)
+        .animation(.spring(response: 0.25, dampingFraction: 0.85), value: selectedID)
         .onDisappear { hoverTask?.cancel(); hovered = nil }
     }
 
@@ -432,6 +451,68 @@ struct HandColumn: View {
             }
         } else if hovered?.id == card.id {
             hovered = nil
+        }
+    }
+}
+
+// MARK: - Dice readout
+
+/// The last roll as a row of small dice in the side panel, coloured by effect.
+struct DiceReadout: View {
+    let faces: [DieFace]
+    let close: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(faces.enumerated()), id: \.offset) { _, f in
+                VStack(spacing: 2) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.94, green: 0.90, blue: 0.80))
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(glow(f), lineWidth: 2.5)
+                        Image(systemName: symbol(f)).font(.system(size: 14, weight: .bold)).foregroundStyle(ink(f))
+                    }
+                    .frame(width: 30, height: 30)
+                    Text(f.symbol).font(.system(size: 8, weight: .semibold, design: .serif)).foregroundStyle(.secondary)
+                }
+                .help(meaning(f))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dice: " + faces.map(\.symbol).joined(separator: ", "))
+    }
+
+    private func symbol(_ f: DieFace) -> String {
+        switch f {
+        case .soldier: return "person.fill"
+        case .burst: return "burst.fill"
+        case .hq: return "star.fill"
+        case .flag: return "flag.fill"
+        case .deadly: return "xmark.octagon.fill"
+        }
+    }
+    private func ink(_ f: DieFace) -> Color {
+        switch f {
+        case .soldier: return Color(red: 0.12, green: 0.11, blue: 0.09)
+        case .burst: return Color(red: 0.85, green: 0.38, blue: 0.10)
+        case .hq: return Color(red: 0.75, green: 0.58, blue: 0.15)
+        case .flag: return Color(red: 0.20, green: 0.32, blue: 0.55)
+        case .deadly: return Color(red: 0.72, green: 0.13, blue: 0.10)
+        }
+    }
+    private func hits(_ f: DieFace) -> Bool { f == .soldier || f == .burst || (f == .deadly && close) }
+    private func glow(_ f: DieFace) -> Color {
+        if hits(f) { return Color(red: 0.9, green: 0.2, blue: 0.15) }
+        if f == .flag { return Color(red: 0.95, green: 0.7, blue: 0.2) }
+        if f == .hq { return Color(red: 0.9, green: 0.8, blue: 0.4) }
+        return .clear
+    }
+    private func meaning(_ f: DieFace) -> String {
+        switch f {
+        case .soldier: return "Soldier: a hit (terrain may ignore some)"
+        case .burst: return "Burst: a hit"
+        case .hq: return "HQ: gain an HQ token"
+        case .flag: return "Flag: retreat one hex (terrain may ignore some)"
+        case .deadly: return close ? "Deadly: a hit in close combat" : "Deadly: no effect at range"
         }
     }
 }

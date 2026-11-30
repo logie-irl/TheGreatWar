@@ -14,6 +14,12 @@ struct BattleView: View {
     @AppStorage("panel.lastCombat") private var showLastCombat = true
     @AppStorage("panel.log") private var showLog = false
     @State private var previewCard: CommandCard?
+    @State private var dragCard: CommandCard?
+    @State private var dragLocation: CGPoint = .zero
+    @State private var battlefieldFrame: CGRect = .zero
+    private static let space = "battleScreen"
+
+    private var dragOverBattlefield: Bool { dragCard != nil && battlefieldFrame.contains(dragLocation) }
 
     static let sidebarWidth: CGFloat = 300
 
@@ -32,6 +38,23 @@ struct BattleView: View {
                 ZStack {
                     SpriteView(scene: vm.scene, preferredFramesPerSecond: 60)
                         .accessibilityLabel("Battlefield")
+                    if let c = dragCard {
+                        // Drop zone feedback while a card is dragged out of the hand.
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Palette.accent.opacity(dragOverBattlefield ? 0.9 : 0.35),
+                                          style: StrokeStyle(lineWidth: dragOverBattlefield ? 4 : 2, dash: dragOverBattlefield ? [] : [10, 8]))
+                            .padding(6)
+                            .allowsHitTesting(false)
+                        VStack {
+                            Text(dragOverBattlefield ? "Release to play \(c.name)" : "Drag onto the battlefield to play")
+                                .font(Palette.title(14)).foregroundStyle(Palette.accent)
+                                .padding(.horizontal, 14).padding(.vertical, 7)
+                                .background(Capsule().fill(Color.black.opacity(0.7)))
+                                .padding(.top, 14)
+                            Spacer()
+                        }
+                        .allowsHitTesting(false)
+                    }
                     VStack {
                         Spacer()
                         if !vm.message.isEmpty {
@@ -42,7 +65,7 @@ struct BattleView: View {
                                 .padding(.bottom, 12)
                         }
                     }
-                    if let c = previewCard {
+                    if let c = previewCard, dragCard == nil, c.id != vm.selectedCardID {
                         // Large read-only preview of the hovered card, beside the sidebar; ignores the mouse.
                         HStack {
                             CardFace(card: c, highlighted: c.id == vm.selectedCardID)
@@ -59,6 +82,23 @@ struct BattleView: View {
                     if let w = vm.state.winner { victoryBanner(w) }
                 }
                 .clipped()
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { battlefieldFrame = g.frame(in: .named(Self.space)) }
+                        .onChange(of: g.frame(in: .named(Self.space))) { _, f in battlefieldFrame = f }
+                })
+            }
+        }
+        .coordinateSpace(name: Self.space)
+        .overlay(alignment: .topLeading) {
+            if let c = dragCard {
+                // The card follows the pointer while dragged.
+                CardFace(card: c, highlighted: dragOverBattlefield)
+                    .scaleEffect(0.85)
+                    .rotationEffect(.degrees(dragOverBattlefield ? 0 : -4))
+                    .shadow(color: .black.opacity(0.6), radius: 14, y: 8)
+                    .position(dragLocation)
+                    .allowsHitTesting(false)
             }
         }
         .background(Color(red: 0.07, green: 0.08, blue: 0.07))
@@ -144,6 +184,7 @@ struct BattleView: View {
                     }
                     if !vm.lastCombat.isEmpty {
                         collapsible("Last combat", isOpen: $showLastCombat) {
+                            if !vm.lastRoll.isEmpty { DiceReadout(faces: vm.lastRoll, close: vm.lastRollClose) }
                             Text(vm.lastCombat).font(Palette.body(12)).foregroundStyle(Palette.text)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -169,8 +210,21 @@ struct BattleView: View {
     private var handSection: some View {
         HStack(alignment: .top, spacing: 10) {
             HandColumn(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
+                       draggingID: dragCard?.id, coordinateSpace: Self.space,
                        hovered: $previewCard,
-                       onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) })
+                       onSelect: { vm.selectCard($0) }, onPlay: { vm.playCard($0) },
+                       onDragChanged: { card, location in
+                           if dragCard?.id != card.id {
+                               dragCard = card
+                               vm.pickUpCard(card)      // light up its sectors and units while dragging
+                           }
+                           dragLocation = location
+                       },
+                       onDragEnded: { card, location in
+                           let dropped = battlefieldFrame.contains(location)
+                           dragCard = nil
+                           if dropped { vm.playCard(card) }
+                       })
             VStack(alignment: .leading, spacing: 6) {
                 Text(vm.state.activeCard == nil ? "NO CARD\nIN PLAY" : "IN PLAY")
                     .font(Palette.title(8)).foregroundStyle(Palette.dim)
