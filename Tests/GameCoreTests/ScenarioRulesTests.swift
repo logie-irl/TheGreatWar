@@ -345,8 +345,8 @@ final class ScenarioRulesTests: XCTestCase {
     func testCommandDeckIsShared() {
         let s = GameEngine.newGame(scenario: Scenarios.demo, seed: 5)
         let ids = s.hand(.british).map(\.id) + s.hand(.german).map(\.id) + s.commandDeck.map(\.id)
-        XCTAssertEqual(ids.count, 40)
-        XCTAssertEqual(Set(ids).count, 40, "one deck: no card is in two places")
+        XCTAssertEqual(ids.count, 58)
+        XCTAssertEqual(Set(ids).count, 58, "one deck: no card is in two places")
     }
 
     func testPerSideAssets() {
