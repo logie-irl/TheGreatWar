@@ -27,7 +27,7 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 ## Command cards
 | Rule | Status |
 |---|---|
-| Section cards: Recon/Probe/Attack 1/2/3, Assault all, Recon in Force, Forward, Out Flanked | ✅ ⚠ Copies per card are assumed (verify against the deck) |
+| Section cards: Recon/Probe/Attack 1/2/3, Assault all, Recon in Force, Forward, Out Flanked | ✅ Copies per title follow the owner's inventory (40 section cards) |
 | Assault and Forward order battlefield units only (not the reserve artillery) | ✅ |
 | Tactic cards (18 copies, 10 titles): Artillery Bombard ×2, Big Show, Counter Attack ×2, Direct From HQ ×3, Infantry Assault ×3, Replacements, Rush & Rotation, Strike First, Storm of Fire ×3, Whistles & Bugle Calls | ✅ 2026-11-30. The deck is the full 58 cards (40 section + 18 tactic). Orders are tracked as allowances (`Orders.swift`); a unit on a section line counts once, for either section |
 
