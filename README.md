@@ -28,9 +28,9 @@ To make a distributable `.app` bundle later, create an Xcode macOS App target th
 - **New Battle (vs AI)**: you command the British against a heuristic German AI.
 - **Local Multiplayer**: hotseat play. The outgoing player's hand is hidden behind a hand-over screen.
 - **Each turn:** play a Command Card, then click gold-ringed units in the activated sector. Green hexes are moves and red hexes are targets. Infantry may move 1 and battle, or move 2. Units next to an enemy must close-combat it. Hover a hex for terrain effects and exact attack odds. Press End Turn (⌘↩) when done.
-- **Cards:** your hand is fanned along the bottom (C hides it). Rest the pointer on a card to see a large preview. Click it to pick it up, which previews its sectors and the units it could order on the map. Press **Play** (↩) or double-click the card to play it. Esc puts it back.
+- **Layout:** the map takes the full height and everything else is in one left-hand panel (⌘[ hides it). In that panel: Phase, Command cards (C folds them), Unit & terrain, Objectives, Last combat, Battle log, each folding away, plus Play, Deselect and End Turn at the bottom.
+- **Cards:** your hand is a cascade in the left panel. Rest the pointer on a card to see a large preview beside it. Click it to pick it up, which previews its sectors and the units it could order on the map. Press **Play** (↩) or double-click the card to play it. Esc puts it back.
 - **Opening bombardment:** each new battle opens with a short barrage over no-man's land, after which you take control. Set Combat animations to Off to skip it.
-- **Panels:** the unit and battle-info panels float over the map. ⌘[ and ⌘] hide them, and each section (Phase, Objectives, Last combat, Battle log) folds away.
 - **Dice:** attacks roll board-game dice onto the map. Red glow = hit, amber = retreat flag, gold = HQ token.
 - **Controls:** scroll to pan, pinch to zoom, G toggles the grid, Esc deselects, ⌘[ and ⌘] collapse the sidebars.
 - The game autosaves after every turn to `~/Library/Application Support/TheGreatWar/autosave.json`. Use *Continue Battle* to resume.

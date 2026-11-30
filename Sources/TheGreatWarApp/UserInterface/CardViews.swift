@@ -374,11 +374,12 @@ struct CardFace: View {
 
 // MARK: - Hand
 
-/// The player's hand as a fanned spread that stays inside the bottom panel.
-/// Hovering (after a short pause) lifts a card slightly and reports it through `hovered`, so the
-/// battle screen can show a large, read-only preview above the hand. Click selects a card
-/// (its sectors and units light up on the map); double-click, or the Play button, plays it.
-struct HandView: View {
+/// The player's hand as a cascade in the side panel: each card shows its title band, the
+/// last card is fully visible. Resting the pointer on a card (after a short pause) reports it
+/// through `hovered` so the battle screen can show a large, read-only preview beside the panel.
+/// Click selects a card (its sectors and units light up on the map); double-click, or the
+/// Play button, plays it.
+struct HandColumn: View {
     let cards: [CommandCard]
     let enabled: Bool
     let selectedID: String?
@@ -387,24 +388,18 @@ struct HandView: View {
     let onPlay: (CommandCard) -> Void
     @State private var hoverTask: Task<Void, Never>?
 
-    static let panelHeight: CGFloat = 122
-    private let restScale: CGFloat = 0.72
-    private let spacing: CGFloat = 96
+    static let step: CGFloat = 54
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .topLeading) {
             ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
-                let d = Double(i) - Double(cards.count - 1) / 2
                 let lifted = hovered?.id == card.id
                 let selected = selectedID == card.id
                 CardFace(card: card, highlighted: selected)
-                    .scaleEffect(restScale, anchor: .top)
-                    .frame(width: CardFace.size.width * restScale, height: CardFace.size.height * restScale, alignment: .top)
-                    .rotationEffect(.degrees(lifted || selected ? 0 : d * 3), anchor: .bottom)
-                    .offset(x: d * spacing, y: (lifted ? 4 : (selected ? 2 : 12 + abs(d) * 4)))
+                    .offset(x: selected ? 8 : (lifted ? 4 : 0), y: CGFloat(i) * Self.step)
                     .saturation(enabled ? 1 : 0.55)
                     .brightness(enabled ? 0 : -0.08)
-                    .zIndex(lifted ? 100 : (selected ? 50 : Double(i)))
+                    .zIndex(Double(i))
                     .contentShape(Rectangle())
                     .onHover { inside in hover(card, inside) }
                     .onTapGesture(count: 2) { if enabled { onPlay(card) } }
@@ -413,16 +408,21 @@ struct HandView: View {
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             }
+            if cards.isEmpty {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .frame(width: CardFace.size.width, height: 60)
+                    .overlay(Text("Hand hidden").font(.system(size: 10, design: .serif)).foregroundStyle(.secondary))
+            }
         }
-        .frame(width: CGFloat(max(cards.count - 1, 0)) * spacing + CardFace.size.width * restScale,
-               height: Self.panelHeight, alignment: .top)
+        .frame(width: CardFace.size.width + 8,
+               height: cards.isEmpty ? 60 : CGFloat(cards.count - 1) * Self.step + CardFace.size.height,
+               alignment: .topLeading)
         .animation(.spring(response: 0.22, dampingFraction: 0.85), value: hovered?.id)
         .animation(.spring(response: 0.22, dampingFraction: 0.85), value: selectedID)
         .onDisappear { hoverTask?.cancel(); hovered = nil }
     }
 
-    /// Hover intent: only show a card after the pointer rests on it briefly, so sweeping
-    /// the mouse across the hand on the way to the map doesn't pop cards up.
+    /// Hover intent: only preview a card after the pointer rests on it briefly.
     private func hover(_ card: CommandCard, _ inside: Bool) {
         hoverTask?.cancel()
         if inside {
