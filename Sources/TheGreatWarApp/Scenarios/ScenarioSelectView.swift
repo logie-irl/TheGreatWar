@@ -178,7 +178,7 @@ struct ScenarioSelectView: View {
                 Text("Against the computer").tag(false)
                 Text("Two players (hotseat)").tag(true)
             }
-            .pickerStyle(.segmented).frame(width: 330)
+            .pickerStyle(.segmented).frame(width: 300)
             if !hotseat {
                 Picker("Command", selection: $playGerman) {
                     Text(sideName(s, .british)).tag(false)
@@ -187,19 +187,22 @@ struct ScenarioSelectView: View {
                 .pickerStyle(.segmented).frame(width: 200)
             }
             if Palette.historicalYear(of: s) == nil {
-                YearMenu(year: $groundYear).frame(width: 220)
+                YearMenu(year: $groundYear).frame(minWidth: 170, maxWidth: 220)
                 .help("This battle has no historical date: choose how worn the ground is.")
             } else {
                 Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
                     .font(Palette.body(12)).foregroundStyle(Palette.dim)
             }
-            Spacer()
+            Spacer(minLength: 8)
             Button {
                 onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: s,
                                       humanSide: playGerman && !hotseat ? .german : .british))
             } label: {
-                Text("TO BATTLE").font(Palette.title(16)).padding(.horizontal, 18).padding(.vertical, 6)
+                Text("TO BATTLE").font(Palette.title(16)).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 18).padding(.vertical, 6)
             }
+            .fixedSize()
+            .layoutPriority(2)
             .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
             .keyboardShortcut(.return, modifiers: [])
         }
