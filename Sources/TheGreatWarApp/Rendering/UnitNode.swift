@@ -170,6 +170,8 @@ final class UnitNode: SKNode {
     }
 
     private var specialistShown: Specialist?
+    /// The special personnel figure currently drawn with the unit.
+    var specialist: Specialist? { specialistShown }
 
     func setBomber(_ on: Bool) { setSpecialist(on ? .bomber : nil) }
 

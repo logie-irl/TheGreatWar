@@ -4,7 +4,7 @@ import Foundation
 /// All are on until switched off.
 enum GraphicsOptions {
     enum Feature: String, CaseIterable, Identifiable {
-        case figures, terrain, lighting, effects, dressing, interface
+        case figures, terrain, lighting, effects, dressing, interface, chatter
 
         var id: String { rawValue }
         var key: String { "gfx.\(rawValue)" }
@@ -17,6 +17,7 @@ enum GraphicsOptions {
             case .effects: return "Combat effects: dirt, shake, scorch marks"
             case .dressing: return "Map dressing: fields, ruts, water, border"
             case .interface: return "Interface polish: cards, medals, dice"
+            case .chatter: return "Soldiers' remarks: speech bubbles"
             }
         }
     }
@@ -30,4 +31,5 @@ enum GraphicsOptions {
     static var effects: Bool { isOn(.effects) }
     static var dressing: Bool { isOn(.dressing) }
     static var interface: Bool { isOn(.interface) }
+    static var chatter: Bool { isOn(.chatter) }
 }

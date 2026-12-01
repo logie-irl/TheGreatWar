@@ -117,6 +117,8 @@ final class BattleScene: SKScene {
         drawLabels(labels)
         drawSectorLines(map: map)
         applyAtmosphere()
+        chatter.reset()
+        startIdleChatter()
         userMovedCamera = false
         fitCamera(animated: false)
         updateGridAlpha()
@@ -598,7 +600,101 @@ final class BattleScene: SKScene {
     /// Running delay for the shells of one artillery strike (each hex lands in turn).
     private var artilleryClock = 0.0
 
+    // MARK: Soldiers' remarks
+
+    private let chatter = ChatterDirector()
+
+    /// Show a speech bubble over a unit for a few seconds.
+    private func say(_ line: ChatterLine, over node: UnitNode, after delay: TimeInterval = 0.5) {
+        let bubble = ChatterArt.bubble(line)
+        // Keep it readable when the view is zoomed out.
+        let size = min(2.4, max(1, cam.xScale))
+        bubble.position = CGPoint(x: node.position.x, y: node.position.y + 30)
+        bubble.zPosition = 60
+        bubble.setScale(0.1)
+        bubble.alpha = 0
+        fxLayer.addChild(bubble)
+        let pop = SKAction.group([.scale(to: size, duration: 0.16), .fadeIn(withDuration: 0.12)])
+        pop.timingMode = .easeOut
+        bubble.run(.sequence([.wait(forDuration: delay), pop, .wait(forDuration: 3.2),
+                              .group([.fadeOut(withDuration: 0.5), .moveBy(x: 0, y: 8, duration: 0.5)]), .removeFromParent()]))
+    }
+
+    /// Pick at most one remark from what has just happened.
+    private func remark(on events: [GameEvent]) {
+        guard GraphicsOptions.chatter, animationSpeed > 0 else { return }
+        // (weight, unit, moment): the weightiest thing that happened is the one worth a word.
+        var found: [(Int, UnitNode, ChatterMoment)] = []
+        for e in events {
+            switch e {
+            case .unitOrdered(let id):
+                guard let n = unitNodes[id] else { continue }
+                if n.kind == .tank { found.append((1, n, .tankOrdered)) }
+                else if n.specialist == .officer { found.append((1, n, .officerOrder)) }
+                else {
+                    let mood: ChatterMoment = Int.random(in: 0..<4) == 0 ? .reluctant : .ordered
+                    found.append((1, n, mood))
+                }
+            case .diceRolled(let a, _, _):
+                guard let n = unitNodes[a] else { continue }
+                switch n.kind {
+                case .tank: found.append((1, n, .tankFire))
+                case .machineGun: found.append((1, n, .mgAfter))
+                case .mortar: found.append((1, n, .mortarAfter))
+                case .infantry: found.append((1, n, .fire))
+                }
+            case .unitHit(let id, _, let remaining):
+                guard let n = unitNodes[id], n.kind != .tank, remaining > 0 else { continue }
+                if remaining == 1 { found.append((4, n, .lastMan)) } else { found.append((2, n, .losses)) }
+            case .unitRetreated(let id, _, _):
+                if let n = unitNodes[id] { found.append((2, n, .retreat)) }
+            case .unitAdvanced(let id, _, _, _):
+                if let n = unitNodes[id], n.kind != .tank { found.append((3, n, .wonClose)) }
+            case .shellsLanded(let hex, _, _):
+                if let n = unitNodes.values.first(where: { self.hex(at: $0.position) == hex }), n.kind != .tank { found.append((2, n, .shellfire)) }
+            case .unitMoved(let id, _, let to):
+                guard let n = unitNodes[id] else { continue }
+                if n.kind == .tank {
+                    // The first enemy to see a tank close by has something to say about it.
+                    let watcher = unitNodes.values
+                        .filter { $0.side != n.side && $0.kind != .tank }
+                        .compactMap { w in self.hex(at: w.position).map { (w, $0.distance(to: to)) } }
+                        .filter { $0.1 <= 3 }
+                        .min { $0.1 < $1.1 }
+                    if let w = watcher?.0, chatter.firstSightOfTank(by: w.side) { found.append((5, w, .seesTank)) }
+                } else if map?.hasWire(to) == true {
+                    found.append((3, n, .wire))
+                }
+            case .tankBogRolled(let id, _, let bogged):
+                if bogged, let n = unitNodes[id] { found.append((5, n, .tankBog)) }
+            case .tankRecoverRolled(let id, _, let free):
+                if free, let n = unitNodes[id] { found.append((5, n, .tankFree)) }
+            default:
+                break
+            }
+        }
+        guard let top = found.max(by: { $0.0 < $1.0 }) else { return }
+        // Routine moments only draw a remark now and then.
+        if top.0 <= 1 && Int.random(in: 0..<3) != 0 { return }
+        guard let line = chatter.line(for: top.2, nation: Palette.nation(top.1.side), urgent: top.0 >= 4) else { return }
+        say(line, over: top.1, after: top.0 >= 2 ? 0.9 : 0.4)
+    }
+
+    /// In quiet moments, now and then, someone passes a remark about the food or the mud.
+    private func startIdleChatter() {
+        removeAction(forKey: "idleChatter")
+        let tick = SKAction.run { [weak self] in
+            guard let self, GraphicsOptions.chatter, self.animationSpeed > 0, !self.inputLocked,
+                  self.busyRemaining == 0, self.chatter.quietFor > 26, Int.random(in: 0..<3) == 0,
+                  let speaker = self.unitNodes.values.filter({ $0.kind != .tank }).randomElement(),
+                  let line = self.chatter.line(for: .idle, nation: Palette.nation(speaker.side), urgent: false) else { return }
+            self.say(line, over: speaker, after: 0)
+        }
+        run(.repeatForever(.sequence([.wait(forDuration: 8, withRange: 4), tick])), withKey: "idleChatter")
+    }
+
     func play(events: [GameEvent]) {
+        remark(on: events)
         let speed = animationSpeed
         var settle = 0.0
         artilleryClock = 0

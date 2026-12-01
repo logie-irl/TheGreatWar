@@ -243,6 +243,8 @@ struct BattleView: View {
                     ForEach(GraphicsOptions.Feature.allCases) { f in
                         Toggle(f.title, isOn: Binding(get: { GraphicsOptions.isOn(f) }, set: { vm.setGraphics(f, $0) }))
                     }
+                    Toggle("English under foreign remarks", isOn: Binding(get: { ChatterDirector.translate },
+                                                                          set: { ChatterDirector.translate = $0; vm.setGraphics(.chatter, GraphicsOptions.chatter) }))
                     Divider()
                     Button("All on") { vm.setAllGraphics(true) }
                     Button("All off (as in 1.1)") { vm.setAllGraphics(false) }
