@@ -170,6 +170,8 @@ final class CrossFireTests: XCTestCase {
         try play(&s)
         XCTAssertThrowsError(try GameEngine.apply(.crossFire(unitIDs: [1, 2], targetID: 3), to: &s))
         XCTAssertTrue(s.ordered.isEmpty, "the first gun's order is not spent")
+        XCTAssertNil(GameEngine.crossFirePreview(attackers: [1, 2], target: 3, in: s), "not offered to the player")
+        XCTAssertNil(SimpleAI.crossFireChoice(in: s), "nor proposed by the AI")
         try GameEngine.apply(.attack(unitID: 1, targetID: 3), to: &s)
     }
 

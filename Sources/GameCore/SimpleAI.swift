@@ -479,9 +479,15 @@ public enum SimpleAI {
         guard s.orderPlan.hqPerUnit == 0 || guns.allSatisfy({ s.ordered.contains($0.id) }) else { return nil }
         var best: (value: Double, command: Command)?
         for t in s.units where t.side != me {
-            let able = guns.filter { GameEngine.canCrossFire($0, at: t, in: s) }
-            guard able.count >= 2,
-                  let p = GameEngine.crossFirePreview(attackers: able.map(\.id), target: t.id, in: s) else { continue }
+            // Guns already ordered come first; drop guns from the end until the card's orders cover the rest.
+            var able = guns.filter { GameEngine.canCrossFire($0, at: t, in: s) }
+                .sorted { (s.ordered.contains($0.id) ? 0 : 1, $0.id) < (s.ordered.contains($1.id) ? 0 : 1, $1.id) }
+            var found: AttackPreview?
+            while able.count >= 2 {
+                if let p = GameEngine.crossFirePreview(attackers: able.map(\.id), target: t.id, in: s) { found = p; break }
+                able.removeLast()
+            }
+            guard let p = found else { continue }
             let together = attackValue(p)
             let apart = able.reduce(0.0) { $0 + bestAttack(for: $1, at: $1.position, movedCost: nil, in: s).0 }
             if together > apart + 0.05, best == nil || together > best!.value {

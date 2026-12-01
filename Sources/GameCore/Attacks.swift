@@ -102,8 +102,12 @@ extension GameEngine {
     /// are added, and the target's protection (ignored Soldiers and Flags) applies once to the whole roll.
     public static func crossFirePreview(attackers ids: [Int], target tid: Int, in s: GameState) -> AttackPreview? {
         guard let t = s.unit(tid), nothingPending(s), s.pendingAdvance == nil else { return nil }
+        // Ordering one gun can use up the order another needed, so order them in turn on a copy.
+        var trial = s
+        var ignored: [GameEvent] = []
         for id in ids {
-            guard let u = s.unit(id), crossFireBlocker(u, at: t, in: s) == nil else { return nil }
+            guard let u = trial.unit(id), crossFireBlocker(u, at: t, in: trial) == nil else { return nil }
+            order(id, &trial, &ignored)
         }
         return combinedFire(attackers: ids, target: t, in: s)
     }
