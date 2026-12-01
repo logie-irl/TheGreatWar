@@ -19,7 +19,7 @@ struct RollOfHonourView: View {
     private var contentHeight: CGFloat { 260 + CGFloat(max(1, fallen.count)) * lineHeight + 220 }
 
     /// How far the roll has to climb before its closing lines sit in view.
-    private func fullTravel(_ height: CGFloat) -> CGFloat { height + contentHeight - height * 0.62 }
+    private func fullTravel(_ height: CGFloat) -> CGFloat { contentHeight + height * 0.38 }
 
     /// Jump to the closing lines.
     private func skip(height: CGFloat) {
@@ -35,9 +35,14 @@ struct RollOfHonourView: View {
                 TimelineView(.animation) { timeline in
                     let t = timeline.date.timeIntervalSince(started)
                     let travel = min(CGFloat(t * speed), fullTravel(geo.size.height))
-                    roll
-                        .frame(width: min(900, geo.size.width * 0.8))
-                        .offset(y: geo.size.height / 2 + contentHeight / 2 - travel)
+                    // The roll is far taller than the window. It is laid over a window-sized base so its
+                    // height cannot stretch the screen and push the controls out of sight.
+                    Color.clear.overlay(alignment: .top) {
+                        roll
+                            .frame(width: min(900, geo.size.width * 0.8))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .offset(y: geo.size.height - travel)
+                    }
                 }
                 // Names fade as they reach the top and as they rise from the bottom.
                 VStack(spacing: 0) {
@@ -69,6 +74,7 @@ struct RollOfHonourView: View {
                     }
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             // When the last line has come to rest, offer the way back to the main menu.
             .task(id: geo.size.height) {
                 let seconds = Double(fullTravel(geo.size.height)) / speed + 1
