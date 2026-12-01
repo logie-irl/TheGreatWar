@@ -91,7 +91,7 @@ enum TankArt {
             } else {
                 body.addChild(cross(at: CGPoint(x: 0, y: 9), size: 4.5))
             }
-        case .a7v:
+        case .a7v, .schneider, .saintChamond:
             // A tall armoured box on a hidden running gear, cannon in the nose, machine guns all round.
             body.addChild(box(CGRect(x: -12, y: -19, width: 24, height: 38), track, corner: 3))
             body.addChild(box(CGRect(x: -11, y: -18, width: 22, height: 36), c.hull, corner: 3))
@@ -102,7 +102,7 @@ enum TankArt {
                     body.addChild(SoldierArt.stroke(CGPoint(x: dir * 10, y: y), CGPoint(x: dir * 14.5, y: y + 1.5), SoldierArt.steel, width: 1.1))
                 }
             }
-            body.addChild(cross(at: CGPoint(x: 0, y: -12), size: 5.5))
+            if side == .german { body.addChild(cross(at: CGPoint(x: 0, y: -12), size: 5.5)) }
         }
         if ditched {
             // Hatches thrown open and the hull blackened: abandoned.

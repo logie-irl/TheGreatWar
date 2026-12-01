@@ -93,7 +93,7 @@ public struct ScenarioDefinition: Codable, Sendable {
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,
         "f": .woods, "h": .hills, "b": .building, "r": .ruins, "k": .bunker, "=": .road,
         "m": .mineCrater, "s": .sunkenLane, "B": .fortifiedBuilding,
-        "~": .waterway, "R": .river, "+": .bridge, "x": .footbridge
+        "~": .waterway, "R": .river, "+": .bridge, "x": .footbridge, "C": .church, "S": .stream
     ]
 
     public func assets(_ side: Side) -> SideAssets {

@@ -116,3 +116,10 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - `expansion/tanks` (cloud workspace only, not pushed; a bundle was sent to the owner): engine core for Mark IV and A7V, see the Status section of `docs/expansions/tanks-plan.md` on that branch. Not on the Mac, so it cannot break the `main` build.
 - `expansion/french-army`: plan only (blue uniforms, kepi 1914 and Adrian helmet from 1915 recorded). No code yet; it follows Tanks.
 - Pushing branches other than `main`, tags and GitHub releases are not permitted from the cloud session.
+
+### Session 5 (2026-12-01): every scenario in both expansion books
+- Work is on `expansion/french-army` (which sits on `expansion/tanks`); the Mac folder holds that branch. Neither expansion branch is on GitHub.
+- Engine additions for the scenario books are listed in the Status sections of `docs/expansions/tanks-plan.md` and `docs/expansions/french-army-plan.md`: Mark I, Whippet, Schneider and Saint-Chamond tanks, field artillery, water, bridges, church, bunker and stream terrain, the `vacant`, `retained` and `perUnit` objective kinds, sudden death, and several single-scenario rules.
+- 37 scenario files were added to `LocalContent/Scenarios/` (21 to 40 and 41, 43 to 58), which makes 56 with the base game. Generators: `~/scen/gen_tanks.py` and `~/scen/gen_french.py`; map annotators `~/scen/extract.py` and `~/scen/frmap.py`. All of that is in the cloud workspace only.
+- Reading the maps: in the Tanks book and the Nivelle pages a green mound with a dark side is a hill and a brown bowl is a mine crater; on the Verdun pages hills are drawn as brown mounds. Bunkers are pale stone blocks; a fort is a group of them and counters can hide some.
+- `testInstalledScenariosLoadAndPlay` plays every local scenario AI against AI, so it is the first check of all of this once the code builds.

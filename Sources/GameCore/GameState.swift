@@ -39,6 +39,8 @@ public struct GameState: Codable, Sendable {
     public var medals: [Side: Int]
     public var objectives: [MedalObjective] = []
     public var objectiveHolders: [Int: Side] = [:]   // objective index -> side currently credited
+    /// Units counted for each per-unit objective (optional so older saves load).
+    public var objectiveCounts: [Int: Int]? = nil
     public var hq: [Side: Int]
     // Combat cards: one shared deck and discard pile; each side keeps a hidden hand.
     public var combatHands: [Side: [CombatCard]] = [:]
@@ -93,6 +95,13 @@ public struct GameState: Codable, Sendable {
     public func unit(at c: HexCoord) -> BattleUnit? { units.first { $0.position == c } }
     public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
+    /// Medals a side holds from objectives at the moment (the rest are for units wiped out and exits).
+    public func objectiveMedals(_ side: Side) -> Int {
+        objectives.indices.filter { objectiveHolders[$0] == side }.reduce(0) { total, i in
+            let o = objectives[i]
+            return total + o.value * (o.kind == .perUnit ? (objectiveCounts?[i] ?? 0) : 1)
+        }
+    }
     /// The army playing a side in this battle.
     public func nation(of side: Side) -> Nation { scenarioRules.nations?[side.rawValue] ?? Nation.standard(for: side) }
     public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }

@@ -8,6 +8,7 @@ import Foundation
 public enum TankModel: String, Codable, CaseIterable, Sendable {
     case markIVMale, markIVFemale, a7v
     case markIMale, markIFemale, whippet
+    case schneider, saintChamond       // French Army Expansion scenarios 55-58
 
     public var spec: TankSpec {
         switch self {
@@ -25,6 +26,12 @@ public enum TankModel: String, Codable, CaseIterable, Sendable {
         // p.15: the Whippet is faster, machine guns only, and frees itself more easily.
         case .whippet:
             return TankSpec(name: "Whippet", tokens: 1, male: false, female: true, recoveryDice: 2, moveAllowance: 3, closeDice: 3)
+        // ⚠ The French Army rulebook deploys these tanks but prints no figures for them:
+        // they use the Mark IV male's numbers as stand-ins.
+        case .schneider:
+            return TankSpec(name: "Schneider CA1", tokens: 1, male: true, female: false, recoveryDice: 1)
+        case .saintChamond:
+            return TankSpec(name: "Saint-Chamond", tokens: 1, male: true, female: false, recoveryDice: 1)
         }
     }
 
@@ -32,7 +39,7 @@ public enum TankModel: String, Codable, CaseIterable, Sendable {
     public var isRhomboid: Bool {
         switch self {
         case .markIVMale, .markIVFemale, .markIMale, .markIFemale: return true
-        case .a7v, .whippet: return false
+        case .a7v, .whippet, .schneider, .saintChamond: return false
         }
     }
 }
@@ -108,7 +115,7 @@ extension GameEngine {
     public static func isBogTerrain(_ h: HexCoord, in s: GameState) -> Bool {
         if s.map.hasCrater(h) { return true }
         switch s.map.terrain(at: h) {
-        case .woods, .building, .fortifiedBuilding, .ruins, .trench, .communicationTrench, .crater, .mineCrater:
+        case .woods, .building, .fortifiedBuilding, .church, .bunker, .ruins, .trench, .communicationTrench, .crater, .mineCrater:
             return true
         default:
             return false
@@ -184,7 +191,7 @@ extension GameEngine {
         guard let u = s.unit(uid) else { return }
         if s.map.hasWire(to) { removeWire(at: to, &s, &e) }
         let terrain = s.map.terrain(at: to)
-        if terrain == .building || terrain == .fortifiedBuilding { s.noBattle.insert(uid) }
+        if terrain == .building || terrain == .fortifiedBuilding || terrain == .church { s.noBattle.insert(uid) }
         let dice = tankBogDice(step: step, entering: to, takingGround: takingGround, side: u.side, in: s,
                                everyHex: u.tank?.model.spec.bogEveryHex ?? false)
         if rollBog(uid, dice: dice, &s, &e) {

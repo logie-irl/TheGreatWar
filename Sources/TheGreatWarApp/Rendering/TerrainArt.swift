@@ -154,6 +154,45 @@ enum TerrainArt {
                     tile.addChild(rubble)
                 }
             }
+        case .church:
+            // A nave and transept seen from above, with a square tower at the west end.
+            let stone = SKColor(red: 0.66, green: 0.63, blue: 0.56, alpha: 1)
+            let roof = SKColor(red: 0.36, green: 0.38, blue: 0.42, alpha: 1)
+            for (rect, fill) in [(CGRect(x: -15, y: -7, width: 34, height: 13), roof), (CGRect(x: -2, y: -14, width: 11, height: 27), roof),
+                                 (CGRect(x: -23, y: -6, width: 11, height: 11), stone)] {
+                let shadow = SKShapeNode(rect: rect.offsetBy(dx: 4, dy: -4), cornerRadius: 1)
+                shadow.fillColor = SKColor(white: 0, alpha: 0.32); shadow.strokeColor = .clear
+                tile.addChild(shadow)
+                let part = SKShapeNode(rect: rect, cornerRadius: 1)
+                part.fillColor = fill
+                part.strokeColor = SKColor(white: 0.1, alpha: 0.8)
+                tile.addChild(part)
+            }
+            let ridge = SKShapeNode(rectOf: CGSize(width: 32, height: 1))
+            ridge.position = CGPoint(x: 2, y: -0.5)
+            ridge.fillColor = SKColor(white: 0.85, alpha: 0.35); ridge.strokeColor = .clear
+            tile.addChild(ridge)
+            for (w, h) in [(7.0, 1.6), (1.6, 7.0)] as [(CGFloat, CGFloat)] {     // the cross on the tower
+                let arm = SKShapeNode(rectOf: CGSize(width: w, height: h))
+                arm.position = CGPoint(x: -17.5, y: -0.5)
+                arm.fillColor = SKColor(white: 0.15, alpha: 0.9); arm.strokeColor = .clear
+                tile.addChild(arm)
+            }
+        case .stream:
+            // A narrow winding brook.
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: -size, y: r(4)))
+            path.addCurve(to: CGPoint(x: size, y: r(4)), control1: CGPoint(x: -size * 0.3, y: 12), control2: CGPoint(x: size * 0.3, y: -12))
+            let bank = SKShapeNode(path: path)
+            bank.strokeColor = SKColor(red: 0.20, green: 0.26, blue: 0.16, alpha: 0.9)
+            bank.lineWidth = 13
+            bank.lineCap = .round
+            tile.addChild(bank)
+            let water = SKShapeNode(path: path)
+            water.strokeColor = SKColor(red: 0.30, green: 0.47, blue: 0.56, alpha: 1)
+            water.lineWidth = 8
+            water.lineCap = .round
+            tile.addChild(water)
         case .waterway, .river, .bridge, .footbridge:
             // Water across the whole hex, with a few ripples; a ford shows its stony bed.
             for i in 0..<4 {

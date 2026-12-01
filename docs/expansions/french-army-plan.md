@@ -13,9 +13,19 @@ Done:
 - Presentation: horizon-blue uniforms with the Adrian helmet from 1915 (dark blue, red trousers and kepi in 1914), tricolour, French blue for banners and frames, an original French victory call, a figure and marker for each specialist, the set-up chooser, the unit panel row.
 - Scenario 42 (Beaumont) transcribed into `LocalContent/Scenarios/`.
 
-Not done: Engineer and Spotter abilities, Forward Observer; bunker, church and stream terrain; the optional personnel table for earlier scenarios; scenarios 41 and 43 to 58; gating (`requires`).
+Scenario book (2026-12-01, written without a compiler, first build still to come):
 
-Readings to check against the book: the round mound tiles on the Beaumont map are entered as hills; the church is an ordinary building for now; the casualty check is also made for figures lost to a blocked retreat and to artillery.
+- Terrain: church (`C`: a building whose garrison may ignore 2 Flags), bunker (`k`: 2 Soldiers at range, 1 in close combat, every Flag, blocks sight), stream (`S`: ford and stop, no cover, but the unit may still battle).
+- `MedalObjective.Kind.perUnit`: a medal for each of the side's units on the group's hexes, counted at the start of its turn and lost as each unit leaves (`GameState.objectiveCounts`, `GameState.objectiveMedals`).
+- `TankModel.schneider` and `.saintChamond`. ⚠ The rulebook deploys them in scenarios 55 to 58 but prints no figures, so they use the Mark IV male's numbers.
+- Scenarios 41 and 43 to 58 transcribed into `LocalContent/Scenarios/` by `~/scen/gen_french.py` (cloud workspace, not in the repo). The French maps have no text layer: units and terrain were both read by eye from 200 dpi images.
+- `Tests/GameCoreTests/FrenchScenarioTests.swift`: 4 tests.
+
+Readings and shortcuts in those scenarios (each is stated in the scenario's own special rules): Fort Douaumont is taken as five bunker hexes in scenario 44, where two are hidden under counters; four village buildings are used in scenario 47 where the text says five; scenario 50 uses the ordinary roll for first player and shells two fixed rows; scenario 52's shelling does not turn trenches and bunkers into craters; in scenario 54 the battery medals go to the first French unit on either battery hex; a "Spotter" counter printed on its own is placed as plain infantry.
+
+Not done: Engineer and Spotter abilities, Forward Observer; the optional personnel table for earlier scenarios.
+
+Settled: the brown mound tiles on the Verdun maps are hills (scenario 43's text counts ten hill hexes for Hill 344 and ten are drawn). Still to check against the book: on the Beaumont map the church is entered as an ordinary building; the casualty check is also made for figures lost to a blocked retreat and to artillery.
 
 ## 1. Sources
 

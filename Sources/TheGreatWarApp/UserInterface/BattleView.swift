@@ -665,8 +665,8 @@ struct BattleView: View {
                     let r = vm.state.map.rules(at: h)
                     Text(vm.state.map.describe(h)).font(Palette.title(14)).foregroundStyle(Palette.text)
                     statRow("Movement", r.stopsMovement ? "Stops on entry" : "No limit")
-                    statRow("Ignores (ranged)", "\(r.ignoreSoldiersRanged) soldier · \(r.ignoreFlagsRanged) flag")
-                    statRow("Ignores (close)", "\(r.ignoreSoldiersClose) soldier · \(r.ignoreFlagsClose) flag")
+                    statRow("Ignores (ranged)", "\(r.ignoreSoldiersRanged) soldier · " + (r.ignoreFlagsRanged >= 9 ? "every flag" : "\(r.ignoreFlagsRanged) flag"))
+                    statRow("Ignores (close)", "\(r.ignoreSoldiersClose) soldier · " + (r.ignoreFlagsClose >= 9 ? "every flag" : "\(r.ignoreFlagsClose) flag"))
                     statRow("Blocks sight", r.blocksLOS ? "Yes" : (r.elevated ? "Hill: blocks sight past it" : "No"))
                     if vm.state.map.hasWire(h) { statRow("Wire", "Stops movement · −1 die to battle from it") }
                     ForEach(vm.state.objectives.filter { $0.hexes.contains(h) }, id: \.name) { o in

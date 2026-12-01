@@ -9,6 +9,7 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         case majority    // held by the side occupying more of the group's hexes than the opponent
         case vacant      // held while no enemy unit stands on any hex of the group
         case retained    // taken by occupying; kept after leaving, until an enemy unit occupies a hex of the group
+        case perUnit     // worth its value for each of the side's units on the group's hexes
     }
     public enum Timing: String, Codable, Sendable {
         case immediate    // taken the moment the condition is met
@@ -76,6 +77,7 @@ public struct MedalObjective: Codable, Sendable, Equatable {
             let prize = suddenDeath == true ? "win the battle" : "gain \(worth)"
             return "\(name)\(group): \(who) \(prize)\(when) while no enemy unit stands there."
         case .retained: return "\(name)\(group): \(who) gain \(worth) by occupying it\(when); kept until the enemy moves back in."
+        case .perUnit: return "\(name)\(group): \(who) gain \(worth) for each unit there\(when); lost as each unit leaves or falls."
         }
     }
 }

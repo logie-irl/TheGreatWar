@@ -15,12 +15,24 @@ Done in code:
 - App: `TankArt.swift` (Mark IV and A7V hulls, tokens, bogged and ditched looks, wreck), unit panel rows with Recover and Ditch, dice and messages for the new rolls, AI recovery and bog-risk weighting.
 - `Tests/GameCoreTests/TankTests.swift`: 10 tests.
 
+Second slice (2026-12-01, written without a compiler, first build still to come):
+
+- Tank models: Mark I male and female (a bog die on every hex, no free recovery die), Whippet (3 hexes, 3 dice in close combat, 2 recovery dice). `TankSpec` gained `bogEveryHex`, `moveAllowance` and `closeDice`.
+- `UnitKind.fieldArtillery`: gun and four crew, moves 1 and may not then battle, range 7 with no line of sight needed, Deadly sides at 2 or 3 hexes when it can see the target, immune to Tankschreck.
+- Terrain: fordable waterway (`~`: soldiers stop and may not battle, tanks and guns cannot enter), impassable waterway (`R`), bridge (`+`), footbridge (`x`, soldiers only). `Terrain.isImpassable(for:)` is honoured by movement, tank steps, taking ground and retreats.
+- Medal objectives: `vacant` (held while no enemy stands on the group), `retained` (kept after leaving until the enemy moves in), `suddenDeath`, `soldiersOnly`.
+- Scenario rules: tank token overrides and captured tanks on `UnitPlacement`; a stuck tank that is ordered every turn and gives a medal per token (`immobile`, `alwaysOrdered`, `tokenMedals`); a short opening hand (`SideAssets.openingHand`); concealed tanks (`concealedTanks`).
+- App: field gun and Whippet art, water and bridge tiles.
+- Scenarios 21 to 40 transcribed into `LocalContent/Scenarios/` by `~/scen/gen_tanks.py` (cloud workspace, not in the repo). Units come from the rulebook's text layer; terrain was read by eye from the maps.
+- `Tests/GameCoreTests/TankScenarioTests.swift`: 10 tests.
+
+Scenario rules not enforced (each is stated in the scenario's own special rules): a bridge is not damaged by artillery; reserve artillery ignores the concealed-tanks rule; scenario 30 counts all eight buildings drawn on its map where the text says seven.
+
 Not done yet:
 
 - T0 shared prep (scenario `requires`, tolerant saves, fortified position, waterway, objective fields).
 - Female tanks in Machine Gun Barrage; the card audit (T3).
 - Simplifications to revisit, each marked ⚠ in the code: every trench on a tank's own half of the board counts as its friendly trench line; Flags alone start no confirmation roll; the reserve artillery three-of-a-kind does not override the free Flag; a tank may exit for a breakthrough without having started its turn on the baseline; stop terrain ends a tank's move as it does for infantry.
-- Mark I, Whippet, captured tanks, field artillery, bridges (T4 to T6).
 
 ## 1. Sources
 

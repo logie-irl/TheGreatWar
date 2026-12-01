@@ -58,7 +58,7 @@ extension GameEngine {
                 s.map.wire.remove(target)
                 s.map.craters.insert(target)
                 e.append(.craterCreated(hex: target))
-            } else if tile == .building || tile == .fortifiedBuilding {
+            } else if tile == .building || tile == .fortifiedBuilding || tile == .church || tile == .bunker {
                 s.map.setTerrain(.ruins, at: target)
                 e.append(.craterCreated(hex: target))
             } else if tile.takesShellCrater && !s.map.craters.contains(target) {

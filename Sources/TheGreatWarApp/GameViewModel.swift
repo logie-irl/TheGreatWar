@@ -257,7 +257,7 @@ final class GameViewModel: ObservableObject {
     }
     /// Medals a side currently holds from objectives (the rest are for units wiped out).
     func objectiveMedals(_ side: Side) -> Int {
-        state.objectives.indices.filter { state.objectiveHolders[$0] == side }.reduce(0) { $0 + state.objectives[$1].value }
+        state.objectiveMedals(side)
     }
     var targetingCard: CombatCard? { targetingCardID.flatMap { id in combatHand.first { $0.id == id } } }
     var physicianTarget: BattleUnit? { physicianTargetID.flatMap { state.unit($0) } }

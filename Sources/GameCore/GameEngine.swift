@@ -377,7 +377,8 @@ public enum GameEngine {
         // unless it stands in a building.
         if close, attacker.kind == .tank, target.kind.isSoldierUnit, target.kind != .fieldArtillery {
             let ground = s.map.terrain(at: target.position)
-            if ground != .building && ground != .fortifiedBuilding && s.holdAtAllCosts != target.side {
+            if ground != .building && ground != .fortifiedBuilding && ground != .church && ground != .bunker
+                && s.holdAtAllCosts != target.side {
                 ignoreF = 0
                 notes.append("Tank in close combat: the target may not ignore Flags.")
             }
@@ -939,6 +940,15 @@ public enum GameEngine {
 
     // MARK: Victory medals
 
+    /// How many of `side`'s units stand on an objective's hexes (those that count towards it).
+    static func occupants(_ o: MedalObjective, _ side: Side, in s: GameState) -> Int {
+        o.hexes.filter { h in
+            guard let u = s.unit(at: h), u.side == side else { return false }
+            if o.soldiersOnly == true && !u.kind.isSoldierUnit { return false }
+            return o.unitKind == nil || u.kind == o.unitKind
+        }.count
+    }
+
     /// Whether `side` currently meets an objective's condition.
     static func qualifies(_ o: MedalObjective, _ side: Side, in s: GameState) -> Bool {
         guard o.side == nil || o.side == side else { return false }
@@ -954,7 +964,7 @@ public enum GameEngine {
         switch o.kind {
         case .majority: held = mine > theirs
         case .vacant: held = !o.hexes.contains { s.unit(at: $0)?.side == side.opponent }
-        case .temporary, .permanent, .retained: held = mine > 0
+        case .temporary, .permanent, .retained, .perUnit: held = mine > 0
         }
         guard held else { return false }
         if let r = o.requires, let j = s.objectives.firstIndex(where: { $0.name == r }) {
@@ -990,6 +1000,21 @@ public enum GameEngine {
             passes += 1
             for i in s.objectives.indices {
                 let o = s.objectives[i]
+                if o.kind == .perUnit {
+                    // Each unit that leaves or falls takes its medal with it; new arrivals count at the start of a turn.
+                    if let h = s.objectiveHolders[i] {
+                        let had = s.objectiveCounts?[i] ?? 0
+                        let now = occupants(o, h, in: s)
+                        if now < had {
+                            s.medals[h, default: 0] -= (had - now) * o.value
+                            s.objectiveCounts?[i] = now
+                            if now == 0 { s.objectiveHolders[i] = nil }
+                            e.append(.objectiveLost(name: o.name, side: h))
+                            changed = true
+                        }
+                    }
+                    continue
+                }
                 if let h = s.objectiveHolders[i] {
                     // A retained medal stays after the unit leaves; only an enemy moving in takes it away.
                     let lost = o.kind == .retained ? o.hexes.contains { s.unit(at: $0)?.side == h.opponent }
@@ -1009,7 +1034,21 @@ public enum GameEngine {
     static func startOfTurn(_ s: inout GameState, _ e: inout [GameEvent]) {
         guard s.phase != .setup else { return }
         let side = s.activeSide
-        for i in s.objectives.indices where s.objectives[i].timing == .startOfTurn && s.objectiveHolders[i] == nil {
+        for i in s.objectives.indices where s.objectives[i].kind == .perUnit {
+            let o = s.objectives[i]
+            guard o.side == nil || o.side == side, s.objectiveHolders[i] == nil || s.objectiveHolders[i] == side else { continue }
+            let had = s.objectiveHolders[i] == side ? (s.objectiveCounts?[i] ?? 0) : 0
+            let now = occupants(o, side, in: s)
+            guard now > had else { continue }
+            var counts = s.objectiveCounts ?? [:]
+            counts[i] = now
+            s.objectiveCounts = counts
+            s.objectiveHolders[i] = side
+            s.medals[side, default: 0] += (now - had) * o.value
+            e.append(.objectiveTaken(name: o.name, side: side))
+        }
+        for i in s.objectives.indices where s.objectives[i].timing == .startOfTurn && s.objectiveHolders[i] == nil
+            && s.objectives[i].kind != .perUnit {
             if qualifies(s.objectives[i], side, in: s) { claim(i, side, &s, &e) }
         }
         checkWin(&s, &e)

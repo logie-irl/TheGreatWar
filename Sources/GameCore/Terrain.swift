@@ -19,6 +19,7 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
     case open, trench, communicationTrench, wire, crater, woods, hills, building, ruins, bunker, road
     case mineCrater, sunkenLane, fortifiedBuilding
     case waterway, river, bridge, footbridge      // Tanks Expansion: fordable water, impassable water, crossings
+    case church, stream                           // French Army Expansion
 
     public var displayName: String {
         switch self {
@@ -31,7 +32,7 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
         case .hills: return "Hill"
         case .building: return "Buildings"
         case .ruins: return "Building rubble"
-        case .bunker: return "Bunker (custom)"
+        case .bunker: return "Bunker"
         case .road: return "Road (custom)"
         case .mineCrater: return "Mine crater"
         case .sunkenLane: return "Sunken lane"
@@ -40,6 +41,8 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
         case .river: return "Waterway (impassable)"
         case .bridge: return "Bridge"
         case .footbridge: return "Footbridge"
+        case .church: return "Church"
+        case .stream: return "Stream (fordable)"
         }
     }
 
@@ -61,7 +64,8 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
             return h
         case .building:            return r(true, 1, 1, 1, 1, 1, true)
         case .ruins:               return r(true, 0, 1, 1, 1, 1, true)
-        case .bunker:              return r(true, 0, 2, 2, 2, 2, false, std: false)
+        // French Army rulebook p.15: 2 Soldiers at range, 1 in close combat, every Flag; blocks sight.
+        case .bunker:              return r(true, 1, 2, 1, 99, 99, true)
         case .road:                return r(false, 0, 0, 0, 0, 0, false, std: false)
         case .mineCrater:          return r(true, 0, 1, 1, 1, 1, false)
         // Scenario terrain (rulebook scenario notes).
@@ -71,6 +75,10 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
         case .waterway:            return r(true, 0, 0, 0, 0, 0, false)
         case .river:               return r(true, 0, 0, 0, 0, 0, false)
         case .bridge, .footbridge: return r(false, 0, 0, 0, 0, 0, false)
+        // French Army rulebook p.15: a church is a building that lets its garrison ignore 2 Flags.
+        case .church:              return r(true, 1, 1, 1, 2, 2, true)
+        // A scenario stream: ford it and stop, no cover, but (unlike a canal) the unit may still battle.
+        case .stream:              return r(true, 0, 0, 0, 0, 0, false)
         }
     }
 
@@ -78,7 +86,7 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
     public var takesShellCrater: Bool {
         switch self {
         case .ruins, .mineCrater, .crater, .building, .fortifiedBuilding: return false
-        case .waterway, .river, .bridge, .footbridge: return false
+        case .waterway, .river, .bridge, .footbridge, .stream, .church, .bunker: return false
         default: return true
         }
     }
@@ -90,7 +98,7 @@ public extension Terrain {
     func isImpassable(for kind: UnitKind) -> Bool {
         switch self {
         case .river: return true
-        case .waterway, .footbridge: return kind == .tank || kind == .fieldArtillery
+        case .waterway, .footbridge, .stream: return kind == .tank || kind == .fieldArtillery
         default: return false
         }
     }
