@@ -6,3 +6,5 @@ DerivedData/
 CardArt/
 LocalContent/
 dist/
+__pycache__/
+*.pyc
