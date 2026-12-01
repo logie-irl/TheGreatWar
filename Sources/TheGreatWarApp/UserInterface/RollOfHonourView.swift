@@ -17,56 +17,74 @@ struct RollOfHonourView: View {
 
     private var contentHeight: CGFloat { 260 + CGFloat(max(1, fallen.count)) * lineHeight + 220 }
 
+    /// How far the roll has to climb before its closing lines sit in view.
+    private func fullTravel(_ height: CGFloat) -> CGFloat { height + contentHeight - height * 0.62 }
+
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation) { timeline in
-                let t = timeline.date.timeIntervalSince(started)
-                // The roll climbs from below the screen and stops with the closing lines in view.
-                let travel = min(CGFloat(t * speed), geo.size.height + contentHeight - geo.size.height * 0.62)
-                ZStack {
-                    LinearGradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.07), Color(red: 0.10, green: 0.09, blue: 0.08)],
-                                   startPoint: .top, endPoint: .bottom)
-                    HStack(spacing: 0) {
-                        GraveRow(offset: travel, seed: 3).frame(width: min(210, geo.size.width * 0.2))
-                        Spacer(minLength: 0)
-                        GraveRow(offset: travel, seed: 11).frame(width: min(210, geo.size.width * 0.2))
-                    }
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.07), Color(red: 0.10, green: 0.09, blue: 0.08)],
+                               startPoint: .top, endPoint: .bottom)
+                TimelineView(.animation) { timeline in
+                    let t = timeline.date.timeIntervalSince(started)
+                    let travel = min(CGFloat(t * speed), fullTravel(geo.size.height))
                     roll
-                        .frame(width: min(640, geo.size.width * 0.56))
+                        .frame(width: min(900, geo.size.width * 0.8))
                         .offset(y: geo.size.height / 2 + contentHeight / 2 - travel)
-                    // Names fade as they reach the top and as they rise from the bottom.
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.07), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 110)
-                        Spacer()
-                        LinearGradient(colors: [.clear, Color(red: 0.10, green: 0.09, blue: 0.08)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 110)
-                    }
-                    .allowsHitTesting(false)
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 12) {
-                            Button("Back to the field", action: onDone).buttonStyle(.bordered)
-                            Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
-                        }
-                        .padding(.bottom, 22)
-                    }
                 }
+                // Names fade as they reach the top and as they rise from the bottom.
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.07), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 110)
+                    Spacer()
+                    LinearGradient(colors: [.clear, Color(red: 0.10, green: 0.09, blue: 0.08)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 110)
+                }
+                .allowsHitTesting(false)
+                // The buttons sit outside the animated part so they always take a click.
+                VStack {
+                    Spacer()
+                    HStack(spacing: 12) {
+                        Button("Back to the field", action: onDone).buttonStyle(.bordered)
+                        Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
+                    }
+                    .padding(.bottom, 22)
+                }
+            }
+            // When the last line has come to rest, pause, then go back to the menu.
+            .task(id: geo.size.height) {
+                let seconds = Double(fullTravel(geo.size.height)) / speed + 8
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if !Task.isCancelled { onExit() }
             }
         }
         .clipped()
-        .onAppear { started = Date() }
+        .onAppear {
+            started = Date()
+            SoundFX.shared.stopAmbience()
+            SoundFX.shared.startMusic(.lament)
+        }
+        .onDisappear { SoundFX.shared.stopMusic() }
         .accessibilityLabel("Roll of honour: \(fallen.count) units lost")
     }
 
     private var roll: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 10) {
-                Text("ROLL OF HONOUR").font(Palette.title(40)).tracking(6).foregroundStyle(Palette.accent)
-                Text(battle.uppercased()).font(Palette.title(15)).tracking(3).foregroundStyle(Palette.text)
-                Text("Won by the \(winner.displayName) in \(turns) turn\(turns == 1 ? "" : "s")")
-                    .font(Palette.body(14)).foregroundStyle(Palette.dim)
-                Rectangle().fill(Palette.accent.opacity(0.5)).frame(width: 180, height: 1).padding(.top, 8)
+            // Two large headstones stand either side of the title and pass up the screen with it.
+            HStack(alignment: .bottom, spacing: 28) {
+                Headstone().frame(width: 130, height: 200)
+                VStack(spacing: 10) {
+                    Text("ROLL OF HONOUR").font(Palette.title(40)).tracking(6).foregroundStyle(Palette.accent)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                    Text(battle.uppercased()).font(Palette.title(15)).tracking(3).foregroundStyle(Palette.text)
+                        .multilineTextAlignment(.center)
+                    Text("Won by the \(winner.displayName) in \(turns) turn\(turns == 1 ? "" : "s")")
+                        .font(Palette.body(14)).foregroundStyle(Palette.dim)
+                    Rectangle().fill(Palette.accent.opacity(0.5)).frame(width: 180, height: 1).padding(.top, 8)
+                }
+                .frame(maxWidth: .infinity)
+                Headstone().frame(width: 130, height: 200)
             }
             .frame(height: 260)
 
@@ -104,83 +122,38 @@ struct RollOfHonourView: View {
     }
 }
 
-/// A column of headstones and crosses on rough grass, scrolling with the roll.
-private struct GraveRow: View {
-    let offset: CGFloat
-    let seed: Int
-
+/// One large round-topped headstone on a turf mound, drawn in code.
+private struct Headstone: View {
     var body: some View {
         Canvas { ctx, size in
-            let spacing: CGFloat = 104
-            let shift = offset.truncatingRemainder(dividingBy: spacing)
-            let first = Int(offset / spacing)
-            var row = 0
-            while CGFloat(row) * spacing - shift + 40 < size.height + spacing {
-                let index = first + row                      // stable identity for each grave as it climbs
-                let y = CGFloat(row) * spacing - shift + 40
-                let r = Self.noise(index, seed)
-                let x = size.width * (0.28 + 0.44 * r)
-                let scale = 0.85 + 0.3 * Self.noise(index, seed + 5)
-                // Turf mound.
-                var mound = Path()
-                mound.addEllipse(in: CGRect(x: x - 34 * scale, y: y - 5, width: 68 * scale, height: 16 * scale))
-                ctx.fill(mound, with: .color(Color(red: 0.13, green: 0.17, blue: 0.11)))
-                if Self.noise(index, seed + 9) < 0.5 {
-                    Self.headstone(&ctx, x: x, base: y, scale: scale)
-                } else {
-                    Self.cross(&ctx, x: x, base: y, scale: scale)
-                }
-                row += 1
+            let w = size.width * 0.66, h = size.height * 0.80
+            let x = size.width / 2, base = size.height * 0.90
+            var mound = Path()
+            mound.addEllipse(in: CGRect(x: x - size.width * 0.5, y: base - 12, width: size.width, height: size.height * 0.16))
+            ctx.fill(mound, with: .color(Color(red: 0.12, green: 0.16, blue: 0.10)))
+            var p = Path()
+            p.move(to: CGPoint(x: x - w / 2, y: base))
+            p.addLine(to: CGPoint(x: x - w / 2, y: base - h + w / 2))
+            p.addArc(center: CGPoint(x: x, y: base - h + w / 2), radius: w / 2, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            p.addLine(to: CGPoint(x: x + w / 2, y: base))
+            p.closeSubpath()
+            ctx.fill(p.offsetBy(dx: 7, dy: 4), with: .color(.black.opacity(0.5)))
+            ctx.fill(p, with: .linearGradient(Gradient(colors: [Color(white: 0.78), Color(white: 0.48)]),
+                                              startPoint: CGPoint(x: x - w / 2, y: base - h), endPoint: CGPoint(x: x + w / 2, y: base)))
+            ctx.stroke(p, with: .color(Color(white: 0.20)), lineWidth: 1.5)
+            // An incised cross, three lines of lettering, and weathering near the foot.
+            var mark = Path()
+            mark.move(to: CGPoint(x: x, y: base - h * 0.84)); mark.addLine(to: CGPoint(x: x, y: base - h * 0.54))
+            mark.move(to: CGPoint(x: x - w * 0.17, y: base - h * 0.73)); mark.addLine(to: CGPoint(x: x + w * 0.17, y: base - h * 0.73))
+            for k in 0..<3 {
+                let ly = base - h * (0.42 - CGFloat(k) * 0.10)
+                let half = w * (k == 2 ? 0.18 : 0.30)
+                mark.move(to: CGPoint(x: x - half, y: ly)); mark.addLine(to: CGPoint(x: x + half, y: ly))
             }
+            ctx.stroke(mark, with: .color(Color(white: 0.24).opacity(0.85)), lineWidth: 2.2)
+            var moss = Path()
+            moss.addEllipse(in: CGRect(x: x - w * 0.42, y: base - h * 0.14, width: w * 0.5, height: h * 0.12))
+            ctx.fill(moss, with: .color(Color(red: 0.22, green: 0.30, blue: 0.18).opacity(0.45)))
         }
-    }
-
-    static func noise(_ i: Int, _ seed: Int) -> CGFloat {
-        var z = UInt64(bitPattern: Int64(i &* 7919 &+ seed &* 104729)) &+ 0x9E3779B97F4A7C15
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        return CGFloat((z ^ (z >> 31)) % 1000) / 1000
-    }
-
-    /// A plain round-topped stone slab.
-    static func headstone(_ ctx: inout GraphicsContext, x: CGFloat, base: CGFloat, scale s: CGFloat) {
-        let w = 30 * s, h = 46 * s
-        var p = Path()
-        p.move(to: CGPoint(x: x - w / 2, y: base))
-        p.addLine(to: CGPoint(x: x - w / 2, y: base - h + w / 2))
-        p.addArc(center: CGPoint(x: x, y: base - h + w / 2), radius: w / 2, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-        p.addLine(to: CGPoint(x: x + w / 2, y: base))
-        p.closeSubpath()
-        ctx.fill(p.offsetBy(dx: 4 * s, dy: 2 * s), with: .color(.black.opacity(0.45)))
-        ctx.fill(p, with: .linearGradient(Gradient(colors: [Color(white: 0.74), Color(white: 0.50)]),
-                                          startPoint: CGPoint(x: x - w / 2, y: base - h), endPoint: CGPoint(x: x + w / 2, y: base)))
-        ctx.stroke(p, with: .color(Color(white: 0.22)), lineWidth: 1)
-        // An incised cross and two lines of lettering.
-        var mark = Path()
-        mark.move(to: CGPoint(x: x, y: base - h * 0.80)); mark.addLine(to: CGPoint(x: x, y: base - h * 0.52))
-        mark.move(to: CGPoint(x: x - w * 0.16, y: base - h * 0.70)); mark.addLine(to: CGPoint(x: x + w * 0.16, y: base - h * 0.70))
-        for k in 0..<2 {
-            let ly = base - h * (0.38 - CGFloat(k) * 0.13)
-            mark.move(to: CGPoint(x: x - w * 0.28, y: ly)); mark.addLine(to: CGPoint(x: x + w * 0.28, y: ly))
-        }
-        ctx.stroke(mark, with: .color(Color(white: 0.25).opacity(0.8)), lineWidth: 1.2 * s)
-    }
-
-    /// A rough wooden battlefield cross.
-    static func cross(_ ctx: inout GraphicsContext, x: CGFloat, base: CGFloat, scale s: CGFloat) {
-        let wood = Color(red: 0.36, green: 0.27, blue: 0.17)
-        let upright = CGRect(x: x - 3 * s, y: base - 50 * s, width: 6 * s, height: 50 * s)
-        let arm = CGRect(x: x - 15 * s, y: base - 38 * s, width: 30 * s, height: 5.5 * s)
-        for r in [upright, arm] {
-            ctx.fill(Path(r.offsetBy(dx: 3.5 * s, dy: 2 * s)), with: .color(.black.opacity(0.45)))
-        }
-        for r in [upright, arm] {
-            ctx.fill(Path(r), with: .color(wood))
-            ctx.stroke(Path(r), with: .color(Color(red: 0.16, green: 0.11, blue: 0.07)), lineWidth: 0.8)
-        }
-        // A helmet hung on the top of the cross.
-        var helmet = Path()
-        helmet.addEllipse(in: CGRect(x: x - 9 * s, y: base - 56 * s, width: 18 * s, height: 9 * s))
-        ctx.fill(helmet, with: .color(Color(red: 0.30, green: 0.32, blue: 0.27)))
     }
 }

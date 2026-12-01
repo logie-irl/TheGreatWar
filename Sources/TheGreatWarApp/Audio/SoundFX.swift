@@ -11,6 +11,7 @@ final class SoundFX: @unchecked Sendable {
         case rifle, machineGun, mortarLaunch, whistle, explosion, distantBoom
         case impact, diceRattle, cardFlip, cardPlay, medal, bugle, click
         case victoryBritish, victoryGerman
+        case lament                 // slow music for the roll of honour; played with startMusic
     }
 
     private let engine = AVAudioEngine()
@@ -21,6 +22,8 @@ final class SoundFX: @unchecked Sendable {
     private let lock = NSLock()
     private var running = false
     private var ambience: DispatchWorkItem?
+    /// One player kept for music, so it can loop and be stopped on its own.
+    private let music = AVAudioPlayerNode()
 
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "sound.enabled") as? Bool ?? true }
@@ -43,6 +46,8 @@ final class SoundFX: @unchecked Sendable {
             engine.connect(p, to: engine.mainMixerNode, format: format)
             players.append(p)
         }
+        engine.attach(music)
+        engine.connect(music, to: engine.mainMixerNode, format: format)
         engine.mainMixerNode.outputVolume = volume
         do {
             try engine.start()
@@ -93,8 +98,24 @@ final class SoundFX: @unchecked Sendable {
         ambience = nil
     }
 
+    /// Loop a piece of music quietly until `stopMusic()`.
+    func startMusic(_ e: Effect, volume v: Float = 0.55) {
+        guard enabled, running, let buf = buffers[e]?.first else { return }
+        if !engine.isRunning { try? engine.start() }
+        engine.mainMixerNode.outputVolume = volume
+        music.stop()
+        music.volume = max(0, min(1, v))
+        music.scheduleBuffer(buf, at: nil, options: [.loops, .interrupts], completionHandler: nil)
+        music.play()
+    }
+
+    func stopMusic() {
+        music.stop()
+    }
+
     func stopAll() {
         for p in players { p.stop() }
+        music.stop()
     }
 }
 
@@ -141,6 +162,7 @@ private struct Synth {
         case .bugle: s = bugle()
         case .victoryBritish: s = victoryBritish()
         case .victoryGerman: s = victoryGerman()
+        case .lament: s = lament()
         case .click: s = click()
         }
         normalise(&s, peak: e.peak)
@@ -437,6 +459,71 @@ private struct Synth {
     }
 
     /// British victory: a bright trumpet fanfare in B flat over a side-drum roll, ending on a held chord.
+    /// A soft sustained voice with a slow swell, for the lament.
+    private func padNote(_ f: Double, _ d: Double, attack: Double, bright: Double) -> [Float] {
+        let release = 0.9
+        let n = frames(d + release)
+        var out = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let t = Double(i) / sr
+            let env = min(1, t / attack) * (t < d ? 1 : max(0, 1 - (t - d) / release))
+            let p = 2 * .pi * f * t + 0.22 * sin(2 * .pi * 4.6 * t) * min(1, t / 0.8)
+            let x = sin(p) + bright * (0.5 * sin(2 * p) + 0.25 * sin(3 * p) + 0.12 * sin(4 * p))
+            out[i] = Float(x * env / 2)
+        }
+        return out
+    }
+
+    /// Music for the roll of honour: an original slow lament in D minor, 32 seconds, made to loop.
+    /// Low sustained chords, a single high voice over them, and a muffled drum on each bar.
+    mutating func lament() -> [Float] {
+        let bar = 4.0
+        let loop = 8 * bar
+        var out = [Float](repeating: 0, count: frames(loop))
+        let D2 = 73.42, F2 = 87.31, G2 = 98.00, A2 = 110.00, Bb2 = 116.54
+        let D3 = 146.83, E3 = 164.81, F3 = 174.61, G3 = 196.00, A3 = 220.00, Bb3 = 233.08, C4 = 261.63, Cs4 = 277.18
+        let D4 = 293.66, G4 = 392.00, A4 = 440.00, Bb4 = 466.16, C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46
+        // One chord to a bar: D minor, B flat, G minor, A, D minor, F, G minor then A, D minor.
+        let chords: [(Double, Double, [Double], Double)] = [
+            (0, bar, [D3, F3, A3], D2), (1, bar, [D3, F3, Bb3], Bb2), (2, bar, [D3, G3, Bb3], G2), (3, bar, [E3, A3, Cs4], A2),
+            (4, bar, [F3, A3, D4], D2), (5, bar, [F3, A3, C4], F2), (6, bar / 2, [D3, G3, Bb3], G2), (6.5, bar / 2, [E3, A3, Cs4], A2),
+            (7, bar, [D3, F3, A3], D2),
+        ]
+        for (at, length, notes, bass) in chords {
+            for f in notes { mix(padNote(f, length - 0.2, attack: 0.7, bright: 0.35), into: &out, at: at * bar, gain: 0.34) }
+            mix(padNote(bass, length - 0.2, attack: 0.5, bright: 0.6), into: &out, at: at * bar, gain: 0.5)
+            mix(padNote(bass * 2, length - 0.2, attack: 0.5, bright: 0.3), into: &out, at: at * bar, gain: 0.22)
+        }
+        // The melody, in beats from the start of each bar.
+        let tune: [(Double, Double, Double)] = [
+            (0, A4, 2), (2, D5, 2),
+            (4, D5, 1), (5, C5, 1), (6, Bb4, 2),
+            (8, G4, 2), (10, Bb4, 2),
+            (12, A4, 3),
+            (16, F5, 2), (18, E5, 1), (19, D5, 1),
+            (20, C5, 2), (22, A4, 2),
+            (24, Bb4, 1), (25, G4, 1), (26, A4, 2),
+            (28, D4, 3.4),
+        ]
+        for (beat, f, beats) in tune {
+            mix(padNote(f, beats - 0.15, attack: 0.25, bright: 0.55), into: &out, at: beat, gain: 0.5)
+        }
+        // A muffled drum at the head of each bar, and a softer one half way.
+        for k in 0..<8 {
+            mix(kettledrum(D2, 0.5), into: &out, at: Double(k) * bar, gain: 0.55)
+            mix(kettledrum(D2, 0.25), into: &out, at: Double(k) * bar + 2, gain: 0.4)
+        }
+        echo(&out, delay: 0.31, gain: 0.22)
+        echo(&out, delay: 0.53, gain: 0.12)
+        // Fold whatever rings past the end back onto the start, so the loop has no seam.
+        let length = frames(loop)
+        if out.count > length {
+            for i in length..<out.count { out[i - length] += out[i] }
+            out.removeSubrange(length...)
+        }
+        return out
+    }
+
     mutating func victoryBritish() -> [Float] {
         var out: [Float] = []
         let F4 = 349.23, Bb4 = 466.16, D5 = 587.33, F5 = 698.46, Bb5 = 932.33
@@ -518,6 +605,7 @@ private extension SoundFX.Effect {
         case .medal: return 0.45
         case .bugle: return 0.4
         case .victoryBritish, .victoryGerman: return 0.6
+        case .lament: return 0.5
         }
     }
 }
