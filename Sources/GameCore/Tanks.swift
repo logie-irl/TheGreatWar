@@ -29,8 +29,8 @@ public enum TankModel: String, Codable, CaseIterable, Sendable {
         // French tanks. The French Army rulebook deploys them without printing their figures; these are
         // the published unit specifications (commandsandcolors.net unit pages, supplied by the owner).
         // Both bog on every hex, get no free recovery die and may join a Machine Gun Barrage.
-        case .schneider:        // [3] - 3 - 2 - 1
-            return TankSpec(name: "Schneider CA1", tokens: 1, male: false, female: true, recoveryDice: 0, bogEveryHex: true, closeDice: 3)
+        case .schneider:        // [3] - 3 - 2 - 1, Deadly sides hit at 2 hexes
+            return TankSpec(name: "Schneider CA1", tokens: 1, male: true, female: true, recoveryDice: 0, bogEveryHex: true, closeDice: 3)
         case .saintChamond:     // [4] - 3 - 2 - 1 - 1, Deadly sides hit at 2 and 3 hexes
             return TankSpec(name: "Saint-Chamond", tokens: 1, male: true, female: true, recoveryDice: 0, bogEveryHex: true,
                             rangedDice: [3, 2, 1, 1], deadlyReach: 3)

@@ -75,7 +75,7 @@ final class FrenchScenarioTests: XCTestCase {
             XCTAssertEqual(spec.recoveryDice, 0)
             XCTAssertTrue(spec.female, "may join a Machine Gun Barrage")
         }
-        XCTAssertEqual(schneider.deadlyReach, 1, "no Deadly hits at range")
+        XCTAssertEqual(schneider.deadlyReach, 2)
         XCTAssertEqual(chamond.deadlyReach, 3)
         XCTAssertFalse(TankModel.schneider.isRhomboid)
 
