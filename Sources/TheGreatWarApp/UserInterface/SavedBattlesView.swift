@@ -98,7 +98,7 @@ struct DifficultyMenu: View {
     }
 }
 
-/// Set up a generated battle.
+/// Set up a generated battle: choices on the left, the battlefield they give on the right.
 struct SkirmishView: View {
     var onStart: (GameViewModel) -> Void
     var onBack: () -> Void
@@ -108,67 +108,195 @@ struct SkirmishView: View {
     @State private var hotseat = false
 
     private var scenario: ScenarioDefinition { Skirmish.make(options, seed: seed) }
+    private var lower: Nation { options.french ? .french : .british }
+    private static let brass = Color(red: 0.45, green: 0.38, blue: 0.2)
 
     var body: some View {
-        ZStack {
-            Color(red: 0.07, green: 0.08, blue: 0.07).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 18) {
+        // The preview is painted in the ground of the chosen year.
+        let _ = (Palette.groundYear = options.year)
+        return ZStack {
+            MenuBackdrop().ignoresSafeArea()
+            Color.black.opacity(0.62).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("SKIRMISH").font(Palette.title(30)).tracking(3).foregroundStyle(Palette.accent)
+                    Text("SKIRMISH").font(Palette.title(32)).tracking(4).foregroundStyle(Palette.accent)
                     Spacer()
                     Button("Back") { onBack() }.keyboardShortcut(.cancelAction)
                 }
-                Text("A battlefield drawn up for the occasion. Choose the ground and the armies; the game lays out the rest.")
-                    .font(Palette.body(13)).foregroundStyle(Palette.dim)
-                Form {
-                    Picker("Year", selection: $options.year) {
-                        ForEach(1914...1918, id: \.self) { Text(String($0)).tag($0) }
-                    }
-                    Picker("Ground", selection: $options.ground) {
-                        ForEach(SkirmishOptions.Ground.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                    }
-                    Picker("Size", selection: $options.size) {
-                        ForEach(SkirmishOptions.Size.allCases, id: \.self) { size in
-                            Text(size.displayName + " (" + String(size.units) + " units a side)").tag(size)
-                        }
-                    }
-                    Picker("Against the Germans", selection: $options.french) {
-                        Text("British Army").tag(false)
-                        Text("French Army").tag(true)
-                    }
-                    Toggle("Tanks and field guns (from 1916)", isOn: $options.tanks)
-                    Picker("Players", selection: $hotseat) {
-                        Text("Against the computer").tag(false)
-                        Text("Two players, one Mac").tag(true)
-                    }
-                    if !hotseat {
-                        Picker("You command", selection: $playGerman) {
-                            Text(options.french ? "The French" : "The British").tag(false)
-                            Text("The Germans").tag(true)
-                        }
-                        LabeledContent("Computer") { DifficultyMenu().frame(width: 240) }
-                    }
+                HStack(alignment: .top, spacing: 24) {
+                    choices.frame(width: 430)
+                    preview
                 }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-                .frame(maxWidth: 560)
-                HStack(spacing: 12) {
-                    Button("Different ground") { seed = UInt64.random(in: 1...999_999) }
-                        .help("Lay the same kind of battlefield out afresh")
-                    Text("Battlefield no. \(seed)").font(Palette.body(12)).foregroundStyle(Palette.dim)
-                    Spacer()
-                    Button("Begin") {
-                        onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: scenario,
-                                              humanSide: playGerman && !hotseat ? .german : .british))
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
-                }
-                .frame(maxWidth: 560)
-                Spacer()
             }
-            .padding(40)
-            .frame(maxWidth: 980, alignment: .leading)
+            .padding(36)
+            .frame(maxWidth: 1240)
+        }
+    }
+
+    // MARK: Left: the choices
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            group("YEAR") {
+                HStack(spacing: 6) {
+                    ForEach(1914...1918, id: \.self) { year in yearButton(year) }
+                }
+                Text(Self.yearNote(options.year)).font(Palette.body(11)).foregroundStyle(Palette.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            group("ARMIES") {
+                HStack(spacing: 10) {
+                    armyBadge(.british, selected: !options.french) { options.french = false }
+                    armyBadge(.french, selected: options.french) { options.french = true }
+                    Text("against").font(Palette.body(12)).foregroundStyle(Palette.dim)
+                    armyBadge(.german, selected: true, fixed: true) {}
+                }
+            }
+            group("YOU COMMAND") {
+                HStack(spacing: 10) {
+                    commandBadge(lower, selected: !hotseat && !playGerman) { hotseat = false; playGerman = false }
+                    commandBadge(.german, selected: !hotseat && playGerman) { hotseat = false; playGerman = true }
+                    chip("Two players", selected: hotseat) { hotseat = true }
+                }
+                if !hotseat { DifficultyMenu().frame(width: 250) }
+            }
+            group("GROUND") {
+                HStack(spacing: 6) {
+                    ForEach(SkirmishOptions.Ground.allCases, id: \.self) { g in
+                        chip(g.displayName, selected: options.ground == g) { options.ground = g }
+                    }
+                }
+            }
+            group("SIZE") {
+                HStack(spacing: 6) {
+                    ForEach(SkirmishOptions.Size.allCases, id: \.self) { size in
+                        chip(size.displayName + " · " + String(size.units), selected: options.size == size) { options.size = size }
+                    }
+                }
+                Toggle("Tanks and field guns", isOn: $options.tanks)
+                    .toggleStyle(.switch).tint(Self.brass)
+                    .font(Palette.body(13)).foregroundStyle(options.year >= 1916 ? Palette.text : Palette.dim)
+                    .disabled(options.year < 1916)
+                    .help("From 1916. The Germans bring field guns until their own tanks arrive in 1918.")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Palette.title(11)).tracking(2).foregroundStyle(Palette.dim)
+            content()
+        }
+    }
+
+    /// A year with the colour of its ground beneath it: green fields in 1914, brown waste by 1918.
+    private func yearButton(_ year: Int) -> some View {
+        let wear = Double(year - 1914) / 4
+        let ground = Color(red: 0.30 + 0.12 * wear, green: 0.44 - 0.16 * wear, blue: 0.20 - 0.06 * wear)
+        let selected = options.year == year
+        return Button { options.year = year } label: {
+            VStack(spacing: 0) {
+                Text(String(year)).font(Palette.title(15)).foregroundStyle(selected ? Palette.text : Palette.dim)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                ground.frame(height: 9)
+            }
+            .background(Color.black.opacity(selected ? 0.75 : 0.4))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Palette.accent : Palette.accent.opacity(0.2), lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(year))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private static func yearNote(_ year: Int) -> String {
+        switch year {
+        case ...1914: return "Open warfare: no trenches yet, green fields, caps and spiked helmets."
+        case 1915: return "The lines have dug in: trenches and wire on both sides."
+        case 1916: return "No-man's-land is shelled before the battle. The first tanks may appear."
+        case 1917: return "Churned, cratered ground. Mark IV tanks replace the Mark I."
+        default: return "Scarred wasteland. The Germans may field their own A7V tanks."
+        }
+    }
+
+    private func armyBadge(_ nation: Nation, selected: Bool, fixed: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                SideEmblem(side: nation == .german ? .german : .british, height: 20, nation: nation)
+                Text(nation.adjective).font(Palette.body(12)).foregroundStyle(selected ? Palette.text : Palette.dim)
+            }
+            .frame(width: 92, height: 62)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(selected ? 0.75 : 0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected && !fixed ? Palette.accent : Palette.accent.opacity(0.2), lineWidth: selected && !fixed ? 2 : 1))
+            .opacity(selected ? 1 : 0.7)
+        }
+        .buttonStyle(.plain)
+        .disabled(fixed)
+        .accessibilityLabel(nation.displayName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func commandBadge(_ nation: Nation, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                SideEmblem(side: nation == .german ? .german : .british, height: 13, nation: nation)
+                Text(nation.adjective).font(Palette.body(13)).foregroundStyle(selected ? Palette.text : Palette.dim)
+            }
+            .padding(.horizontal, 12).frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(selected ? 0.75 : 0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Palette.accent : Palette.accent.opacity(0.2), lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Command the " + nation.displayName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Palette.body(13)).foregroundStyle(selected ? Palette.text : Palette.dim)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(selected ? 0.75 : 0.35)))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Palette.accent : Palette.accent.opacity(0.2), lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: Right: the battlefield
+
+    private var preview: some View {
+        let sc = scenario
+        return VStack(alignment: .leading, spacing: 12) {
+            ScenarioMapPreview(scenario: sc)
+                .aspectRatio(1.25, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
+                .id("\(seed)-\(options.year)-\(options.ground.rawValue)-\(options.size.rawValue)-\(options.tanks)-\(options.french)")
+                .accessibilityLabel("Preview of the battlefield")
+            HStack(spacing: 12) {
+                Button { seed = UInt64.random(in: 1...999_999) } label: { Label("Different ground", systemImage: "arrow.triangle.2.circlepath") }
+                    .help("Lay the same kind of battlefield out afresh")
+                Text("Battlefield no. \(seed) · first to \(sc.medalsToWin) medals")
+                    .font(Palette.body(12)).foregroundStyle(Palette.dim)
+                Spacer()
+                Button {
+                    onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: sc,
+                                          humanSide: playGerman && !hotseat ? .german : .british))
+                } label: {
+                    Text("BEGIN").font(Palette.title(17)).tracking(2).foregroundStyle(Palette.text)
+                        .padding(.horizontal, 30).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Self.brass))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
+            }
         }
     }
 }
