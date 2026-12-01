@@ -129,7 +129,7 @@ struct HowToPlayView: View {
         case .units:
             para("Each unit is a group of figures in one hex. Hits remove figures; a unit is wiped out when its last figure falls.")
             table(["Unit", "Figures", "Move", "Move and battle", "Dice by range (1, 2, 3…)", "Needs line of sight"],
-                  UnitKind.allCases.map { k in
+                  UnitKind.allCases.map { (k: UnitKind) -> [String] in
                       let d = k.def
                       return [d.name, "\(d.maxStrength)", "\(d.moveAllowance)", d.moveAndFire == 0 ? "No" : "Up to \(d.moveAndFire)",
                               d.diceByRange.map(String.init).joined(separator: " · "), d.needsLOS ? "Yes" : "No"]
@@ -148,7 +148,7 @@ struct HowToPlayView: View {
         case .terrain:
             para("Terrain protects the unit standing in it by cancelling Soldier and Flag results, and some terrain ends movement.")
             table(["Terrain", "Movement", "Ignores vs fire", "Ignores in close combat", "Blocks sight"],
-                  [Terrain.open, .woods, .building, .fortifiedBuilding, .ruins, .hills, .trench, .crater, .mineCrater, .sunkenLane].map { t in
+                  [Terrain.open, .woods, .building, .fortifiedBuilding, .ruins, .hills, .trench, .crater, .mineCrater, .sunkenLane].map { (t: Terrain) -> [String] in
                       let r = t.rules
                       func ig(_ s: Int, _ f: Int) -> String { s + f == 0 ? "—" : "\(s) Soldier, \(f) Flag" }
                       return [t.displayName, r.stopsMovement ? "Stop" : "Free",
