@@ -25,7 +25,6 @@ struct BattleView: View {
     @State private var handFrame: CGRect = .zero
     @State private var physicianAmount = 1
     @State private var showInPlay = false
-    @AppStorage("panel.firingOrder") private var showFiringOrder = false
     @FocusState private var focusedCombat: String?
     private static let space = "battleScreen"
 
@@ -490,92 +489,37 @@ struct BattleView: View {
         }
     }
 
-    /// Reserve artillery: strength token, HQ to spend on targeting dice, what is in effect this
-    /// turn, and the firing order. The rules engine enforces all of it; nothing here is a manual override.
+    /// Reserve artillery: one card and one button. Targeting happens on the map.
     private var artillerySection: some View {
-        let side = vm.state.activeSide
-        let plan = vm.state.orderPlan
-        let most = max(1, vm.maxArtilleryDice)
+        let ready = vm.artilleryBlocker == nil
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(RadialGradient(colors: [Color(red: 0.36, green: 0.33, blue: 0.24), Color(red: 0.14, green: 0.13, blue: 0.10)],
-                                                 center: .center, startRadius: 0, endRadius: 24))
-                    Circle().strokeBorder(Palette.accent, lineWidth: 1.6)
-                    VStack(spacing: -2) {
-                        Text("\(vm.artilleryStrength)").font(Palette.title(18)).foregroundStyle(Palette.text)
-                        Text("STR").font(Palette.title(7)).foregroundStyle(Palette.dim)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .help("Battery strength: the most targeting dice it can roll.")
+                Image(systemName: "scope").font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.accent)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.45)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Ordered by Artillery Bombard, or by one order of a section card.")
-                        .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
-                    if let o = vm.state.scenarioRules.observation {
-                        Text("Observation (\(o.name)): \(vm.observationSide.map { vm.sideName($0) } ?? "no one") · first die free")
-                            .font(Palette.body(10)).foregroundStyle(Palette.dim)
-                    }
+                    Text("RESERVE ARTILLERY").font(Palette.title(12)).foregroundStyle(Palette.text)
+                    Text("Strength \(vm.artilleryStrength) · 1 HQ per targeting die")
+                        .font(Palette.body(11)).foregroundStyle(Palette.dim)
                 }
+                Spacer(minLength: 0)
             }
-            Stepper(value: $vm.artilleryDice, in: 1...most) {
-                Text("HQ on targeting dice: \(min(vm.artilleryDice, most)) of \(vm.artilleryStrength) · costs \(vm.artilleryCost) HQ")
-                    .font(Palette.body(12)).foregroundStyle(Palette.text)
-            }
-            .disabled(vm.artilleryBlocker != nil && !vm.artilleryMode)
-            .help("One targeting die per HQ token, never more than the battery's strength.")
-            VStack(alignment: .leading, spacing: 4) {
-                artilleryStatus("Artillery Bombard: fire twice", on: plan.artilleryAttacks > 1,
-                                detail: plan.artilleryAttacks > 1 ? "\(vm.state.artilleryShots) of 2 fired · pay once" : "chosen when the card is played")
-                artilleryStatus("Shell Shortage: 2 fewer dice", on: vm.state.shellShortage, detail: "the enemy's reaction")
-                artilleryStatus("Box Barrage", on: vm.state.effects.contains(.boxBarrage), detail: "no cover · Deadly hits · all Flags")
-                artilleryStatus("Counter Intelligence", on: vm.state.bonusCombatCardID != nil, detail: "recovered card playable this turn")
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.20, green: 0.18, blue: 0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.accent.opacity(ready || vm.artilleryMode ? 0.8 : 0.25), lineWidth: 1))
+            .opacity(ready || vm.artilleryMode ? 1 : 0.6)
+            if vm.artilleryMode {
+                Stepper(value: $vm.artilleryDice, in: 1...max(1, vm.maxArtilleryDice)) {
+                    Text("\(vm.artilleryDice) dice · \(vm.artilleryCost) HQ").font(Palette.body(12)).foregroundStyle(Palette.text)
+                }
             }
             Button { vm.toggleArtillery() } label: {
-                Label(vm.artilleryMode ? "Cancel artillery" : "Order artillery (⌘A)", systemImage: "scope")
-                    .frame(maxWidth: .infinity)
+                Text(vm.artilleryMode ? "Cancel" : "Fire artillery (⌘A)").frame(maxWidth: .infinity)
             }
             .keyboardShortcut("a", modifiers: [.command])
-            .disabled(vm.artilleryBlocker != nil && !vm.artilleryMode)
-            .help(vm.artilleryBlocker ?? "Uses one order from your card, in the target's section. Fires before any unit battles.")
-            if let why = vm.artilleryBlocker, !vm.artilleryMode, vm.isHumanTurn, vm.state.phase == .act, side == vm.viewingSide {
-                Text(why).font(Palette.body(10)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
-            }
-            DisclosureGroup(isExpanded: $showFiringOrder) {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(Self.firingOrder.enumerated()), id: \.offset) { i, step in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("\(i + 1)").font(Palette.title(10)).foregroundStyle(Palette.accent).frame(width: 12)
-                            Text(step).font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .padding(.top, 4)
-            } label: {
-                Text("FIRING ORDER").font(Palette.title(9)).foregroundStyle(Palette.dim)
-            }
+            .disabled(!ready && !vm.artilleryMode)
+            .help(vm.artilleryBlocker ?? "Click, then pick the target hex on the map.")
         }
-    }
-
-    private static let firingOrder = [
-        "Place the template on any hex, arrow toward the enemy.",
-        "Roll the targeting dice you paid for.",
-        "Matching dice land On Target: roll them on the centre hex.",
-        "Each other die lands on its numbered hex, clockwise from 1.",
-        "Three or more matching: a crater, and cover is ignored."
-    ]
-
-    /// One line showing whether a card effect on the artillery is in force this turn.
-    private func artilleryStatus(_ title: String, on: Bool, detail: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 11)).foregroundStyle(on ? Palette.accent : Palette.dim.opacity(0.6))
-            Text(title).font(Palette.body(11)).foregroundStyle(on ? Palette.text : Palette.dim)
-            Spacer(minLength: 4)
-            Text(detail).font(Palette.body(9)).foregroundStyle(Palette.dim).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(on ? "in effect" : "not in effect"). \(detail)")
     }
 
     /// Always-visible actions at the foot of the sidebar.

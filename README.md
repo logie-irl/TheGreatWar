@@ -55,7 +55,7 @@ This builds a release, wraps it as `The Great War.app` with its icon and version
 
 ## Cards and artillery in the side panel
 - Command cards are on the left with the combat cards beside them. The card in play sits underneath: click it to read it in full, with the orders it gives this turn.
-- **Reserve artillery** shows the battery's strength token, a stepper for the HQ spent on targeting dice (never more than the strength), which card effects are in force this turn (Artillery Bombard's two attacks, Shell Shortage, Box Barrage, Counter Intelligence) and the firing order. These are indicators: the rules engine applies the cards when they are played.
+- **Reserve artillery**, when the scenario has it, is one card and a **Fire artillery** button. Press it, then pick the target hex on the map.
 
 ## The two card decks
 - **Command deck:** 58 cards, 25 titles (40 Section cards, 18 Tactic cards). Section cards are brass with a small Left / Centre / Right diagram showing the orders in each section. Tactic cards are steel-blue.
