@@ -11,6 +11,7 @@ struct BattleView: View {
     @AppStorage("panel.combat") private var showCombat = true
     @AppStorage("panel.artillery") private var showArtillery = true
     @AppStorage("sound.enabled") private var soundOn = true
+    @AppStorage("control.dragUnits") private var dragUnits = false
     @AppStorage("sound.volume") private var soundVolume = 0.8
     @AppStorage("panel.unit") private var showUnit = true
     @AppStorage("panel.phase") private var showPhase = true
@@ -259,6 +260,7 @@ struct BattleView: View {
                 Button("Zoom in (+)") { vm.scene.zoomStep(closer: true) }
                 Button("Zoom out (−)") { vm.scene.zoomStep(closer: false) }
                 Button("Fit whole battlefield (0)") { vm.scene.resetCamera() }
+                Toggle("Drag units to move", isOn: $dragUnits)
                 Button("Save battle") { vm.saveAs() }
                     .disabled(vm.mode == .replay)
                 Divider()

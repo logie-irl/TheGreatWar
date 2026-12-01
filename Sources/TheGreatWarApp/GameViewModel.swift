@@ -220,6 +220,7 @@ final class GameViewModel: ObservableObject {
         scene.mapTitle = scenario.name
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
+        scene.onUnitDragBegin = { [weak self] c in self?.pickUpUnit(at: c) ?? false }
         scene.onHexShiftClick = { [weak self] c in self?.hexShiftClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }
         refresh()
@@ -712,6 +713,17 @@ final class GameViewModel: ObservableObject {
         pendingPlayCard = nil
         scene.showTemplate(target: nil, ring: [])
         refresh()
+    }
+
+    /// Drag-to-move: pick up one of the player's units that can act. True if it is now selected.
+    func pickUpUnit(at c: HexCoord) -> Bool {
+        guard mode != .replay, isHumanTurn, !handHidden, state.phase == .act, bomberPlacement == nil, !artilleryMode,
+              targetingCardID == nil, replacementPool == nil, advanceOffer == nil, choicePrompt == nil,
+              state.pendingReaction == nil, state.pendingReconDraw.isEmpty,
+              let u = state.unit(at: c), u.side == state.activeSide,
+              GameEngine.eligibleUnits(in: state).contains(where: { $0.id == u.id }) else { return false }
+        if selectedUnitID != u.id { hexClicked(c) }
+        return selectedUnitID == u.id
     }
 
     func hexClicked(_ c: HexCoord) {

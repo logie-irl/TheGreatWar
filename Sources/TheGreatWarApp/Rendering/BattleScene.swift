@@ -876,9 +876,31 @@ final class BattleScene: SKScene {
     private var pressPoint: CGPoint?
     private var dragging = false
 
+    /// "Drag units to move" (gear menu): press on one of your units and let go on the hex it should
+    /// move to or the enemy it should attack. Clicking still works; dragging empty ground still pans.
+    static var dragUnits: Bool {
+        get { UserDefaults.standard.bool(forKey: "control.dragUnits") }
+        set { UserDefaults.standard.set(newValue, forKey: "control.dragUnits") }
+    }
+    /// Asked when a drag might begin on a hex: true if a unit there was picked up.
+    var onUnitDragBegin: ((HexCoord) -> Bool)?
+    private var unitDragFrom: HexCoord?
+    private var dragLine: SKShapeNode?
+
+    private func endUnitDrag() {
+        unitDragFrom = nil
+        dragLine?.removeFromParent()
+        dragLine = nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         pressPoint = event.locationInWindow
         dragging = false
+        endUnitDrag()
+        if Self.dragUnits, !inputLocked, !event.modifierFlags.contains(.shift),
+           let c = hex(at: event.location(in: world)), onUnitDragBegin?(c) == true {
+            unitDragFrom = c
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -886,10 +908,40 @@ final class BattleScene: SKScene {
         let now = event.locationInWindow
         if !dragging && hypot(now.x - start.x, now.y - start.y) > 5 { dragging = true }
         guard dragging else { return }
+        if let from = unitDragFrom {
+            // A line from the unit to the pointer shows where it is being sent.
+            let here = event.location(in: world)
+            let path = CGMutablePath()
+            path.move(to: Self.center(from))
+            path.addLine(to: here)
+            path.addEllipse(in: CGRect(x: here.x - 7, y: here.y - 7, width: 14, height: 14))
+            if dragLine == nil {
+                let line = SKShapeNode()
+                line.strokeColor = SKColor(red: 0.95, green: 0.85, blue: 0.50, alpha: 0.95)
+                line.lineWidth = 3
+                line.lineCap = .round
+                line.zPosition = 70
+                fxLayer.addChild(line)
+                dragLine = line
+            }
+            dragLine?.path = path
+            let c = hex(at: here)
+            if c != lastHover { lastHover = c; onHexHover?(c) }
+            return
+        }
         pan(dx: -event.deltaX, dy: event.deltaY)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let from = unitDragFrom {
+            let wasDragged = dragging
+            endUnitDrag()
+            pressPoint = nil
+            dragging = false
+            // Let go on another hex: the same as clicking it with the unit selected.
+            if wasDragged, !inputLocked, let c = hex(at: event.location(in: world)), c != from { onHexClick?(c) }
+            return
+        }
         defer { pressPoint = nil; dragging = false }
         guard !dragging, pressPoint != nil, !inputLocked else { return }
         guard let c = hex(at: event.location(in: world)) else { return }
