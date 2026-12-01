@@ -143,7 +143,9 @@ struct BattleView: View {
                     if vm.endTurnChoiceOpen { endTurnChoice }
                     if let w = vm.state.winner { victoryBanner(w) }
                     if showRoll, let w = vm.state.winner {
-                        RollOfHonourView(fallen: vm.state.fallen ?? [], winner: w, battle: vm.scenario.name,
+                        RollOfHonourView(fallen: vm.state.fallen ?? [], winner: w,
+                                         nations: [.british: vm.state.nation(of: .british), .german: vm.state.nation(of: .german)],
+                                         battle: vm.scenario.name,
                                          turns: vm.state.turn, onDone: { showRoll = false }, onExit: onExit)
                             .transition(.opacity)
                     }

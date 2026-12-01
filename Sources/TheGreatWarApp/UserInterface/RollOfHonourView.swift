@@ -6,6 +6,8 @@ import GameCore
 struct RollOfHonourView: View {
     let fallen: [FallenUnit]
     let winner: Side
+    /// The army in each seat (the bottom seat is French in the French Army battles).
+    var nations: [Side: Nation] = [.british: .british, .german: .german]
     let battle: String
     let turns: Int
     let onDone: () -> Void
@@ -112,7 +114,7 @@ struct RollOfHonourView: View {
                         .lineLimit(1).minimumScaleFactor(0.5)
                     Text(battle.uppercased()).font(Palette.title(15)).tracking(3).foregroundStyle(Palette.text)
                         .multilineTextAlignment(.center)
-                    Text("Won by the \(winner.displayName) in \(turns) turn\(turns == 1 ? "" : "s")")
+                    Text("Won by the \((nations[winner] ?? Nation.standard(for: winner)).displayName) in \(turns) turn\(turns == 1 ? "" : "s")")
                         .font(Palette.body(14)).foregroundStyle(Palette.dim)
                     Rectangle().fill(Palette.accent.opacity(0.5)).frame(width: 180, height: 1).padding(.top, 8)
                 }
@@ -151,7 +153,8 @@ struct RollOfHonourView: View {
     private var tally: String {
         let b = fallen.filter { $0.side == .british }.count
         let g = fallen.filter { $0.side == .german }.count
-        return "British units lost: \(b)   ·   German units lost: \(g)"
+        let bottom = (nations[.british] ?? .british).adjective, top = (nations[.german] ?? .german).adjective
+        return "\(bottom) units lost: \(b)   ·   \(top) units lost: \(g)"
     }
 }
 
