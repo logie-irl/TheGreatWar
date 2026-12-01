@@ -281,4 +281,32 @@ final class TankTests: XCTestCase {
         let back = try JSONDecoder().decode(MedalObjective.self, from: JSONEncoder().encode(goal))
         XCTAssertEqual(back.unitKind, .tank)
     }
+
+    /// Direct From HQ charges 1 HQ for each unit ordered. A tank pays once, however many hexes it
+    /// moves, and a bogged tank needs that token as well as any it spends on extra recovery dice.
+    func testDirectFromHQChargesATankOnce() throws {
+        let card = [CardDefinition(id: "dfh", name: "Direct From HQ", text: "", effect: .directFromHQ, copies: 8)]
+        var s = GameEngine.newGame(scenario: miniScenario([.tank(.markIVMale, side: .british, col: 5, row: 8), inf(.german, 0, 0)]),
+                                   seed: 5, cards: card, combatCards: [])
+        s.hq[.british] = 3
+        try play(&s)
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 7)), to: &s)
+        XCTAssertEqual(s.hqCount(.british), 2, "ordering the tank costs one HQ")
+        if let step = GameEngine.legalMoves(for: 1, in: s).keys.first(where: { $0.row == 6 }) {
+            try GameEngine.apply(.move(unitID: 1, to: step), to: &s)
+            XCTAssertEqual(s.hqCount(.british), 2, "the second hex is the same order")
+        }
+
+        // A bogged tank with 2 HQ: one pays for the order, so only one can buy a die.
+        var b = GameEngine.newGame(scenario: miniScenario([.tank(.markIVMale, side: .british, col: 5, row: 8), inf(.german, 0, 0)]),
+                                   seed: 5, cards: card, combatCards: [])
+        let i = try XCTUnwrap(b.units.firstIndex { $0.id == 1 })
+        b.units[i].tank?.condition = .boggedDown
+        b.hq[.british] = 2
+        try play(&b)
+        XCTAssertThrowsError(try GameEngine.apply(.recoverTank(unitID: 1, hqDice: 2), to: &b))
+        XCTAssertEqual(b.hqCount(.british), 2, "a refused recovery costs nothing")
+        try GameEngine.apply(.recoverTank(unitID: 1, hqDice: 1), to: &b)
+        XCTAssertEqual(b.hqCount(.british), 0)
+    }
 }

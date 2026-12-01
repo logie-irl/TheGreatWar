@@ -679,7 +679,9 @@ struct BattleView: View {
                 .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
         }
         if GameEngine.canRecoverTank(u.id, in: vm.state) {
-            let most = min(GameEngine.maxBoughtRecoveryDice, vm.state.hqCount(u.side))
+            // Under Direct From HQ the order itself costs an HQ token, which cannot also buy a die.
+            let orderCost = vm.state.ordered.contains(u.id) ? 0 : vm.state.orderPlan.hqPerUnit
+            let most = max(0, min(GameEngine.maxBoughtRecoveryDice, vm.state.hqCount(u.side) - orderCost))
             Stepper("Extra recovery dice: \(min(recoveryDice, most)) (1 HQ each)", value: $recoveryDice, in: 0...max(0, most))
                 .font(Palette.body(12))
             Button { vm.recoverTank(hqDice: min(recoveryDice, most)) } label: {
