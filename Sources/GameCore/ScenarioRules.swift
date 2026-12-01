@@ -21,6 +21,8 @@ public struct MedalObjective: Codable, Sendable, Equatable {
     public var value: Int               // medals it is worth
     public var requires: String?        // another objective the same side must also hold (e.g. second line)
     public var initialHolder: Side?     // already controlled at the start of the scenario
+    /// Only units of this kind count towards it (Tanks: "a tank beyond the enemy front line").
+    public var unitKind: UnitKind? = nil
 
     public init(name: String, hexes: [HexCoord], side: Side? = nil, kind: Kind = .temporary, timing: Timing = .immediate,
                 value: Int = 1, requires: String? = nil, initialHolder: Side? = nil) {
@@ -34,7 +36,7 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         self.initialHolder = initialHolder
     }
 
-    enum CodingKeys: String, CodingKey { case name, hexes, side, kind, timing, value, requires, initialHolder }
+    enum CodingKeys: String, CodingKey { case name, hexes, side, kind, timing, value, requires, initialHolder, unitKind }
 
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -46,6 +48,7 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         value = try c.decodeIfPresent(Int.self, forKey: .value) ?? 1
         requires = try c.decodeIfPresent(String.self, forKey: .requires)
         initialHolder = try c.decodeIfPresent(Side.self, forKey: .initialHolder)
+        unitKind = try c.decodeIfPresent(UnitKind.self, forKey: .unitKind)
     }
 
     public var coord: HexCoord { hexes.first ?? HexCoord(0, 0) }

@@ -256,4 +256,29 @@ final class TankTests: XCTestCase {
             XCTAssertLessThan(steps, 1500, "the game should not stall (seed \(seed))")
         }
     }
+
+    /// Scenarios 19 and 20: a temporary medal, counted at the start of the owner's turn, while one of
+    /// its tanks stands beyond the enemy front line. Infantry on the same hexes does not count.
+    func testOnlyATankHoldsTheBeyondTheLineMedal() throws {
+        var def = miniScenario([.tank(.markIVMale, side: .british, col: 5, row: 8), inf(.british, 3, 1), inf(.german, 0, 10)])
+        var goal = MedalObjective(name: "Beyond the line", hexes: [HexCoord(3, 1), HexCoord(5, 1)], side: .british,
+                                  kind: .temporary, timing: .startOfTurn)
+        goal.unitKind = .tank
+        def.medalObjectives = [goal]
+        var s = GameEngine.newGame(scenario: def, seed: 3, cards: allSectorsCard, combatCards: [])
+        try play(&s)
+        try nextTurn(&s)
+        XCTAssertEqual(s.medalCount(.british), 0, "infantry beyond the line earns nothing")
+        // Put the tank there: the medal is counted when the British turn next begins, and lost when it leaves.
+        let i = try XCTUnwrap(s.units.firstIndex { $0.id == 1 })
+        s.units[i].position = HexCoord(5, 1)
+        try nextTurn(&s)
+        XCTAssertEqual(s.medalCount(.british), 1)
+        s.units[i].position = HexCoord(5, 8)
+        try nextTurn(&s)
+        XCTAssertEqual(s.medalCount(.british), 0)
+        // The definition survives a round trip through a scenario file.
+        let back = try JSONDecoder().decode(MedalObjective.self, from: JSONEncoder().encode(goal))
+        XCTAssertEqual(back.unitKind, .tank)
+    }
 }

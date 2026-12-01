@@ -860,8 +860,13 @@ public enum GameEngine {
     /// Whether `side` currently meets an objective's condition.
     static func qualifies(_ o: MedalObjective, _ side: Side, in s: GameState) -> Bool {
         guard o.side == nil || o.side == side else { return false }
-        let mine = o.hexes.filter { s.unit(at: $0)?.side == side }.count
-        let theirs = o.hexes.filter { s.unit(at: $0)?.side == side.opponent }.count
+        // Some objectives count one kind of unit only (a tank beyond the enemy line).
+        func counts(_ h: HexCoord, _ who: Side) -> Bool {
+            guard let u = s.unit(at: h), u.side == who else { return false }
+            return o.unitKind == nil || u.kind == o.unitKind
+        }
+        let mine = o.hexes.filter { counts($0, side) }.count
+        let theirs = o.hexes.filter { counts($0, side.opponent) }.count
         let held = o.kind == .majority ? mine > theirs : mine > 0
         guard held else { return false }
         if let r = o.requires, let j = s.objectives.firstIndex(where: { $0.name == r }) {

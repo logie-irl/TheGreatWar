@@ -467,6 +467,7 @@ public enum SimpleAI {
     static func objectiveValue(of u: BattleUnit, at hex: HexCoord, in s: GameState) -> Double {
         var v = 0.0
         for o in s.objectives {
+            if let k = o.unitKind, k != u.kind { continue }       // not an objective this unit can take
             let mine = o.side == nil || o.side == u.side
             let worth = Double(o.value)
             if o.hexes.contains(hex) {

@@ -4,7 +4,7 @@ Branch `expansion/tanks`, created from `main` at `13afad8` (release 1.1). Planni
 
 ## Status (2026-12-01)
 
-First slice written on this branch, **not yet compiled or run** (no Swift toolchain in the session, and the Mac was locked). It is the engine core of milestones T1 and T2, without the scenarios.
+First slice: the engine core of milestones T1 and T2. **Compiled on the Mac on 2026-12-01 with all 10 tank tests passing** (142 tests in all). Scenarios 19 and 20 were then transcribed into `LocalContent/Scenarios/` with the tank-only objective (`MedalObjective.unitKind`); that step is not yet compiled.
 
 Done in code:
 
@@ -18,7 +18,6 @@ Done in code:
 Not done yet:
 
 - T0 shared prep (scenario `requires`, tolerant saves, fortified position, waterway, objective fields).
-- Scenario 19 and 20 layouts (to be transcribed into `LocalContent/Scenarios/`), and the "tank beyond the trench line" objective.
 - Female tanks in Machine Gun Barrage; the card audit (T3).
 - Simplifications to revisit, each marked ⚠ in the code: every trench on a tank's own half of the board counts as its friendly trench line; Flags alone start no confirmation roll; the reserve artillery three-of-a-kind does not override the free Flag; a tank may exit for a breakthrough without having started its turn on the baseline; stop terrain ends a tank's move as it does for infantry.
 - Mark I, Whippet, captured tanks, field artillery, bridges (T4 to T6).
