@@ -24,6 +24,8 @@ final class SoundFX: @unchecked Sendable {
     private var ambience: DispatchWorkItem?
     /// One player kept for music, so it can loop and be stopped on its own.
     private let music = AVAudioPlayerNode()
+    /// True while music is playing; sound effects stay silent until it stops.
+    private var musicOn = false
 
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "sound.enabled") as? Bool ?? true }
@@ -60,6 +62,8 @@ final class SoundFX: @unchecked Sendable {
     /// Play an effect. `pan` is −1 (left) … 1 (right); `delay` in seconds.
     func play(_ e: Effect, volume v: Float = 1, pan: Float = 0, delay: Double = 0) {
         guard enabled, running else { return }
+        // Nothing sounds over the roll of honour's music (a victory fanfare may still be waiting on its delay).
+        guard !musicOn else { return }
         if delay > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.play(e, volume: v, pan: pan) }
             return
@@ -103,6 +107,9 @@ final class SoundFX: @unchecked Sendable {
         guard enabled, running, let buf = buffers[e]?.first else { return }
         if !engine.isRunning { try? engine.start() }
         engine.mainMixerNode.outputVolume = volume
+        // Cut off anything still sounding, the victory fanfare above all, so the music starts in silence.
+        for p in players { p.stop() }
+        musicOn = true
         music.stop()
         music.volume = max(0, min(1, v))
         music.scheduleBuffer(buf, at: nil, options: [.loops, .interrupts], completionHandler: nil)
@@ -110,11 +117,13 @@ final class SoundFX: @unchecked Sendable {
     }
 
     func stopMusic() {
+        musicOn = false
         music.stop()
     }
 
     func stopAll() {
         for p in players { p.stop() }
+        musicOn = false
         music.stop()
     }
 }
