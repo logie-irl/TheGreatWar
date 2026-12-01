@@ -110,3 +110,9 @@ Read `ARCHITECTURE.md` first. Hard rules:
 
 ### Machine Gun Cross Fire (session 4)
 `Command.crossFire(unitIDs:targetID:)` -> `GameEngine.performCrossFire` (Attacks.swift) validates every gun with `crossFireBlocker`, orders and marks them on a copy of the state, emits `GameEvent.crossFire(attackers:target:dice:)`, then runs the normal `rollAttack`/`finishAttack` with `AttackInProgress.partnerIDs` set; `combinedFire` builds the single `AttackPreview` (dice summed, cover once). Queries for the UI and AI: `crossFireCandidates(for:in:)`, `crossFireOptions(attackers:in:)`, `crossFirePreview(attackers:target:in:)`, `canCrossFire(_:at:in:)`. UI: `vm.crossFireGuns` / `toggleCrossFire` / `hexShiftClicked`, checkboxes in the unit panel. AI: `SimpleAI.crossFireChoice`. Tests: `CrossFireTests.swift` (9 tests, not yet run).
+
+### State at the end of session 4 (2026-12-01)
+- `main` @ GitHub holds, all written without a compiler and not yet built: headgear by year, the six optional graphics groups, Machine Gun Cross Fire. The Mac copy at `~/TheGreatWar` matches `main` (checksums verified). First job next session: `swift build`, then `swift test`, fix what the compiler reports.
+- `expansion/tanks` (cloud workspace only, not pushed; a bundle was sent to the owner): engine core for Mark IV and A7V, see the Status section of `docs/expansions/tanks-plan.md` on that branch. Not on the Mac, so it cannot break the `main` build.
+- `expansion/french-army`: plan only (blue uniforms, kepi 1914 and Adrian helmet from 1915 recorded). No code yet; it follows Tanks.
+- Pushing branches other than `main`, tags and GitHub releases are not permitted from the cloud session.
