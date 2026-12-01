@@ -64,7 +64,7 @@ This builds a release, wraps it as `The Great War.app` with its icon and version
 - Reactions stop the game at the right moment and ask **Play** or **Pass** (Y / N).
 - All card faces are drawn in code. Titles are the published ones; the rules text is paraphrased.
 
-Optional: to show your own photos of your cards, choose **Card Pictures…** in the main menu and save each picture in the folder it opens as `<card-id>.png` (the ids are in `cards.template.json`, written there). Pictures stay on your Mac and are never committed.
+Optional: to show your own photos of your Command cards, save each picture as `<card-id>.png` in `~/Library/Application Support/TheGreatWar/CardArt/`. Pictures stay on your Mac and are never committed.
 
 ## How to Play
 **How to Play** in the main menu opens a nine-chapter rules reference laid out like a printed manual: numbered steps, call-out boxes and tables for units, terrain, dice, cards, artillery and medals. The unit and terrain tables are read from the game's own data, so they always match play.
