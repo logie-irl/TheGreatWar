@@ -899,6 +899,14 @@ final class GameViewModel: ObservableObject {
             message = error.localizedDescription
         }
         refresh()
+        // A card that orders nothing (no unit of yours in its section) goes straight on to the
+        // end-of-turn choice, the same panel every other turn ends with.
+        switch cmd {
+        case .playCard, .playCardWith:
+            if outOfOrders && state.winner == nil { endTurnChoiceOpen = true }
+        default:
+            break
+        }
         if isAITurn { runAI() }
     }
 
