@@ -176,7 +176,6 @@ enum SoldierArt {
     }
 
     static func head(_ side: Side, front: Bool, y: CGFloat) -> SKNode {
-        let u = uniform(side)
         let n = SKNode()
         n.position = CGPoint(x: 0, y: y)
         n.addChild(ellipse(CGRect(x: -4, y: -4, width: 8, height: 8), skin, line: 0.9))
