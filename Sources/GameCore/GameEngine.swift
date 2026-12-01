@@ -1076,7 +1076,8 @@ public enum GameEngine {
             if tokens > 0 {
                 let gainer = s.units[i].side.opponent
                 s.medals[gainer, default: 0] += tokens
-                e.append(.medalAwarded(side: gainer, reason: "a tank token knocked off"))
+                for _ in 0..<tokens { e.append(.medalAwarded(side: gainer, reason: "a tank token knocked off")) }
+                if remaining > 0 { checkWin(&s, &e) }
             }
         }
         e.append(.unitHit(id: id, hits: hits, remaining: remaining))
