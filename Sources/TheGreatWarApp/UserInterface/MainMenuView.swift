@@ -29,7 +29,6 @@ struct MainMenuView: View {
                     menuButton("Historical Campaign", enabled: false) {}
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }
-                    menuButton("Card Pictures…") { CardArt.shared.exportTemplate() }
                     menuButton("Quit") { NSApplication.shared.terminate(nil) }
                 }
                 .padding(50)
