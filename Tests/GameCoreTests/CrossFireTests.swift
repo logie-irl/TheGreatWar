@@ -226,7 +226,7 @@ final class UnitNameTests: XCTestCase {
         let names = s.units.map(\.name)
         XCTAssertEqual(Set(names).count, names.count, "no two units share a name")
         for u in s.units {
-            let pool = u.side == .british ? UnitNames.britishDivisions : UnitNames.germanDivisions
+            let pool = UnitNames.divisions(of: s.nation(of: u.side))
             XCTAssertTrue(pool.contains { u.name.hasSuffix(", " + $0) }, u.name)
             XCTAssertTrue(u.label.hasSuffix("#\(u.id)"))
         }

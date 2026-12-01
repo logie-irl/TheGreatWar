@@ -203,14 +203,23 @@ public enum SimpleAI {
 
     // MARK: Set-up, choices, Recon, Replacements and artillery
 
-    /// Bombers go to the infantry nearest the enemy.
+    /// Special personnel at set-up: the most useful figure the side may choose, on the eligible
+    /// unit nearest the enemy (support weapons take their Loader wherever they stand).
     static func placeBomber(in s: GameState) -> Command? {
         guard let p = s.pendingBombers.first else { return nil }
-        let candidates = s.units.filter { $0.side == p.side && $0.kind == .infantry && !$0.bomber }
         let enemies = s.units.filter { $0.side != p.side }
         func nearest(_ u: BattleUnit) -> Int { enemies.map { $0.position.distance(to: u.position) }.min() ?? 99 }
-        guard let u = candidates.min(by: { (nearest($0), $0.id) < (nearest($1), $1.id) }) else { return nil }
-        return .placeBomber(unitID: u.id)
+        let preference: [Specialist] = [.officer, .elite, .lightMachineGun, .flamethrower, .bomber, .marksman, .heavyWeapons, .engineer, .spotter]
+        for type in preference where p.choices.contains(type) && type.implemented {
+            let hosts = GameEngine.specialistHosts(for: type, in: s)
+            guard let u = hosts.min(by: { (nearest($0), $0.id) < (nearest($1), $1.id) }) else { continue }
+            return type == .bomber ? .placeBomber(unitID: u.id) : .placeSpecialist(unitID: u.id, type: type)
+        }
+        // Nothing useful fits: take any legal placement so set-up can finish.
+        for type in p.choices {
+            if let u = GameEngine.specialistHosts(for: type, in: s).first { return .placeSpecialist(unitID: u.id, type: type) }
+        }
+        return nil
     }
 
     /// Espionage / Mata Hari: give back the least useful card. Short Supply: the safest baseline hex.
@@ -487,7 +496,7 @@ public enum SimpleAI {
     /// The best cross fire available, if combining the guns is worth more than their best separate attacks.
     static func crossFireChoice(in s: GameState) -> (value: Double, command: Command)? {
         let me = s.activeSide
-        let guns = s.units.filter { $0.side == me && $0.kind.canCrossFire && GameEngine.mayBattle($0, in: s) }
+        let guns = s.units.filter { $0.side == me && $0.canCrossFire && GameEngine.mayBattle($0, in: s) }
         guard guns.count >= 2 else { return nil }
         // Direct From HQ: do not spend HQ ordering extra guns into a cross fire.
         guard s.orderPlan.hqPerUnit == 0 || guns.allSatisfy({ s.ordered.contains($0.id) }) else { return nil }

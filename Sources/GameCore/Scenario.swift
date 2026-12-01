@@ -18,6 +18,7 @@ public struct UnitPlacement: Codable, Sendable {
     public var strength: Int?
     public var bomber: Bool? = nil     // infantry unit with a Special Personnel Bomber figure
     public var tank: TankModel? = nil  // Tanks Expansion: which tank this is (kind must be .tank)
+    public var specialist: Specialist? = nil   // special personnel assigned on the scenario map
 
     public init(side: Side, kind: UnitKind, col: Int, row: Int, strength: Int? = nil, bomber: Bool? = nil) {
         self.side = side
@@ -73,6 +74,10 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var observation: ObservationRule? = nil
     public var rollForFirstPlayer: Bool? = nil   // both roll 2 targeting dice; highest moves first
     public var bomberPlacement: [BomberPlacement]? = nil
+    /// Fortified position tokens: a unit there ignores 1 more Soldier and 1 more Flag.
+    public var fortified: [HexCoord]? = nil
+    /// Which army sits in each seat (default: British at the bottom, Germans at the top).
+    public var nations: [String: Nation]? = nil
     public var britishName: String? = nil        // e.g. "Canadian"
     public var specialRules: [String]? = nil
     public var labels: [MapLabel]? = nil         // place names printed on the map
@@ -99,6 +104,7 @@ public struct ScenarioDefinition: Codable, Sendable {
         }
         var map = BattleMap(width: width, height: height, cells: cells,
                             wire: Set(wire ?? []), craters: Set(craters ?? []))
+        if let f = fortified, !f.isEmpty { map.fortified = Set(f) }
         // Legacy "w"/"o" tiles become tokens on countryside.
         for c in map.allCoords {
             switch map.terrain(at: c) {

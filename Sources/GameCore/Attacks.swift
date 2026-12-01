@@ -46,7 +46,10 @@ extension GameEngine {
         if tankBonus && range > 1 && u.tank?.model.spec.female != true { throw RuleError.illegalTarget }
         if range > 1 && !adjacentEnemies(of: u, in: s).isEmpty { throw RuleError.mustCloseCombat }
         var mods = AttackModifiers.forCard(card?.effect)
-        if isFury { mods.extraCloseDice += 1; mods.notes.append("Battle Fury: +1 die.") }
+        // An Officer's second close combat is an ordinary one; only the Battle Fury card adds a die.
+        let officerLed = isFury && (s.officerFury?.contains(uid) ?? false)
+        if isFury && !officerLed { mods.extraCloseDice += 1; mods.notes.append("Battle Fury: +1 die.") }
+        if officerLed { mods.notes.append("Officer: a second close combat.") }
         guard preview(attacker: u, target: t, in: s, modifiers: mods) != nil else { throw RuleError.noLineOfSight }
         order(uid, &s, &events)
         s.attacked.insert(uid)
@@ -67,7 +70,7 @@ extension GameEngine {
 
     /// Why this gun cannot add its fire to a cross fire on `t` right now (nil = it can).
     static func crossFireBlocker(_ u: BattleUnit, at t: BattleUnit, in s: GameState) -> RuleError? {
-        guard u.kind.canCrossFire, t.side != u.side else { return .illegalTarget }
+        guard u.canCrossFire, t.side != u.side else { return .illegalTarget }
         guard canAct(u, in: s) else { return .cannotOrder }
         guard !s.noBattle.contains(u.id), s.orderPlan.mode != .rushAndRotation else { return .cannotBattle }
         guard s.trenchRaid?.unitID != u.id, !s.battleFury.contains(u.id) else { return .illegalTarget }
@@ -88,10 +91,10 @@ extension GameEngine {
 
     /// Other machine guns of the same side that could still fire this turn, and so might join `unitID` in a cross fire.
     public static func crossFireCandidates(for unitID: Int, in s: GameState) -> [BattleUnit] {
-        guard let lead = s.unit(unitID), lead.kind.canCrossFire, mayBattle(lead, in: s),
+        guard let lead = s.unit(unitID), lead.canCrossFire, mayBattle(lead, in: s),
               adjacentEnemies(of: lead, in: s).isEmpty else { return [] }
         return s.units.filter {
-            $0.id != lead.id && $0.side == lead.side && $0.kind.canCrossFire && mayBattle($0, in: s)
+            $0.id != lead.id && $0.side == lead.side && $0.canCrossFire && mayBattle($0, in: s)
                 && adjacentEnemies(of: $0, in: s).isEmpty && !s.battleFury.contains($0.id)
         }
     }
@@ -122,7 +125,7 @@ extension GameEngine {
         guard ids.count >= 2, Set(ids).count == ids.count else { return nil }
         var parts: [AttackPreview] = []
         for id in ids {
-            guard let u = s.unit(id), u.kind.canCrossFire, u.position.distance(to: t.position) >= 2,
+            guard let u = s.unit(id), u.canCrossFire, u.position.distance(to: t.position) >= 2,
                   let p = preview(attacker: u, target: t, in: s) else { return nil }
             parts.append(p)
         }
@@ -223,8 +226,14 @@ extension GameEngine {
         }
         if p.isClose, let a = s.unit(uid), a.kind.def.canGainGround, s.unit(at: p.target) == nil,
            raid || !((s.moved[uid] ?? 0) > 0 && s.map.rules(at: a.position).stopsMovement) {
-            let continues = atk.isFury && (s.furyAttacks[uid] ?? 0) < 2
-            s.pendingAdvance = PendingAdvance(unitID: uid, to: p.target, battleFury: !atk.isFury, furyContinues: continues)
+            let officerLed = s.officerFury?.contains(uid) ?? false
+            // Battle Fury card: up to two bonus combats. An Officer: one more close combat, once a turn.
+            var continues = atk.isFury && !officerLed && (s.furyAttacks[uid] ?? 0) < 2
+            let officer = a.specialist == .officer && !atk.isFury && (s.furyAttacks[uid] ?? 0) == 0 && !raid
+            if officer { continues = true }
+            var offer = PendingAdvance(unitID: uid, to: p.target, battleFury: !atk.isFury, furyContinues: continues)
+            if officer { offer.officer = true }
+            s.pendingAdvance = offer
             e.append(.advanceOffered(id: uid, to: p.target))
         }
         // Butt & Bayonet / Return Fire: the defender held its ground.

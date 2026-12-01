@@ -97,8 +97,9 @@ public enum GameEngine {
                                     strength: p.strength ?? p.kind.def.maxStrength,
                                     bomber: (p.bomber ?? false) && p.kind == .infantry,
                                     fullStrength: p.kind.def.maxStrength))
+            if let sp = p.specialist, sp.canJoin(p.kind) { units[units.count - 1].specialist = sp }
         }
-        UnitNames.assign(to: &units, seed: seed)
+        UnitNames.assign(to: &units, seed: seed, nations: scenario.nations)
         // One command deck shared by both players, as in the box.
         var deck = CardLibrary.makeDeck(from: cards)
         rng.shuffle(&deck)
@@ -135,6 +136,7 @@ public enum GameEngine {
         sr.artillery = [.british: scenario.assets(.british).artillery, .german: scenario.assets(.german).artillery]
         sr.breakthroughSide = scenario.breakthroughSide
         sr.timePressureSide = scenario.timePressureSide
+        sr.nations = scenario.nations
         sr.observation = scenario.observation
         if let n = scenario.britishName { sr.sideNames[.british] = n }
         sr.specialRules = scenario.specialRules ?? []
@@ -253,6 +255,7 @@ public enum GameEngine {
         var allowance = u.kind.def.moveAllowance
         if plan.mode == .infantryAssault && u.kind == .infantry { allowance = 3 }
         if s.effects.contains(.reposition) && (u.kind == .machineGun || u.kind == .mortar) { allowance = 3 }
+        if u.specialist == .officer && u.kind == .infantry { allowance = max(allowance, 3) }   // Officer: 3 without battling
         // A unit leaving a mine crater must stop on the adjacent hex.
         if s.map.terrain(at: u.position) == .mineCrater { allowance = min(allowance, 1) }
         return reach(u, allowance: allowance, in: s)
@@ -281,7 +284,8 @@ public enum GameEngine {
         guard target.side != attacker.side, range >= 1, range <= def.range,
               range == 1 || !def.needsLOS || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
         let close = range == 1
-        let base = def.diceByRange[range - 1]
+        // Special personnel can change the unit's dice (Light Machine Gun, Heavy Weapons Loader).
+        let base = attacker.specialist?.dice(for: attacker.kind, range: range) ?? def.diceByRange[range - 1]
         let here = s.map.rules(at: attacker.position)
         let ownTurn = attacker.side == s.activeSide
         let raider = ownTurn && s.trenchRaid?.unitID == attacker.id
@@ -311,6 +315,13 @@ public enum GameEngine {
         if attacker.bomber {
             if close { bonus += 1; notes.append("Bomber: +1 die in close combat.") }
             if range == 2 { deadly = true; notes.append("Bomber: Deadly sides also hit at range 2.") }
+        }
+        if let sp = attacker.specialist {
+            if sp.dice(for: attacker.kind, range: range) != nil { notes.append("\(sp.displayName): \(base) dice at this range.") }
+            if sp == .marksman, !close, (s.moved[attacker.id] ?? 0) == 0 {
+                bonus += 1
+                notes.append("Marksman: +1 die (the unit has not moved).")
+            }
         }
         if s.map.hasWire(attacker.position) { notes.append("Battling from wire: −1 die.") }
         if let tank = attacker.tank {
@@ -342,6 +353,11 @@ public enum GameEngine {
                 ignoreF = 0
                 notes.append("Tank in close combat: the target may not ignore Flags.")
             }
+        }
+        // Flame-thrower: its close-combat target may not ignore Flags, whatever it stands in.
+        if close, attacker.specialist == .flamethrower, s.holdAtAllCosts != target.side {
+            ignoreF = 0
+            notes.append("Flame-thrower: the target may not ignore Flags.")
         }
         var (eh, rc, ec) = Dice.odds(dice: dice, close: deadly, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, strength: target.strength)
         if target.kind == .tank {
@@ -376,6 +392,7 @@ public enum GameEngine {
     static func moveAndFireLimit(_ u: BattleUnit, in s: GameState) -> Int {
         if let raid = s.trenchRaid, raid.unitID == u.id { return 4 }
         if s.orderPlan.mode == .infantryAssault && u.kind == .infantry { return 2 }
+        if u.specialist == .elite && u.kind == .infantry { return 2 }      // Elite: 2 hexes and still battle
         return u.kind.def.moveAndFire
     }
 
@@ -398,7 +415,9 @@ public enum GameEngine {
         // Battle Fury and a Trench Raid are close combats only.
         let candidates = (adjacent.isEmpty && !fury && !raid) ? s.units.filter { $0.side != u.side } : adjacent
         var m = modifiers
-        if fury { m.extraCloseDice += 1; m.notes.append("Battle Fury: +1 die.") }
+        let officerLed = fury && (s.officerFury?.contains(u.id) ?? false)
+        if fury && !officerLed { m.extraCloseDice += 1; m.notes.append("Battle Fury: +1 die.") }
+        if officerLed { m.notes.append("Officer: a second close combat.") }
         var options = candidates.compactMap { preview(attacker: u, target: $0, in: s, modifiers: m) }
         // A tank's bonus combat: close combat only, unless it is a female tank.
         if hasTankBonus(u.id, in: s), u.tank?.model.spec.female != true { options = options.filter(\.isClose) }
@@ -520,7 +539,10 @@ public enum GameEngine {
     static func dispatch(_ command: Command, _ s: inout GameState, _ events: inout [GameEvent]) throws {
         // Scenario set-up (placing Bombers) comes before anything else.
         if s.phase == .setup {
-            guard case .placeBomber = command else { throw RuleError.setupPending }
+            switch command {
+            case .placeBomber, .placeSpecialist: break
+            default: throw RuleError.setupPending
+            }
         }
         // Recon: the player first chooses which drawn card to keep (or takes a Time Pressure medal).
         if !s.pendingReconDraw.isEmpty {
@@ -654,6 +676,11 @@ public enum GameEngine {
             s.pendingAdvance = nil
             // Battle Fury in play: a successful bonus attack earns one more.
             if pa.furyContinues { s.battleFury.insert(uid) }
+            if pa.officer == true {
+                var led = s.officerFury ?? []
+                led.insert(uid)
+                s.officerFury = led
+            }
             events.append(.unitAdvanced(id: uid, from: from, to: pa.to, battleFury: pa.furyContinues))
 
         case .advanceWithFury(let uid, let cardID):
@@ -735,23 +762,10 @@ public enum GameEngine {
             passTurn(&s, &events)
 
         case .placeBomber(let uid):
-            guard s.phase == .setup, let next = s.pendingBombers.first,
-                  let i = s.units.firstIndex(where: { $0.id == uid }),
-                  s.units[i].side == next.side, s.units[i].kind == .infantry, !s.units[i].bomber
-            else { throw RuleError.invalidTarget }
-            s.units[i].bomber = true
-            events.append(.bomberPlaced(id: uid))
-            s.pendingBombers[0].count -= 1
-            if s.pendingBombers[0].count <= 0 { s.pendingBombers.removeFirst() }
-            // Skip a side that has no infantry left to take a Bomber.
-            while let n = s.pendingBombers.first,
-                  !s.units.contains(where: { $0.side == n.side && $0.kind == .infantry && !$0.bomber }) {
-                s.pendingBombers.removeFirst()
-            }
-            if s.pendingBombers.isEmpty {
-                s.phase = .playCard
-                startOfTurn(&s, &events)
-            }
+            try placeSpecialist(uid, .bomber, &s, &events)
+
+        case .placeSpecialist(let uid, let type):
+            try placeSpecialist(uid, type, &s, &events)
 
         case .holdGround:
             guard s.pendingAdvance != nil else { throw RuleError.noAdvance }
@@ -855,6 +869,43 @@ public enum GameEngine {
         }
     }
 
+    // MARK: Special personnel
+
+    /// Units of the side now placing that may still take a figure of this type.
+    public static func specialistHosts(for type: Specialist, in s: GameState) -> [BattleUnit] {
+        guard s.phase == .setup, let next = s.pendingBombers.first, next.choices.contains(type) else { return [] }
+        return s.units.filter { $0.side == next.side && $0.specialist == nil && type.canJoin($0.kind) }
+    }
+
+    /// Set-up: attach one special personnel figure. One per unit, on the proper kind of unit.
+    static func placeSpecialist(_ uid: Int, _ type: Specialist, _ s: inout GameState, _ events: inout [GameEvent]) throws {
+        guard specialistHosts(for: type, in: s).contains(where: { $0.id == uid }),
+              let i = s.units.firstIndex(where: { $0.id == uid }) else { throw RuleError.invalidTarget }
+        s.units[i].specialist = type
+        events.append(type == .bomber ? .bomberPlaced(id: uid) : .specialistPlaced(id: uid, type: type))
+        s.pendingBombers[0].count -= 1
+        if s.pendingBombers[0].count <= 0 { s.pendingBombers.removeFirst() }
+        // Skip a side with no unit left that could take any of its figures.
+        while let n = s.pendingBombers.first,
+              !n.choices.contains(where: { t in s.units.contains { $0.side == n.side && $0.specialist == nil && t.canJoin($0.kind) } }) {
+            s.pendingBombers.removeFirst()
+        }
+        if s.pendingBombers.isEmpty {
+            s.phase = .playCard
+            startOfTurn(&s, &events)
+        }
+    }
+
+    /// Casualty check: the unit lost figures and survived, so the opponent rolls one die for its
+    /// special personnel figure. A Deadly removes it. No medal is given for the figure.
+    static func casualtyCheck(_ id: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
+        guard let i = s.units.firstIndex(where: { $0.id == id }), s.units[i].specialist != nil else { return }
+        let roll = s.rng.rollDie()
+        let lost = DieFace(roll: roll) == .deadly
+        e.append(.specialistChecked(id: id, roll: roll, lost: lost))
+        if lost { s.units[i].specialist = nil }
+    }
+
     // MARK: Victory medals
 
     /// Whether `side` currently meets an objective's condition.
@@ -936,7 +987,10 @@ public enum GameEngine {
         s.units[i].strength -= hits
         let remaining = max(0, s.units[i].strength)
         e.append(.unitHit(id: id, hits: hits, remaining: remaining))
-        guard remaining == 0 else { return false }
+        guard remaining == 0 else {
+            casualtyCheck(id, &s, &e)
+            return false
+        }
         let victim = s.units.remove(at: i)
         var roll = s.fallen ?? []
         roll.append(FallenUnit(id: victim.id, side: victim.side, kind: victim.kind, name: victim.name,
@@ -964,6 +1018,7 @@ public enum GameEngine {
         s.orderPlan = OrderPlan()
         s.pendingAdvance = nil
         s.battleFury = []
+        s.officerFury = nil
         resetTanks(&s)
         s.furyAttacks = [:]
         s.moved = [:]

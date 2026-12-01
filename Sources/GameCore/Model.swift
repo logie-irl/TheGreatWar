@@ -117,6 +117,8 @@ public struct PendingAdvance: Codable, Sendable, Equatable {
     public let to: HexCoord
     /// The unit may play a Battle Fury combat card with this advance for a bonus close combat.
     public let battleFury: Bool
+    /// An Officer leads the unit: advancing earns its one further close combat (no Battle Fury die).
+    public var officer: Bool? = nil
     /// Battle Fury already in play: advancing gives the unit its second bonus close combat.
     public var furyContinues: Bool = false
 
@@ -136,7 +138,12 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     public var strength: Int
     /// Special Personnel Bomber attached (infantry only): +1 die in close combat, and Deadly
     /// sides also hit at range 2. The figure is not removed for losses; it falls with the unit.
-    public var bomber: Bool = false
+    public var bomber: Bool {
+        get { specialist == .bomber }
+        set { if newValue { specialist = .bomber } else if specialist == .bomber { specialist = nil } }
+    }
+    /// The special personnel figure attached to the unit, if any (French Army Expansion). A Bomber is one of them.
+    public var specialist: Specialist? = nil
     /// The unit's full (original) strength: Replacements and Physician never restore beyond it.
     public var fullStrength: Int
     /// The unit's own name, e.g. "B Company, 36th (Ulster) Division" (see `UnitNames`).
@@ -151,11 +158,11 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         self.kind = kind
         self.position = position
         self.strength = strength
-        self.bomber = bomber
+        self.specialist = bomber ? .bomber : nil
         self.fullStrength = fullStrength ?? max(strength, kind.def.maxStrength)
     }
 
-    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength, title, tank }
+    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength, title, tank, specialist }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -163,10 +170,25 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         kind = try c.decode(UnitKind.self, forKey: .kind)
         position = try c.decode(HexCoord.self, forKey: .position)
         strength = try c.decode(Int.self, forKey: .strength)
-        bomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
+        // Older saves recorded a Bomber as a flag.
+        let legacyBomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
+        specialist = try c.decodeIfPresent(Specialist.self, forKey: .specialist) ?? (legacyBomber ? .bomber : nil)
         fullStrength = try c.decodeIfPresent(Int.self, forKey: .fullStrength) ?? kind.def.maxStrength
         title = try c.decodeIfPresent(String.self, forKey: .title)
         tank = try c.decodeIfPresent(TankState.self, forKey: .tank)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(side, forKey: .side)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(position, forKey: .position)
+        try c.encode(strength, forKey: .strength)
+        try c.encode(fullStrength, forKey: .fullStrength)
+        try c.encodeIfPresent(title, forKey: .title)
+        try c.encodeIfPresent(tank, forKey: .tank)
+        try c.encodeIfPresent(specialist, forKey: .specialist)
     }
 
     /// Figures lost and not yet restored.
@@ -178,7 +200,8 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     public var label: String {
         let who = side == .british ? "Br" : "Ge"
         if let t = tank { return who + " " + t.model.spec.name + (t.captured ? " (captured)" : "") + " #" + String(id) }
-        return "\(who) \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)"
+        let extra = specialist.map { " + " + $0.displayName } ?? ""
+        return "\(who) \(kind.def.name)\(extra) #\(id)"
     }
 }
 
@@ -211,6 +234,7 @@ public enum Command: Codable, Sendable, Equatable {
     case keepCommandCard(String)                                      // Recon: keep one of the two drawn
     case takeTimePressureMedal                                        // Recon under Time Pressure: medal instead
     case placeBomber(unitID: Int)                                     // scenario set-up
+    case placeSpecialist(unitID: Int, type: Specialist)               // scenario set-up: additional special personnel
     case advance(unitID: Int)      // accept Gaining Ground
     case holdGround                // decline Gaining Ground
     case endTurn
@@ -248,6 +272,8 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case medalAwarded(side: Side, reason: String)
     case noMansLandShelled(side: Side, craters: [HexCoord])
     case bomberPlaced(id: Int)
+    case specialistPlaced(id: Int, type: Specialist)
+    case specialistChecked(id: Int, roll: Int, lost: Bool)            // casualty check after the unit lost figures
     case reconDraw(side: Side)
     case firstPlayerRolled(british: Int, german: Int, first: Side)
     case hqSpent(side: Side, amount: Int)
@@ -318,6 +344,9 @@ public enum GameEvent: Codable, Sendable, Equatable {
         case .medalAwarded(let s, let why): return "\(s.displayName) gains a medal: \(why)."
         case .noMansLandShelled(let s, let c): return "\(s.displayName) shells No-Man's-Land: \(c.count) crater(s)."
         case .bomberPlaced(let id): return "A Bomber joins unit #\(id)."
+        case .specialistPlaced(let id, let type): return "\(type.displayName) joins unit #\(id)."
+        case .specialistChecked(let id, let roll, let lost):
+            return "Casualty check for unit #\(id)'s special personnel: \(DieFace(roll: roll).symbol). " + (lost ? "The figure is lost." : "It survives.")
         case .reconDraw(let s): return "\(s.displayName) draws two command cards and keeps one (Recon)."
         case .firstPlayerRolled(let b, let g, let f): return "Roll for the first move: British \(b), German \(g). \(f.displayName) moves first."
         case .turnEnded(let s): return "\(s.displayName) ends their turn."
@@ -382,7 +411,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .noWire: return "There is no wire there."
         case .notOnBaseline: return "Only a unit on the enemy baseline can break through."
         case .choicePending: return "Finish the choice in progress first."
-        case .setupPending: return "Finish placing the Bombers first."
+        case .setupPending: return "Finish placing the special personnel first."
         case .cannotBattle: return "That unit may not battle this turn."
         case .nothingToCopy: return "Your opponent has not played a Command card to copy yet."
         case .tankCannotRecover: return "That tank cannot do that now."

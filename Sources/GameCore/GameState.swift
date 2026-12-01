@@ -75,6 +75,8 @@ public struct GameState: Codable, Sendable {
     public var fallen: [FallenUnit]? = nil
     /// Tanks Expansion: tanks entitled to their one bonus combat after taking ground (optional so older saves load).
     public var tankBonus: Set<Int>? = nil
+    /// Units whose bonus close combat comes from their Officer, not from a Battle Fury card.
+    public var officerFury: Set<Int>? = nil
     public var noBattle: Set<Int> = []              // units that may not battle this turn
     public var furyAttacks: [Int: Int] = [:]        // Battle Fury bonus attacks made this turn
     public var bonusCombatCardID: String? = nil     // Counter Intelligence: may still be played this turn
@@ -89,6 +91,8 @@ public struct GameState: Codable, Sendable {
     public func unit(at c: HexCoord) -> BattleUnit? { units.first { $0.position == c } }
     public func hand(_ side: Side) -> [CommandCard] { hands[side] ?? [] }
     public func medalCount(_ side: Side) -> Int { medals[side] ?? 0 }
+    /// The army playing a side in this battle.
+    public func nation(of side: Side) -> Nation { scenarioRules.nations?[side.rawValue] ?? Nation.standard(for: side) }
     public func hqCount(_ side: Side) -> Int { hq[side] ?? 0 }
     public func combatHand(_ side: Side) -> [CombatCard] { combatHands[side] ?? [] }
 

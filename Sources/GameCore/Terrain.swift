@@ -82,6 +82,10 @@ public struct BattleMap: Codable, Sendable {
     public var wire: Set<HexCoord> = []
     /// Shell crater tokens. Protection becomes that of a shell crater; movement and sight keep the tile's rules.
     public var craters: Set<HexCoord> = []
+    /// Fortified position tokens (optional so older saves load). Their protection adds to the hex's own.
+    public var fortified: Set<HexCoord>? = nil
+
+    public func isFortified(_ c: HexCoord) -> Bool { fortified?.contains(c) ?? false }
 
     public init(width: Int, height: Int, cells: [Terrain], wire: Set<HexCoord> = [], craters: Set<HexCoord> = []) {
         self.width = width
@@ -130,6 +134,13 @@ public struct BattleMap: Codable, Sendable {
             r.ignoreFlagsRanged = 0
             r.ignoreFlagsClose = 0
         }
+        if isFortified(c) {
+            // Sandbagged position: one more Soldier and one more Flag ignored, on top of the terrain.
+            r.ignoreSoldiersRanged += 1
+            r.ignoreSoldiersClose += 1
+            if r.ignoreFlagsRanged < 99 { r.ignoreFlagsRanged += 1 }
+            if r.ignoreFlagsClose < 99 { r.ignoreFlagsClose += 1 }
+        }
         return r
     }
 
@@ -137,6 +148,7 @@ public struct BattleMap: Codable, Sendable {
     public func describe(_ c: HexCoord) -> String {
         var s = terrain(at: c).displayName
         if craters.contains(c) { s += " + shell crater" }
+        if isFortified(c) { s += " + fortified position" }
         if wire.contains(c) { s += " + wire" }
         return s
     }

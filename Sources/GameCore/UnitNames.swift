@@ -25,10 +25,26 @@ public enum UnitNames {
 
     /// Name every unit that has no name yet. Uses its own generator, seeded from the battle's seed,
     /// so the names are the same every time a battle is replayed and no dice are disturbed.
-    public static func assign(to units: inout [BattleUnit], seed: UInt64) {
+    public static let frenchDivisions = [
+        "5e Division d'Infanterie", "6e Division d'Infanterie", "14e Division d'Infanterie", "20e Division d'Infanterie",
+        "37e Division d'Infanterie", "38e Division d'Infanterie", "39e Division d'Infanterie", "51e Division d'Infanterie",
+        "72e Division d'Infanterie", "74e Division d'Infanterie", "133e Division d'Infanterie", "153e Division d'Infanterie",
+        "Division Marocaine",
+    ]
+
+    public static func divisions(of nation: Nation) -> [String] {
+        switch nation {
+        case .british: return britishDivisions
+        case .german: return germanDivisions
+        case .french: return frenchDivisions
+        }
+    }
+
+    public static func assign(to units: inout [BattleUnit], seed: UInt64, nations: [String: Nation]? = nil) {
         var rng = SeededRNG(seed: seed ^ 0x5EED_0F_4A_11_ED)
         for side in Side.allCases {
-            var pool = side == .british ? britishDivisions : germanDivisions
+            let nation = nations?[side.rawValue] ?? Nation.standard(for: side)
+            var pool = divisions(of: nation)
             // Fisher-Yates shuffle with the private generator.
             for i in stride(from: pool.count - 1, to: 0, by: -1) {
                 pool.swapAt(i, Int(rng.next() % UInt64(i + 1)))
@@ -41,9 +57,11 @@ public enum UnitNames {
                     let key = "tanks|" + side.rawValue
                     let n = count[key, default: 0]
                     count[key] = n + 1
-                    units[i].title = side == .british
-                        ? "\(tank.model.spec.name) No. \(n + 1), Tank Corps"
-                        : "\(tank.model.spec.name) Nr. \(n + 1), Sturm-Panzerkraftwagen-Abteilung"
+                    switch nation {
+                    case .british: units[i].title = "\(tank.model.spec.name) No. \(n + 1), Tank Corps"
+                    case .german: units[i].title = "\(tank.model.spec.name) Nr. \(n + 1), Sturm-Panzerkraftwagen-Abteilung"
+                    case .french: units[i].title = "\(tank.model.spec.name) No \(n + 1), Artillerie Spéciale"
+                    }
                     continue
                 }
                 let division = pool[(slot / unitsPerDivision) % pool.count]
@@ -51,14 +69,14 @@ public enum UnitNames {
                 let key = division + "|" + units[i].kind.rawValue
                 let n = count[key, default: 0]
                 count[key] = n + 1
-                units[i].title = title(side: side, kind: units[i].kind, number: n) + ", " + division
+                units[i].title = title(nation: nation, kind: units[i].kind, number: n) + ", " + division
             }
         }
     }
 
-    /// The sub-unit part of a name: company letters for the British, numbered Kompanien for the Germans.
-    static func title(side: Side, kind: UnitKind, number n: Int) -> String {
-        switch (side, kind) {
+    /// The sub-unit part of a name: company letters for the British, numbered Kompanien and compagnies for the others.
+    static func title(nation: Nation, kind: UnitKind, number n: Int) -> String {
+        switch (nation, kind) {
         case (.british, .infantry):
             let letters = ["A", "B", "C", "D", "E", "F", "G", "H"]
             return n < letters.count ? "\(letters[n]) Company" : "No. \(n + 1) Company"
@@ -72,10 +90,18 @@ public enum UnitNames {
             return n == 0 ? "MG-Kompanie" : "\(n + 1). MG-Kompanie"
         case (.german, .mortar):
             return n == 0 ? "Minenwerfer-Kompanie" : "\(n + 1). Minenwerfer-Kompanie"
+        case (.french, .infantry):
+            return n == 0 ? "1re Compagnie" : "\(n + 1)e Compagnie"
+        case (.french, .machineGun):
+            return n == 0 ? "Compagnie de mitrailleuses" : "\(n + 1)e Compagnie de mitrailleuses"
+        case (.french, .mortar):
+            return n == 0 ? "Batterie de mortiers de tranchée" : "\(n + 1)e Batterie de mortiers de tranchée"
         case (.british, .tank):
             return "Tank No. \(n + 1)"
         case (.german, .tank):
             return "Panzer Nr. \(n + 1)"
+        case (.french, .tank):
+            return "Char No \(n + 1)"
         }
     }
 }

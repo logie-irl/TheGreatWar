@@ -92,12 +92,24 @@ public struct ObservationRule: Codable, Sendable, Equatable {
 public struct BomberPlacement: Codable, Sendable, Equatable {
     public var side: Side
     public var count: Int
+    /// Special personnel the player may choose from. Nil means Bombers only (the base game).
+    public var allowed: [Specialist]? = nil
+
+    public init(side: Side, count: Int, allowed: [Specialist]? = nil) {
+        self.side = side
+        self.count = count
+        self.allowed = allowed
+    }
+
+    public var choices: [Specialist] { allowed ?? [.bomber] }
 }
 
 /// Scenario rules that stay in force for the whole battle.
 public struct ScenarioRules: Codable, Sendable, Equatable {
     public var artillery: [Side: Int] = [:]           // reserve artillery strength (max targeting dice)
     public var breakthroughSide: Side? = nil          // may exit units off the opponent's baseline for medals
+    /// Which army sits in each seat, keyed by the side's raw value (nil = British and German).
+    public var nations: [String: Nation]? = nil
     public var timePressureSide: Side? = nil          // may take a medal instead of drawing 2 after a Recon card
     public var observation: ObservationRule? = nil
     public var sideNames: [Side: String] = [:]        // e.g. "Canadian" for the British army at Vimy
