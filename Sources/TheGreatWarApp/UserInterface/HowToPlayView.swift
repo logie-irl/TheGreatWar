@@ -136,6 +136,7 @@ struct HowToPlayView: View {
                   })
             note("BOMBERS", "An infantry unit with a Bomber rolls 1 extra die in close combat, and its Deadly results also hit at range 2.")
             para("Only infantry may gain ground: after a close combat that empties the enemy's hex, the attacker may move into it.")
+            note("MACHINE GUN CROSS FIRE", "Two or more ordered machine guns may fire at the same enemy unit. Each gun counts its own dice and they are rolled as one roll, so the target's cover counts once, not once for each gun. Select a machine gun, tick the other guns under Cross Fire (or Shift-click them on the map), then click the target.")
         case .combat:
             para("Roll the number of battle dice for the unit and the range. Each die has six sides.")
             dieRow("person.fill", "Soldier (two sides)", "A hit. Terrain may let the target ignore some.")

@@ -113,12 +113,39 @@ final class GameViewModel: ObservableObject {
         refresh()
     }
 
+    // MARK: Machine Gun Cross Fire
+
+    /// Guns added to the selected machine gun's fire (the selected gun leads).
+    @Published private(set) var crossFireGuns: [Int] = []
+    private var crossFireLead: Int?
+
+    /// Other machine guns that could fire with the selected one this turn.
+    var crossFireCandidates: [BattleUnit] {
+        guard isHumanTurn, let id = selectedUnitID else { return [] }
+        return GameEngine.crossFireCandidates(for: id, in: state)
+    }
+
+    func toggleCrossFire(_ unitID: Int) {
+        guard crossFireCandidates.contains(where: { $0.id == unitID }) else { return }
+        if let i = crossFireGuns.firstIndex(of: unitID) { crossFireGuns.remove(at: i) } else { crossFireGuns.append(unitID) }
+        message = crossFireGuns.isEmpty ? "" : "Cross fire: click a red target that all \(crossFireGuns.count + 1) guns can hit."
+        refresh()
+    }
+
+    /// Shift-click: add or remove one of your machine guns from the selected gun's cross fire.
+    func hexShiftClicked(_ c: HexCoord) {
+        guard isHumanTurn, !handHidden, let u = state.unit(at: c), u.side == state.activeSide,
+              u.id != selectedUnitID, crossFireCandidates.contains(where: { $0.id == u.id }) else { hexClicked(c); return }
+        toggleCrossFire(u.id)
+    }
+
     private func commonInit(intro: Bool) {
         Palette.groundYear = Palette.historicalYear(of: scenario) ?? Palette.chosenGroundYear
         groundYear = Palette.groundYear
         scene.mapTitle = scenario.name
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
+        scene.onHexShiftClick = { [weak self] c in self?.hexShiftClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }
         refresh()
         if intro && animationSpeed > 0 {
@@ -637,7 +664,11 @@ final class GameViewModel: ObservableObject {
                 send(.shellWire(unitID: sel, hex: c)); return
             }
             if let p = attackPreview(on: c) {
-                if let card = armedCard, p.isClose || card.timing == .beforeOwnCombat {
+                if !crossFireGuns.isEmpty {
+                    let guns = [sel] + crossFireGuns
+                    crossFireGuns = []
+                    send(.crossFire(unitIDs: guns, targetID: p.targetID))
+                } else if let card = armedCard, p.isClose || card.timing == .beforeOwnCombat {
                     armedCardID = nil
                     send(.attackWithCard(unitID: sel, targetID: p.targetID, cardID: card.id))
                 } else {
@@ -746,6 +777,8 @@ final class GameViewModel: ObservableObject {
         var parts: [String] = []
         for e in events {
             switch e {
+            case .crossFire(let guns, let t, let d):
+                parts.append("Cross fire on #\(t): \(guns.count) machine guns, \(d.reduce(0, +)) dice in one roll.")
             case .diceRolled(let a, let t, let f):
                 lastRoll = f.map(DieFace.init(roll:))
                 if let au = state.unit(a), let tu = state.unit(t) {
@@ -859,9 +892,20 @@ final class GameViewModel: ObservableObject {
         if let id = selectedUnitID {
             moves = GameEngine.legalMoves(for: id, in: state)
             attacks = GameEngine.attackOptions(for: id, in: state, modifiers: AttackModifiers.forCard(armedCard?.effect))
+            // Machine Gun Cross Fire: with other guns added, only targets every gun can hit are offered,
+            // each as one combined roll.
+            if crossFireLead != id { crossFireLead = id; crossFireGuns = [] }
+            let able = Set(GameEngine.crossFireCandidates(for: id, in: state).map(\.id))
+            crossFireGuns = crossFireGuns.filter { able.contains($0) }
+            if !crossFireGuns.isEmpty {
+                attacks = GameEngine.crossFireOptions(attackers: [id] + crossFireGuns, in: state)
+                moves = [:]
+            }
         } else {
             moves = [:]
             attacks = []
+            crossFireLead = nil
+            crossFireGuns = []
         }
         if let pa = advanceOffer { moves[pa.to] = 0 }
         // While a card is picked up but not played, preview its sectors and the units it could order.

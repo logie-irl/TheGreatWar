@@ -467,7 +467,7 @@ public enum GameEngine {
     /// chance to answer that Command card (Hold at All Costs, Lost Messenger).
     static func opensCommandWindow(_ c: Command) -> Bool {
         switch c {
-        case .playCombatCard, .playCombatCardWith, .attackWithCard, .move, .attack, .artillery,
+        case .playCombatCard, .playCombatCardWith, .attackWithCard, .move, .attack, .crossFire, .artillery,
              .clearWire, .shellWire, .exitBattlefield: return true
         default: return false
         }
@@ -538,6 +538,9 @@ public enum GameEngine {
 
         case .attack(let uid, let tid):
             try performAttack(uid, tid, card: nil, &s, &events)
+
+        case .crossFire(let ids, let tid):
+            try performCrossFire(ids, tid, &s, &events)
 
         case .attackWithCard(let uid, let tid, let cardID):
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)

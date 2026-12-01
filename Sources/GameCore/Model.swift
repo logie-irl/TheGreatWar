@@ -71,6 +71,9 @@ public enum UnitKind: String, Codable, CaseIterable, Sendable {
 
     /// Infantry, machine-gun and mortar teams are all "soldier units" (tanks will not be).
     public var isSoldierUnit: Bool { true }
+
+    /// Machine Gun Cross Fire: only machine gun units may combine their fire on one target.
+    public var canCrossFire: Bool { self == .machineGun }
 }
 
 public struct UnitTypeDef: Sendable {
@@ -168,6 +171,7 @@ public enum Command: Codable, Sendable, Equatable {
     case move(unitID: Int, to: HexCoord)
     case attack(unitID: Int, targetID: Int)
     case attackWithCard(unitID: Int, targetID: Int, cardID: String)   // Hand Grenade / Lice
+    case crossFire(unitIDs: [Int], targetID: Int)                     // two or more machine guns, one target, one roll
     case playCombatCard(cardID: String, targetID: Int?)               // a combat card played on your own turn
     case playCombatCardWith(cardID: String, choice: CardChoice)       // ... with a section, amount or discard pick
     case react(cardID: String)                                        // answer a reaction window with a card
@@ -240,9 +244,14 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case commandCardReaction(side: Side, card: String)
     case flagsIgnoredForTurn(side: Side)
     case soldierHitsCancelled(id: Int)
+    case crossFire(attackers: [Int], target: Int, dice: [Int])        // dice[i] = dice contributed by attackers[i]
 
     public var description: String {
         switch self {
+        case .crossFire(let a, let t, let d):
+            let guns = a.map { "#" + String($0) }.joined(separator: ", ")
+            let dice = d.map { String($0) }.joined(separator: " + ")
+            return "Cross fire: machine guns \(guns) fire together at #\(t) (\(dice) dice)."
         case .cardPlayed(let s, let c): return "\(s.displayName) plays \(c)."
         case .unitOrdered(let id): return "Unit #\(id) receives orders."
         case .unitMoved(let id, _, _): return "Unit #\(id) moves."

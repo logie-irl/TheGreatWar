@@ -7,6 +7,8 @@ final class BattleScene: SKScene {
     static let hexSize: CGFloat = 46
 
     var onHexClick: ((HexCoord) -> Void)?
+    /// Shift-click (adds a machine gun to a cross fire).
+    var onHexShiftClick: ((HexCoord) -> Void)?
     var onHexHover: ((HexCoord?) -> Void)?
     var showGrid = true { didSet { updateGridAlpha() } }
     var animationSpeed: Double = 1.0      // 0 = animations off
@@ -582,6 +584,17 @@ final class BattleScene: SKScene {
         var lastShooter = CGPoint.zero
         for e in events {
             switch e {
+            case .crossFire(let guns, let t, _):
+                // The supporting guns open up with the lead gun (whose fire comes with the dice roll).
+                guard let tn = unitNodes[t] else { continue }
+                for (i, id) in guns.dropFirst().enumerated() {
+                    guard let gn = unitNodes[id] else { continue }
+                    sfx(.machineGun, at: gn.position, volume: 0.8, delay: speed > 0 ? Double(i + 1) * 0.08 / speed : 0)
+                    if speed > 0 {
+                        Effects.fire(.machineGun, from: gn.position, to: tn.position, in: fxLayer, speed: speed)
+                        if GraphicsOptions.effects { Effects.powderSmoke(at: gn.position, in: fxLayer, speed: speed) }
+                    }
+                }
             case .diceRolled(let a, let t, let rolls):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
                 lastShooter = an.position
@@ -709,7 +722,8 @@ final class BattleScene: SKScene {
 
     override func mouseDown(with event: NSEvent) {
         guard !inputLocked else { return }
-        if let c = hex(at: event.location(in: world)) { onHexClick?(c) }
+        guard let c = hex(at: event.location(in: world)) else { return }
+        if event.modifierFlags.contains(.shift), let shift = onHexShiftClick { shift(c) } else { onHexClick?(c) }
     }
 
     override func mouseMoved(with event: NSEvent) {

@@ -99,7 +99,14 @@ Read `ARCHITECTURE.md` first. Hard rules:
 1. `swift build && swift test` on the Mac, then fix errors.
 2. Play a full game against the AI and note problems.
 3. Read the Three on a Match HQ cost and target off the owner's card.
-4. Machine Gun Cross Fire, letting the owner choose retreat hexes, HQ pool limit.
+4. Letting the owner choose retreat hexes, HQ pool limit.
 
 ### Headgear by year
 `SoldierArt.headgear(for:year:)` picks what each army wears from `Palette.groundYear` (British cap to 1915, Brodie from 1916; German covered Pickelhaube to 1915, Stahlhelm from 1916). `SoldierArt.headgear(_:front:year:)` draws it; `BloodArt.droppedHelmet` reuses it. `BattleScene.refreshGround()` drops the unit nodes so a year change redraws the figures. French (expansion): kepi in 1914, Adrian helmet from 1915; see `docs/expansions/french-army-plan.md` on `expansion/french-army`.
+
+
+### Optional graphics (session 4)
+`GraphicsOptions` (Rendering/GraphicsOptions.swift) holds six UserDefaults switches, `gfx.figures`, `gfx.terrain`, `gfx.lighting`, `gfx.effects`, `gfx.dressing`, `gfx.interface`, all on by default, set from the gear menu's Graphics submenu through `vm.setGraphics` (which redraws through `scene.refreshGround()`). Every new visual checks its switch, so "All off" gives the 1.1 look. New files: `Atmosphere.swift` (time of day and weather picked from the battle name and year, hung on the camera), `TerrainDetail.swift` (detailed woods, building, ruins, bunker; fields, hedgerows, ruts, crater water, lasting shell damage). Written without a compiler in the session; first build on the Mac is still to come.
+
+### Machine Gun Cross Fire (session 4)
+`Command.crossFire(unitIDs:targetID:)` -> `GameEngine.performCrossFire` (Attacks.swift) validates every gun with `crossFireBlocker`, orders and marks them on a copy of the state, emits `GameEvent.crossFire(attackers:target:dice:)`, then runs the normal `rollAttack`/`finishAttack` with `AttackInProgress.partnerIDs` set; `combinedFire` builds the single `AttackPreview` (dice summed, cover once). Queries for the UI and AI: `crossFireCandidates(for:in:)`, `crossFireOptions(attackers:in:)`, `crossFirePreview(attackers:target:in:)`, `canCrossFire(_:at:in:)`. UI: `vm.crossFireGuns` / `toggleCrossFire` / `hexShiftClicked`, checkboxes in the unit panel. AI: `SimpleAI.crossFireChoice`. Tests: `CrossFireTests.swift` (9 tests, not yet run).

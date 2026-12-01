@@ -12,6 +12,11 @@ public struct AttackInProgress: Codable, Sendable, Equatable {
     public var rolls: [Int]? = nil
     public var preview: AttackPreview? = nil
     public var cancelSoldierHits = false       // Body Armour
+    /// Machine Gun Cross Fire: the other guns firing with `attackerID` (optional so older saves still load).
+    public var partnerIDs: [Int]? = nil
+
+    /// Every unit taking part in the attack, the lead first.
+    public var attackerIDs: [Int] { [attackerID] + (partnerIDs ?? []) }
 }
 
 /// Attacks and reaction windows.
@@ -54,12 +59,119 @@ extension GameEngine {
         rollAttack(&s, &events)
     }
 
+    // MARK: Machine Gun Cross Fire
+
+    /// Why this gun cannot add its fire to a cross fire on `t` right now (nil = it can).
+    static func crossFireBlocker(_ u: BattleUnit, at t: BattleUnit, in s: GameState) -> RuleError? {
+        guard u.kind.canCrossFire, t.side != u.side else { return .illegalTarget }
+        guard canAct(u, in: s) else { return .cannotOrder }
+        guard !s.noBattle.contains(u.id), s.orderPlan.mode != .rushAndRotation else { return .cannotBattle }
+        guard s.trenchRaid?.unitID != u.id, !s.battleFury.contains(u.id) else { return .illegalTarget }
+        let again = barrageSecondAttack(u, in: s)
+        guard again || !s.attacked.contains(u.id) else { return .alreadyAttacked }
+        guard again || (s.moved[u.id] ?? 0) <= moveAndFireLimit(u, in: s) else { return .movedTooFar }
+        let range = u.position.distance(to: t.position)
+        guard range >= 2, range <= u.kind.def.range else { return .illegalTarget }
+        guard adjacentEnemies(of: u, in: s).isEmpty else { return .mustCloseCombat }
+        guard preview(attacker: u, target: t, in: s) != nil else { return .noLineOfSight }
+        return nil
+    }
+
+    /// True if this unit could join a cross fire on that target now.
+    public static func canCrossFire(_ u: BattleUnit, at t: BattleUnit, in s: GameState) -> Bool {
+        nothingPending(s) && s.pendingAdvance == nil && crossFireBlocker(u, at: t, in: s) == nil
+    }
+
+    /// Other machine guns of the same side that could still fire this turn, and so might join `unitID` in a cross fire.
+    public static func crossFireCandidates(for unitID: Int, in s: GameState) -> [BattleUnit] {
+        guard let lead = s.unit(unitID), lead.kind.canCrossFire, mayBattle(lead, in: s),
+              adjacentEnemies(of: lead, in: s).isEmpty else { return [] }
+        return s.units.filter {
+            $0.id != lead.id && $0.side == lead.side && $0.kind.canCrossFire && mayBattle($0, in: s)
+                && adjacentEnemies(of: $0, in: s).isEmpty && !s.battleFury.contains($0.id)
+        }
+    }
+
+    /// Enemy units that every one of these guns can fire on, with the combined roll for each.
+    public static func crossFireOptions(attackers ids: [Int], in s: GameState) -> [AttackPreview] {
+        guard ids.count >= 2 else { return [] }
+        return s.units.compactMap { crossFirePreview(attackers: ids, target: $0.id, in: s) }
+    }
+
+    /// The single roll made when these guns fire together: each gun works out its own dice, the dice
+    /// are added, and the target's protection (ignored Soldiers and Flags) applies once to the whole roll.
+    public static func crossFirePreview(attackers ids: [Int], target tid: Int, in s: GameState) -> AttackPreview? {
+        guard let t = s.unit(tid), nothingPending(s), s.pendingAdvance == nil else { return nil }
+        for id in ids {
+            guard let u = s.unit(id), crossFireBlocker(u, at: t, in: s) == nil else { return nil }
+        }
+        return combinedFire(attackers: ids, target: t, in: s)
+    }
+
+    /// The combined roll itself, without asking whether the guns may still declare it (used once
+    /// the cross fire has been declared and the guns are already marked as having battled).
+    static func combinedFire(attackers ids: [Int], target t: BattleUnit, in s: GameState) -> AttackPreview? {
+        guard ids.count >= 2, Set(ids).count == ids.count else { return nil }
+        var parts: [AttackPreview] = []
+        for id in ids {
+            guard let u = s.unit(id), u.kind.canCrossFire, u.position.distance(to: t.position) >= 2,
+                  let p = preview(attacker: u, target: t, in: s) else { return nil }
+            parts.append(p)
+        }
+        let lead = parts[0]
+        let dice = parts.reduce(0) { $0 + $1.dice }
+        let (eh, rc, ec) = Dice.odds(dice: dice, close: false, ignoreSoldiers: lead.ignoreSoldiers,
+                                     ignoreFlags: lead.ignoreFlags, strength: t.strength)
+        let split = parts.map { String($0.dice) }.joined(separator: " + ")
+        var notes = ["Cross fire: \(parts.count) machine guns, \(split) dice, rolled together."]
+        for n in parts.flatMap(\.cardNotes) where !notes.contains(n) { notes.append(n) }
+        if lead.ignoreSoldiers > 0 || (lead.ignoreFlags > 0 && lead.ignoreFlags < 99) {
+            notes.append("The target's cover counts once against the whole roll.")
+        }
+        return AttackPreview(attackerID: lead.attackerID, targetID: t.id, target: t.position, range: lead.range,
+                             isClose: false, baseDice: parts.reduce(0) { $0 + $1.baseDice },
+                             attackerPenalty: parts.reduce(0) { $0 + $1.attackerPenalty }, dice: dice,
+                             ignoreSoldiers: lead.ignoreSoldiers, ignoreFlags: lead.ignoreFlags, targetStrength: t.strength,
+                             expectedHits: eh, retreatChance: rc, eliminationChance: ec, cardNotes: notes)
+    }
+
+    /// Declare a cross fire. Every gun must be able to make this ranged attack on its own; each one
+    /// has then battled (a barraging gun has used one of its two attacks).
+    static func performCrossFire(_ ids: [Int], _ tid: Int, _ s: inout GameState, _ events: inout [GameEvent]) throws {
+        guard s.phase == .act else { throw RuleError.mustPlayCard }
+        guard nothingPending(s), s.pendingAdvance == nil else { throw RuleError.reactionPending }
+        guard ids.count >= 2, Set(ids).count == ids.count, let target = s.unit(tid) else { throw RuleError.illegalTarget }
+        // Work on a copy: ordering the first gun can use up the order the second one needed.
+        var t = s
+        var ev = events
+        var dice: [Int] = []
+        for id in ids {
+            guard let u = t.unit(id), u.side == t.activeSide else { throw RuleError.notYourUnit }
+            if let why = crossFireBlocker(u, at: target, in: t) { throw why }
+            guard let p = preview(attacker: u, target: target, in: t) else { throw RuleError.noLineOfSight }
+            dice.append(p.dice)
+            order(id, &t, &ev)
+            t.attacked.insert(id)
+            t.attackCount[id, default: 0] += 1
+        }
+        guard let lead = t.unit(ids[0]) else { throw RuleError.illegalTarget }
+        ev.append(.crossFire(attackers: ids, target: tid, dice: dice))
+        var atk = AttackInProgress(attackerID: lead.id, targetID: tid, close: false, modifiers: AttackModifiers(),
+                                   attackerStart: lead.position, defenderStart: target.position, isFury: false)
+        atk.partnerIDs = Array(ids.dropFirst())
+        t.attackInProgress = atk
+        s = t
+        events = ev
+        rollAttack(&s, &events)
+    }
+
     /// Roll the declared attack (unless the attacker was wiped out or forced back meanwhile).
     static func rollAttack(_ s: inout GameState, _ e: inout [GameEvent]) {
         guard var atk = s.attackInProgress else { return }
         guard s.winner == nil, let a = s.unit(atk.attackerID), a.position == atk.attackerStart,
               let t = s.unit(atk.targetID),
-              let p = preview(attacker: a, target: t, in: s, modifiers: atk.modifiers) else {
+              let p = atk.partnerIDs == nil ? preview(attacker: a, target: t, in: s, modifiers: atk.modifiers)
+                                            : combinedFire(attackers: atk.attackerIDs, target: t, in: s) else {
             s.attackInProgress = nil
             if s.winner == nil { e.append(.attackCancelled(id: atk.attackerID)) }
             return
@@ -103,7 +215,13 @@ extension GameEngine {
             e.append(.advanceOffered(id: uid, to: p.target))
         }
         // Butt & Bayonet / Return Fire: the defender held its ground.
-        if let d = s.unit(atk.targetID), d.position == atk.defenderStart, let a = s.unit(uid) {
+        // After a cross fire the rulebook does not say which gun Return Fire answers; the game takes
+        // the first of the firing guns that the defender can legally hit (the lead gun when it can).
+        var answered = s.unit(uid)
+        if atk.partnerIDs != nil, let d = s.unit(atk.targetID) {
+            answered = atk.attackerIDs.compactMap { s.unit($0) }.first { preview(attacker: d, target: $0, in: s) != nil } ?? answered
+        }
+        if let d = s.unit(atk.targetID), d.position == atk.defenderStart, let a = answered {
             offerReaction(p.isClose ? .closeCombatResolved : .rangedResolved, attacker: a, defender: d, &s, &e)
         }
     }

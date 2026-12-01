@@ -41,7 +41,7 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 | Bolster morale: terrain lets a unit ignore flags | ✅ (always applied; the rule allows accepting a flag voluntarily) |
 | Gaining Ground after a successful close combat (not MG/mortar, not after moving into stop terrain) | ✅ |
 | Bonus close combat only with the **Battle Fury** combat card | ✅ Fixed 2026-11-30: it used to be automatic |
-| Machine Gun Cross Fire | ❌ |
+| Machine Gun Cross Fire: two or more ordered machine guns, one target, each gun's dice added and rolled once | ✅ 2026-12-01. ⚠ Readings the rulebook does not spell out: the target's ignored Soldiers and Flags count once against the whole roll; Return Fire answers the first firing gun the defender can legally hit (the lead gun when it can); a barraging gun may put either of its two attacks into a cross fire. Tanks may not cross fire (Tanks expansion). |
 
 ## Units
 | Unit | Rule | Status |
@@ -127,4 +127,4 @@ All 16 scenarios are transcribed hex by hex (terrain, wire, craters, units and B
 - ⚠ Scenario 14: the text says Hill 145 has 8 hill hexes; the map shows 7, which is what is used.
 - Front/second/third lines are the trench rows labelled on each map.
 
-What still keeps the scenarios from matching the box exactly: the Three on a Match cost, Machine Gun Cross Fire, and the player choosing retreat hexes.
+What still keeps the scenarios from matching the box exactly: the Three on a Match cost and the player choosing retreat hexes.

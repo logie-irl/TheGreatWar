@@ -98,6 +98,9 @@ public enum SimpleAI {
            GameEngine.wireCutterUnits(in: s).contains(where: { !s.attacked.contains($0.id) }) {
             return .playCombatCard(cardID: wc.id, targetID: nil)
         }
+        // Machine Gun Cross Fire: one combined roll when that beats the guns firing separately
+        // (it usually does against cover, where each separate attack would lose a Flag or a Soldier).
+        if let cf = crossFireChoice(in: s), cf.value > w.minAttack { return cf.command }
         if let b = best?.command { return withAttackCard(b, in: s) }
         // Nothing to shoot at: clear wire.
         for u in s.units where u.side == me {
@@ -465,6 +468,27 @@ public enum SimpleAI {
             v -= 0.04 * Double(abs(hex.row - target))
         }
         return v
+    }
+
+    /// The best cross fire available, if combining the guns is worth more than their best separate attacks.
+    static func crossFireChoice(in s: GameState) -> (value: Double, command: Command)? {
+        let me = s.activeSide
+        let guns = s.units.filter { $0.side == me && $0.kind.canCrossFire && GameEngine.mayBattle($0, in: s) }
+        guard guns.count >= 2 else { return nil }
+        // Direct From HQ: do not spend HQ ordering extra guns into a cross fire.
+        guard s.orderPlan.hqPerUnit == 0 || guns.allSatisfy({ s.ordered.contains($0.id) }) else { return nil }
+        var best: (value: Double, command: Command)?
+        for t in s.units where t.side != me {
+            let able = guns.filter { GameEngine.canCrossFire($0, at: t, in: s) }
+            guard able.count >= 2,
+                  let p = GameEngine.crossFirePreview(attackers: able.map(\.id), target: t.id, in: s) else { continue }
+            let together = attackValue(p)
+            let apart = able.reduce(0.0) { $0 + bestAttack(for: $1, at: $1.position, movedCost: nil, in: s).0 }
+            if together > apart + 0.05, best == nil || together > best!.value {
+                best = (together, .crossFire(unitIDs: able.map(\.id), targetID: t.id))
+            }
+        }
+        return best
     }
 
     static func attackValue(_ p: AttackPreview) -> Double {

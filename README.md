@@ -74,6 +74,8 @@ Optional: to show your own photos of your cards, choose **Card Pictures…** in 
 - Each change of turn is announced across the map. In hotseat play a full-screen hand-over names the next player before any cards are shown.
 - The ground follows the year of the battle: green fields in 1914–15, brown, churned and shell-pocked by 1917–18. For battles with no historical date (the demo, quick battles, the non-historical scenarios) choose the year on the scenario screen, beside Quick Battle, or in the gear menu during play.
 - Headgear follows the year as well: British service caps and German cloth-covered Pickelhauben in 1914–15, Brodie helmets and Stahlhelme from 1916.
+- Gear menu → Graphics switches six groups of optional visuals on or off (figures, terrain depth, lighting and weather, combat effects, map dressing, interface polish), so each can be tried on its own.
+- Machine Gun Cross Fire: select a machine gun, tick other guns under Cross Fire in the unit panel (or Shift-click them), then click a target all of them can hit. One roll, and the target's cover counts once.
 
 ## Camera
 Pinch or use the **+ / −** buttons in the corner of the map (keys `+`, `-`, and `0` to fit the whole battlefield). Scroll to pan.

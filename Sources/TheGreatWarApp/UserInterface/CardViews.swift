@@ -518,10 +518,10 @@ struct HandColumn: View {
                     // Dealt in from below, one after another; a newly drawn card slides in the same way.
                     .offset(y: shown ? 0 : 260)
                     .opacity(shown ? 1 : 0)
-                    .animation(GraphicsOptions.interface ? .spring(response: 0.5, dampingFraction: 0.78).delay(Double(i) * 0.06) : nil, value: dealt)
+                    .animation(GraphicsOptions.interface ? Animation.spring(response: 0.5, dampingFraction: 0.78).delay(Double(i) * 0.06) : nil, value: dealt)
                     .transition(GraphicsOptions.interface
-                                ? .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity)
-                                : .identity)
+                                ? AnyTransition.asymmetric(insertion: AnyTransition.move(edge: .bottom).combined(with: .opacity), removal: .opacity)
+                                : AnyTransition.identity)
                     .zIndex(Double(i))
             }
             if let slot = insertionIndex, !cards.isEmpty {

@@ -566,6 +566,25 @@ struct BattleView: View {
                     sectionTitle("Actions")
                     Text(vm.moves.isEmpty ? "No moves available" : "\(vm.moves.count) hexes reachable (green)")
                         .font(Palette.body(12)).foregroundStyle(Palette.dim)
+                    if !vm.crossFireCandidates.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("CROSS FIRE").font(Palette.title(11)).foregroundStyle(Palette.accent)
+                            Text("Add machine guns to fire at one target with a single roll. Cover then counts once, not once per gun.")
+                                .font(Palette.body(11)).foregroundStyle(Palette.dim)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(vm.crossFireCandidates, id: \.id) { g in
+                                Toggle(isOn: Binding(get: { vm.crossFireGuns.contains(g.id) }, set: { _ in vm.toggleCrossFire(g.id) })) {
+                                    Text("Machine gun #\(g.id) · \(g.strength) figures").font(Palette.body(12))
+                                }
+                                .toggleStyle(.checkbox)
+                            }
+                            Text("Shift-click a machine gun on the map does the same.")
+                                .font(Palette.body(10)).foregroundStyle(Palette.dim)
+                        }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Palette.accent.opacity(0.10)))
+                        .help("Machine Gun Cross Fire: two or more ordered machine guns may fire at the same enemy unit. Each works out its own dice and they are rolled together.")
+                    }
                     ForEach(vm.attacks, id: \.self) { p in attackCard(p) }
                     if GameEngine.canClearWire(u.id, in: vm.state) {
                         Button { vm.clearWire() } label: { Label("Clear the wire (instead of battling)", systemImage: "scissors").frame(maxWidth: .infinity) }
