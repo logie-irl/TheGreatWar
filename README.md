@@ -1,6 +1,6 @@
-# The Great War (provisional title)
+# The Great War
 
-A native macOS tactical wargame prototype inspired by the card-driven, hex-and-sector command system of WWI board wargames. Swift, SwiftUI and SpriteKit. No third-party dependencies.
+A faithful homage to the board game *Commands & Colors: The Great War*, rebuilt as a native macOS tactical wargame. It covers the core game and its expansions, **Tanks!** and **The French Army**, played on the same 12-by-11 hex battlefield with the same card-driven command system, dice and medals. Written in Swift, SwiftUI and SpriteKit, with no third-party dependencies.
 
 > ## ⚠ Personal use only: not for sale or distribution
 >
@@ -30,61 +30,74 @@ swift test            # rules engine tests
 swift run TheGreatWar # launches the game window
 ```
 
-**Install as an app (version 1.0)**
+**Install as an app**
 ```sh
-bash Tools/make-app.sh
+VERSION=1.9 bash Tools/make-app.sh
 ```
-This builds a release, wraps it as `The Great War.app` with its icon and version, signs it for this Mac, copies your local scenario files to `~/Library/Application Support/TheGreatWar/Scenarios`, installs the app into `/Applications` and opens it. Set `VERSION=1.1` in front to build a later version. The app is for this Mac only: it is not notarised and is not meant to be passed on.
+This builds a release, wraps it as `The Great War.app` with its icon and version, signs it for this Mac, copies your local scenario files to `~/Library/Application Support/TheGreatWar/Scenarios`, installs the app into `/Applications` and opens it. Change `VERSION` to label a later build. The app is for this Mac only: it is not notarised and is not meant to be passed on.
 
-## Playing (Phase 1)
-- **New Battle (vs AI)**: you command the British against a heuristic German AI.
-- **Local Multiplayer**: hotseat play. The outgoing player's hand is hidden behind a hand-over screen.
-- **Each turn:** play a Command Card, then click gold-ringed units in the activated sector. Green hexes are moves and red hexes are targets. Infantry may move 1 and battle, or move 2. Units next to an enemy must close-combat it. Hover a hex for terrain effects and exact attack odds. Press End Turn (⌘↩) when done.
-- **Layout:** the map takes the full height and everything else is in one left-hand panel (⌘[ hides it). In that panel: Phase, Command cards (C folds them), Unit & terrain, Objectives, Last combat, Battle log, each folding away, plus Play, Deselect and End Turn at the bottom.
-- **Cards:** your hand is a cascade in the left panel. Hover a card to see it large over the map. Click a card to bring it to the front. Drag a card onto the map to play it (its sectors and units light up as you drag), or to another place in the hand to reorder (a gold line shows where).
-- **Opening bombardment:** each new battle opens with a short barrage over no-man's land, after which you take control. Set Combat animations to Off to skip it.
-- **Dice:** attacks roll board-game dice onto the map. Red glow = hit, amber = retreat flag, gold = HQ token.
-- **Controls:** scroll to pan, pinch to zoom, G toggles the grid, Esc deselects, ⌘[ and ⌘] collapse the sidebars.
-- The game autosaves after every turn to `~/Library/Application Support/TheGreatWar/autosave.json`. Use *Continue Battle* to resume.
+## What is in the game
+
+**The core game**
+- British and German infantry, machine guns, mortars and Bombers on a battlefield divided into left flank, centre and right flank.
+- Both card decks: 58 Command cards (40 Section, 18 Tactic) and 40 Combat cards, with HQ tokens, reactions on the enemy's turn and the end-of-turn choice of a card or tokens.
+- Trenches, wire, craters, woods, hills, buildings, ruins, bunkers, mine craters and sunken lanes; reserve artillery and the shelling of no-man's-land; Gaining Ground, retreats with a choice of hex, Machine Gun Cross Fire.
+- Victory medals for units destroyed and for the objective types the scenarios use: temporary, permanent, majority, breakthrough, time pressure and sudden death.
+
+**Tanks!**
+- Mark I, Mark IV, Whippet and A7V tanks, with bogging down, recovery and their own dice; field artillery; tanks in a Machine Gun Barrage.
+
+**The French Army**
+- The French in horizon blue (dark blue, red trousers and kepi in 1914), with Schneider and Saint-Chamond tanks.
+- Special personnel for every army: Officer, Elite, Engineer, Marksman, Light Machine Gun, Heavy Weapons Loader, Spotter, Forward Observer and Flame-thrower (not the British), with the casualty check and fortified positions.
+- Rivers, waterways, bridges, footbridges, streams and churches.
+
+**Armies:** British, German, French and the Canadian Corps (the British army under the Red Ensign, as at Vimy).
+
+Rules are enforced by the game: legal moves and targets are highlighted, and the odds of every attack are shown before you commit. `RULES_IMPLEMENTATION.md` lists what is implemented, what is simplified and what is still open.
+
+## Ways to play
+- **Choose a Battle:** every scenario found on this Mac, with a map preview, briefing, starting assets and victory conditions. Play either side against the computer, or two players on one Mac with the hand hidden at each hand-over.
+- **Historical Campaign:** battles linked on a map of sectors. Win the battle at the front and the line moves forward; lose it and the front falls back a sector. A loss never ends the campaign. There is a built-in campaign from 1914 to 1918, and one for each group of battles in your scenario library. The campaign framework is this game's own and is not part of the board game.
+- **Skirmish:** a battlefield generated from your choice of year, ground, size and armies, shown live as you choose.
+- **Saved Battles and Replays:** the game saves after every turn (*Continue Battle*); you can also save by hand from the gear menu, and watch any saved battle again from its first move.
+- **Computer opponent:** Recruit, Veteran, Commander or Field Marshal. It plays through the same rules as you and never sees your hand or the dice.
+- **How to Play:** a nine-chapter rules reference laid out like a printed manual. Its unit and terrain tables are read from the game's own data.
 
 ## Scenarios
-**Choose a Battle** in the main menu lists every scenario found on this Mac, with a map preview, the briefing, each side's starting assets and the victory conditions. Pick your side (or two-player hotseat) and press **To Battle**.
+The repository contains no published scenario layouts. *Ridge 104*, the skirmishes and the built-in campaign are original and need nothing else.
 
-- The original demo, *Ridge 104*, is built in.
-- Scenarios transcribed from your own rulebook are personal content and are **not in the repository**. The app reads them from `~/TheGreatWar/LocalContent/Scenarios/` (git-ignored) and from `~/Library/Application Support/TheGreatWar/Scenarios/`. Use **… → Import scenario files** on the battle screen to add more.
+Scenarios transcribed from your own rulebooks are personal content. The game reads them from `~/TheGreatWar/LocalContent/Scenarios/` (git-ignored) and from `~/Library/Application Support/TheGreatWar/Scenarios/`. Use **… → Import scenario files** on the battle screen to add more. The owner's own library holds 56: the base game and both expansion books.
 
-## Cards and artillery in the side panel
-- Command cards are on the left with the combat cards beside them. The card in play sits underneath: click it to read it in full, with the orders it gives this turn.
-- **Reserve artillery**, when the scenario has it, is one card and a **Fire artillery** button. Press it, then pick the target hex on the map.
+## Playing a turn
+1. Play a Command card: drag it onto the map or select it and press Play. Its sections and the units it can order light up.
+2. Order units by clicking those ringed in gold.
+3. Move: green hexes are moves. Click, or turn on **Drag units to move** in the gear menu. **Take Back Move** undoes a move until dice are rolled.
+4. Battle: red hexes are targets. Hover one for the dice, the cover and the exact odds. Dice roll onto the map: red is a hit, amber a retreat flag, gold an HQ token.
+5. End the turn (⌘↩) and choose a Combat card or HQ tokens.
 
-## The two card decks
-- **Command deck:** 58 cards, 25 titles (40 Section cards, 18 Tactic cards). Section cards are brass with a small Left / Centre / Right diagram showing the orders in each section. Tactic cards are steel-blue.
-- **Combat deck:** 40 cards, 29 titles, maroon with the HQ cost on a wax seal that stays visible in the hand list.
-- Hover a card (or Tab to it) to see its full face. Return plays the focused card.
-- Reactions stop the game at the right moment and ask **Play** or **Pass** (Y / N).
-- All card faces are drawn in code. Titles are the published ones; the rules text is paraphrased.
+Combat cards sit beside the Command hand, each with its HQ cost on a wax seal. When one can answer an enemy action, the game stops and asks **Play** or **Pass** (Y / N). Reserve artillery, when the scenario has it, is a **Fire artillery** button: press it, then pick the target hex.
+
+## Screen and controls
+- The map takes the full height; everything else is in one left-hand panel (⌘[ hides it). The top bar shows the turn, the active side, the goal and each medal objective with its holder.
+- Scroll to pan, pinch or **+ / −** to zoom, `0` to fit the battlefield, G for the grid, Esc to deselect.
+- The ground and the soldiers' headgear follow the year of the battle: green fields, caps and spiked helmets in 1914–15; churned brown earth and steel helmets by 1917–18. For battles with no date, choose the year on the scenario screen or in the gear menu.
+- Tanks are drawn to their real outlines and turn to face the way they drive.
+- Gear menu: animation speed, six groups of optional graphics, the battle log, saving, and drag-to-move.
+
+## Art and sound
+Everything is made in code: terrain, soldiers, tanks, flags, dice, card faces and every sound effect. There are no image or audio files from the publisher or anyone else. Card titles are the published ones; the rules text on each card is a paraphrase.
 
 Optional: to show your own photos of your Command cards, save each picture as `<card-id>.png` in `~/Library/Application Support/TheGreatWar/CardArt/`. Pictures stay on your Mac and are never committed.
 
-## How to Play
-**How to Play** in the main menu opens a nine-chapter rules reference laid out like a printed manual: numbered steps, call-out boxes and tables for units, terrain, dice, cards, artillery and medals. The unit and terrain tables are read from the game's own data, so they always match play.
-
-## Top bar and ground
-- The top bar shows the turn, whose turn it is (in the side's colour), the goal and every medal objective with its current holder. Click **GOAL** for the briefing and special rules.
-- Each change of turn is announced across the map. In hotseat play a full-screen hand-over names the next player before any cards are shown.
-- The ground follows the year of the battle: green fields in 1914–15, brown, churned and shell-pocked by 1917–18. For battles with no historical date (the demo, quick battles, the non-historical scenarios) choose the year on the scenario screen, beside Quick Battle, or in the gear menu during play.
-- Headgear follows the year as well: British service caps and German cloth-covered Pickelhauben in 1914–15, Brodie helmets and Stahlhelme from 1916.
-- Gear menu → Graphics switches six groups of optional visuals on or off (figures, terrain depth, lighting and weather, combat effects, map dressing, interface polish), so each can be tried on its own.
-- Machine Gun Cross Fire: select a machine gun, tick other guns under Cross Fire in the unit panel (or Shift-click them), then click a target all of them can hit. One roll, and the target's cover counts once.
-
-## Camera
-Pinch or use the **+ / −** buttons in the corner of the map (keys `+`, `-`, and `0` to fit the whole battlefield). Scroll to pan.
+## Not built yet
+A guided tutorial, the scenario editor, accessibility options with scalable text, and online multiplayer. See `ROADMAP.md`.
 
 ## Layout
 ```
 Package.swift
 Sources/GameCore/          rules engine, model, AI, scenarios, persistence (Foundation only)
-Sources/TheGreatWarApp/    App/, Rendering/ (SpriteKit), UserInterface/ (SwiftUI), GameViewModel
+Sources/TheGreatWarApp/    App/, Rendering/ (SpriteKit), UserInterface/ (SwiftUI), Campaign/, Scenarios/, Persistence/, Audio/
 Tests/GameCoreTests/       XCTest rules tests
 ```
 See `ARCHITECTURE.md`, `ROADMAP.md` and `CLAUDE.md` (development log).
