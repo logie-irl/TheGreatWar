@@ -10,6 +10,7 @@ final class SoundFX: @unchecked Sendable {
     enum Effect: CaseIterable {
         case rifle, machineGun, mortarLaunch, whistle, explosion, distantBoom
         case impact, diceRattle, cardFlip, cardPlay, medal, bugle, click
+        case victoryBritish, victoryGerman
     }
 
     private let engine = AVAudioEngine()
@@ -138,6 +139,8 @@ private struct Synth {
         case .cardPlay: s = cardPlay()
         case .medal: s = bell()
         case .bugle: s = bugle()
+        case .victoryBritish: s = victoryBritish()
+        case .victoryGerman: s = victoryGerman()
         case .click: s = click()
         }
         normalise(&s, peak: e.peak)
@@ -373,6 +376,125 @@ private struct Synth {
         return out
     }
 
+    // MARK: Victory fanfares (original compositions, one per army)
+
+    /// One brass note: three players slightly out of tune, a tone that opens up after the attack,
+    /// gentle vibrato on held notes and a soft release. `bright` 0.5 = mellow horn, 0.8 = trumpet.
+    private func brassNote(_ f: Double, _ d: Double, bright: Double) -> [Float] {
+        let release = 0.16
+        let n = frames(d + release)
+        var out = [Float](repeating: 0, count: n)
+        let depth = 0.003 * f / 5.2
+        for (k, detune) in [0.997, 1.0, 1.004].enumerated() {
+            let ff = f * detune
+            for i in 0..<n {
+                let t = Double(i) / sr
+                let env = min(1, t / 0.03) * (t < d ? 1 : max(0, 1 - (t - d) / release))
+                let open = bright * (0.4 + 0.6 * min(1, t / 0.08))
+                let phase = 2 * .pi * ff * t + depth * sin(2 * .pi * 5.2 * t + Double(k)) * min(1, t / 0.35)
+                var x = 0.0
+                var gain = 1.0
+                for h in 1...8 {
+                    x += sin(Double(h) * phase) * gain / Double(h)
+                    gain *= open
+                }
+                out[i] += Float(x * env / 3)
+            }
+        }
+        return out
+    }
+
+    private func mix(_ src: [Float], into out: inout [Float], at time: Double, gain: Float) {
+        let start = frames(time)
+        if out.count < start + src.count { out.append(contentsOf: [Float](repeating: 0, count: start + src.count - out.count)) }
+        for i in src.indices { out[start + i] += src[i] * gain }
+    }
+
+    private mutating func snareHit(_ loud: Double) -> [Float] {
+        var hp: Float = 0
+        return (0..<frames(0.16)).map { i in
+            let t = Double(i) / sr
+            let x = noise()
+            hp += 0.25 * (x - hp)
+            return Float(loud) * ((x - hp) * Float(exp(-t * 38)) + Float(sin(2 * .pi * 190 * t) * exp(-t * 60)) * 0.35)
+        }
+    }
+
+    private mutating func kettledrum(_ f: Double, _ loud: Double) -> [Float] {
+        (0..<frames(0.9)).map { i in
+            let t = Double(i) / sr
+            let pitch = f * (1 + 0.08 * exp(-t * 30))
+            let body = sin(2 * .pi * pitch * t) + 0.4 * sin(2 * .pi * pitch * 1.5 * t) * exp(-t * 6)
+            return Float(loud * (body * exp(-t * 4.2) + Double(noise()) * 0.25 * exp(-t * 55)))
+        }
+    }
+
+    private func chime(_ f: Double) -> [Float] {
+        (0..<frames(1.4)).map { i in
+            let t = Double(i) / sr
+            return Float((sin(2 * .pi * f * t) + 0.35 * sin(2 * .pi * f * 2.76 * t) * exp(-t * 6)) * exp(-t * 3.2) * min(1, t / 0.002))
+        }
+    }
+
+    /// British victory: a bright trumpet fanfare in B flat over a side-drum roll, ending on a held chord.
+    mutating func victoryBritish() -> [Float] {
+        var out: [Float] = []
+        let F4 = 349.23, Bb4 = 466.16, D5 = 587.33, F5 = 698.46, Bb5 = 932.33
+        let lead: [(Double, Double, Double)] = [
+            (0.00, F4, 0.14), (0.16, Bb4, 0.14), (0.32, Bb4, 0.07), (0.40, Bb4, 0.07), (0.48, D5, 0.30),
+            (0.80, Bb4, 0.14), (0.96, D5, 0.14), (1.12, F5, 0.44),
+            (1.60, F5, 0.07), (1.68, F5, 0.07), (1.76, D5, 0.14), (1.92, F5, 0.14), (2.08, Bb5, 1.35)
+        ]
+        for (t, f, d) in lead { mix(brassNote(f, d, bright: 0.78), into: &out, at: t, gain: 0.9) }
+        // Second trumpet in harmony on the longer notes, and the full chord at the end.
+        for (t, f, d) in [(0.48, Bb4, 0.30), (1.12, D5, 0.44), (2.08, F5, 1.35), (2.08, D5, 1.35), (2.08, Bb4, 1.35)] {
+            mix(brassNote(f, d, bright: 0.7), into: &out, at: t, gain: 0.55)
+        }
+        mix(brassNote(Bb4 / 2, 1.35, bright: 0.6), into: &out, at: 2.08, gain: 0.6)
+        mix(brassNote(Bb4 / 4, 1.35, bright: 0.55), into: &out, at: 2.08, gain: 0.6)
+        // Side drum: a roll into the first long note, taps on the beats, a roll into the last chord.
+        for k in 0..<10 { mix(snareHit(0.15 + Double(k) * 0.04), into: &out, at: Double(k) * 0.048, gain: 1) }
+        for t in [0.48, 0.80, 0.96, 1.12, 1.36] { mix(snareHit(0.6), into: &out, at: t, gain: 1) }
+        for k in 0..<10 { mix(snareHit(0.2 + Double(k) * 0.05), into: &out, at: 1.60 + Double(k) * 0.048, gain: 1) }
+        mix(snareHit(0.9), into: &out, at: 2.08, gain: 1)
+        mix(kettledrum(58.27, 0.9), into: &out, at: 2.08, gain: 1)
+        out.append(contentsOf: [Float](repeating: 0, count: frames(0.5)))
+        echo(&out, delay: 0.13, gain: 0.28)
+        echo(&out, delay: 0.29, gain: 0.16)
+        return out
+    }
+
+    /// German victory: a slow, stately horn chorale in E flat with kettledrums, crowned by bells.
+    mutating func victoryGerman() -> [Float] {
+        var out: [Float] = []
+        let Eb3 = 155.56, G3 = 196.00, Ab3 = 207.65, Bb3 = 233.08, C4 = 261.63, D4 = 293.66, Eb4 = 311.13, F4 = 349.23
+        let G4 = 392.00, Ab4 = 415.30, Bb4 = 466.16, C5 = 523.25, D5 = 587.33, Eb5 = 622.25
+        let lead: [(Double, Double, Double)] = [
+            (0.00, Eb4, 0.46), (0.50, G4, 0.22), (0.75, Bb4, 0.22), (1.00, Ab4, 0.46), (1.50, C5, 0.46),
+            (2.00, Bb4, 0.34), (2.375, D5, 0.10), (2.50, Eb5, 1.7)
+        ]
+        for (t, f, d) in lead { mix(brassNote(f, d, bright: 0.62), into: &out, at: t, gain: 0.9) }
+        let chords: [(Double, Double, [Double])] = [
+            (0.00, 0.96, [Eb3, G3, Bb3]), (1.00, 0.96, [Ab3, C4, Eb4]), (2.00, 0.46, [Bb3, D4, F4]),
+            (2.50, 1.7, [Eb3 / 2, Eb3, Bb3, Eb4, G4])
+        ]
+        for (t, d, notes) in chords {
+            for f in notes { mix(brassNote(f, d, bright: 0.5), into: &out, at: t, gain: 0.42) }
+        }
+        // Kettledrums on the beats, a short roll into the final chord.
+        mix(kettledrum(77.78, 0.8), into: &out, at: 0.00, gain: 1)
+        mix(kettledrum(103.83, 0.7), into: &out, at: 1.00, gain: 1)
+        mix(kettledrum(116.54, 0.8), into: &out, at: 2.00, gain: 1)
+        for k in 0..<5 { mix(kettledrum(116.54, 0.3 + Double(k) * 0.08), into: &out, at: 2.20 + Double(k) * 0.06, gain: 1) }
+        mix(kettledrum(77.78, 1.0), into: &out, at: 2.50, gain: 1)
+        // Bell-lyre flourish over the last chord.
+        for (k, f) in [1244.51, 1567.98, 1864.66, 2489.02].enumerated() { mix(chime(f), into: &out, at: 2.50 + Double(k) * 0.13, gain: 0.22) }
+        out.append(contentsOf: [Float](repeating: 0, count: frames(0.6)))
+        echo(&out, delay: 0.17, gain: 0.3)
+        echo(&out, delay: 0.37, gain: 0.18)
+        return out
+    }
+
     func click() -> [Float] {
         (0..<frames(0.04)).map { i in
             let t = Double(i) / sr
@@ -395,6 +517,7 @@ private extension SoundFX.Effect {
         case .cardPlay: return 0.5
         case .medal: return 0.45
         case .bugle: return 0.4
+        case .victoryBritish, .victoryGerman: return 0.6
         }
     }
 }

@@ -584,8 +584,9 @@ final class BattleScene: SKScene {
                 holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
             case .objectiveTaken:
                 SoundFX.shared.play(.medal, volume: 0.7, delay: settle + 0.2)
-            case .gameWon:
-                SoundFX.shared.play(.bugle, volume: 0.9, delay: settle + 0.9)
+            case .gameWon(let side):
+                // Each army has its own victory music.
+                SoundFX.shared.play(side == .british ? .victoryBritish : .victoryGerman, volume: 0.9, delay: settle + 0.9)
             case .cardPlayed, .combatCardPlayed, .commandCardReaction:
                 SoundFX.shared.play(.cardPlay, volume: 0.8)
             case .tacticRolled, .extraMoveRolled:
