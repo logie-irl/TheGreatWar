@@ -26,22 +26,31 @@ struct GreatWarMain: App {
 }
 
 struct RootView: View {
-    enum Screen { case menu, battles, saves, skirmish }
+    enum Screen { case menu, battles, saves, skirmish, campaign }
     @State private var game: GameViewModel?
     @State private var screen = Screen.menu
 
     var body: some View {
         if let game {
-            BattleView(vm: game) { self.game = nil }
+            BattleView(vm: game) {
+                // A finished campaign battle moves the front; either way the player returns to the map.
+                if let link = game.campaign, game.mode != .replay {
+                    CampaignStore.record(link, state: game.state, humanSide: game.humanSide)
+                    screen = .campaign
+                }
+                self.game = nil
+            }
         } else {
             switch screen {
             case .menu:
                 MainMenuView(onStart: { self.game = $0 }, onChooseBattle: { screen = .battles },
-                             onSaves: { screen = .saves }, onSkirmish: { screen = .skirmish })
+                             onSaves: { screen = .saves }, onSkirmish: { screen = .skirmish }, onCampaign: { screen = .campaign })
             case .battles:
                 ScenarioSelectView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .saves:
                 SavedBattlesView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
+            case .campaign:
+                CampaignView(onStart: { self.game = $0 }, onBack: { screen = .menu })
             case .skirmish:
                 SkirmishView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             }

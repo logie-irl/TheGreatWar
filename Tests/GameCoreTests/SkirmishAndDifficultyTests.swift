@@ -76,3 +76,32 @@ final class CanadianCorpsTests: XCTestCase {
         XCTAssertEqual(def.nation(of: .british), .french, "an explicit nation wins")
     }
 }
+
+final class CampaignProgressTests: XCTestCase {
+    func testAWinMovesTheFrontForwardAndALossMovesItBack() {
+        var c = CampaignProgress(name: "Test", side: .british, length: 3)
+        XCTAssertTrue(c.record(sector: 0, won: true, medalsFor: 6, medalsAgainst: 2, seed: 1))
+        XCTAssertEqual(c.front, 1)
+        XCTAssertTrue(c.record(sector: 1, won: false, medalsFor: 3, medalsAgainst: 6, seed: 2))
+        XCTAssertEqual(c.front, 0, "a loss gives up a sector")
+        XCTAssertEqual(c.furthest, 1)
+        XCTAssertFalse(c.isWon)
+        XCTAssertTrue(c.record(sector: 0, won: false, medalsFor: 1, medalsAgainst: 6, seed: 3))
+        XCTAssertEqual(c.front, 0, "the front never falls behind the start line")
+        XCTAssertEqual(c.defeats, 2)
+        XCTAssertEqual(c.medalsFor, 10)
+    }
+
+    func testABattleCountsOnceAndOnlyAtTheFront() {
+        var c = CampaignProgress(name: "Test", side: .german, length: 2)
+        XCTAssertFalse(c.record(sector: 1, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9), "not the sector at the front")
+        XCTAssertTrue(c.record(sector: 0, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9))
+        XCTAssertFalse(c.record(sector: 0, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9), "the same battle twice")
+        XCTAssertTrue(c.record(sector: 1, won: true, medalsFor: 5, medalsAgainst: 4, seed: 10))
+        XCTAssertTrue(c.isWon)
+        XCTAssertEqual(c.verdict, "A flawless advance")
+        XCTAssertFalse(c.record(sector: 2, won: true, medalsFor: 5, medalsAgainst: 4, seed: 11), "nothing after the end")
+        let copy = try? JSONDecoder().decode(CampaignProgress.self, from: JSONEncoder().encode(c))
+        XCTAssertEqual(copy, c)
+    }
+}

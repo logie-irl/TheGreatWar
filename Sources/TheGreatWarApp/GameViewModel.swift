@@ -62,6 +62,9 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var artilleryMode = false
     @Published var artilleryDice = 1
 
+    /// The campaign this battle is fought for, if any.
+    var campaign: CampaignLink?
+
     /// How well the computer plays in this battle.
     let difficulty: AIDifficulty
     /// The level chosen on the main menu (Commander until the player picks another).
@@ -87,6 +90,7 @@ final class GameViewModel: ObservableObject {
         humanSide = file.humanSide
         difficulty = file.difficulty ?? Self.chosenDifficulty
         state = file.state
+        campaign = file.campaign
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: false)
     }
@@ -818,7 +822,7 @@ final class GameViewModel: ObservableObject {
     /// The battle as it stands, with everything needed to carry it on or replay it.
     var saveFile: SaveFile {
         SaveFile(title: "\(scenario.name), turn \(state.turn)", savedAt: Date(), scenario: scenario, state: state,
-                 humanSide: humanSide, hotseat: mode == .hotseat, difficulty: difficulty)
+                 humanSide: humanSide, hotseat: mode == .hotseat, difficulty: difficulty, campaign: campaign)
     }
 
     /// The autosave, written at the end of every turn.

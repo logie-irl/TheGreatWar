@@ -7,6 +7,7 @@ struct MainMenuView: View {
     var onChooseBattle: () -> Void
     var onSaves: () -> Void = {}
     var onSkirmish: () -> Void = {}
+    var onCampaign: () -> Void = {}
     @State private var showHowTo = false
 
     var body: some View {
@@ -28,7 +29,7 @@ struct MainMenuView: View {
                         Text("COMPUTER OPPONENT").font(Palette.title(13)).foregroundStyle(Palette.dim).frame(minWidth: 320, alignment: .leading)
                         DifficultyMenu().frame(width: 220)
                     }
-                    menuButton("Historical Campaign", enabled: false) {}
+                    menuButton("Historical Campaign") { onCampaign() }
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }
                     menuButton("Quit") { NSApplication.shared.terminate(nil) }

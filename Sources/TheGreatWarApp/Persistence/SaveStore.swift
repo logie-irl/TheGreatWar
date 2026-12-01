@@ -11,6 +11,8 @@ struct SaveFile: Codable {
     var humanSide: Side
     var hotseat: Bool
     var difficulty: AIDifficulty?
+    /// Set when the battle is being fought for a campaign.
+    var campaign: CampaignLink? = nil
 }
 
 /// Saved battles live in Application Support/TheGreatWar: one autosave, and the player's own saves in Saves/.
