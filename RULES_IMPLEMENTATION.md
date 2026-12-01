@@ -79,7 +79,12 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 | Wire (token) | stop | −1 die for any unit battling from it; infantry may remove it instead of battling; mortar Bursts remove it | none | clear | ✅ |
 | Sunken lane (scenario 8) | free | — | 1 soldier + 1 flag | clear | ✅ |
 | Fortified buildings (scenarios 9–11) | stop | −1 die the turn it is entered | 2 soldiers + 2 flags | blocks | ✅ |
-| Communication trench, Bunker, Road | — | — | — | — | ⚠ Custom (not base game), kept for the editor |
+| Communication trench, Road | — | — | — | — | ⚠ Custom (not base game), kept for the editor |
+| Fordable waterway (Tanks) | soldiers stop; tanks and field guns may not enter | a unit in it may not battle | none | clear | ✅ 2026-12-01. ⚠ Artillery does not damage a bridge |
+| Impassable waterway, bridge, footbridge (Tanks) | no entry / free / soldiers only | — | none | clear | ✅ 2026-12-01 |
+| Church (French Army) | stop | −1 die the turn it is entered | 1 soldier + 2 flags | blocks | ✅ 2026-12-01 |
+| Bunker (French Army) | stop | −1 die the turn it is entered | 2 soldiers ranged, 1 close, every flag | blocks | ✅ 2026-12-01 |
+| Stream (French Army scenarios 45, 46, 48) | soldiers stop; tanks and field guns may not enter | — | none | clear | ✅ 2026-12-01 |
 
 ## No-Man's-Land shelling (p. 9)
 ✅ The named player rolls one targeting die per step along each marked row, starting with the row nearest the enemy; craters only on countryside; wire becomes a crater; hexes with units or terrain are counted but not cratered.
