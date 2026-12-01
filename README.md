@@ -49,7 +49,7 @@ This builds a release, wraps it as `The Great War.app` with its icon and version
 
 **The French Army**
 - The French in horizon blue (dark blue, red trousers and kepi in 1914), with Schneider and Saint-Chamond tanks.
-- Special personnel for every army: Officer, Elite, Engineer, Marksman, Light Machine Gun, Heavy Weapons Loader, Spotter, Forward Observer and Flame-thrower (not the British), with the casualty check and fortified positions.
+- Special personnel for every army: Officer, Elite, Engineer, Marksman, Light Machine Gun, Heavy Weapons Loader, Spotter (a Forward Observer when attached to infantry) and Flame-thrower (not the British), with the casualty check and fortified positions.
 - Rivers, waterways, bridges, footbridges, streams and churches.
 
 **Armies:** British, German, French and the Canadian Corps (the British army under the Red Ensign, as at Vimy).
