@@ -65,25 +65,3 @@ struct MainMenuView: View {
         .disabled(!enabled)
     }
 }
-
-struct HowToPlayView: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("HOW TO PLAY").font(Palette.title(22))
-            Group {
-                Text("1. Play a Command Card. It names one or more sectors and how many units you may order.")
-                Text("2. Click an eligible (gold-ringed) unit in an activated sector.")
-                Text("3. Click a green hex to move. Infantry move 2 hexes, or move 1 and still battle. A unit next to an enemy must close-combat it.")
-                Text("4. Click a red hex to attack. Close combat rolls 3 dice; ranged fire 2 / 1 / 1 at range 2 / 3 / 4. Terrain lets defenders ignore some Soldier and Flag symbols. Hover a target for exact odds.")
-                Text("5. Press End Turn (⌘↩): draw a combat card or take 2 HQ. Reserve artillery (⌘A) costs HQ per targeting die and fires before any unit battles.")
-                Text("Destroy enemy units to earn Victory Medals. Scroll to pan, pinch to zoom, G toggles the grid.")
-            }.font(Palette.body(13))
-            Text("Rules follow the published system where verified; open items are listed in RULES_IMPLEMENTATION.md.")
-                .font(Palette.body(11)).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.defaultAction) }
-        }
-        .padding(24)
-        .frame(width: 520)
-    }
-}

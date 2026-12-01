@@ -66,6 +66,9 @@ This builds a release, wraps it as `The Great War.app` with its icon and version
 
 Optional: to show your own photos of your cards, choose **Card Pictures…** in the main menu and save each picture in the folder it opens as `<card-id>.png` (the ids are in `cards.template.json`, written there). Pictures stay on your Mac and are never committed.
 
+## How to Play
+**How to Play** in the main menu opens a nine-chapter rules reference laid out like a printed manual: numbered steps, call-out boxes and tables for units, terrain, dice, cards, artillery and medals. The unit and terrain tables are read from the game's own data, so they always match play.
+
 ## Top bar and ground
 - The top bar shows the turn, whose turn it is (in the side's colour), the goal and every medal objective with its current holder. Click **GOAL** for the briefing and special rules.
 - Each change of turn is announced across the map. In hotseat play a full-screen hand-over names the next player before any cards are shown.
