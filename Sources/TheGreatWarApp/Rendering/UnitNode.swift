@@ -112,6 +112,13 @@ final class UnitNode: SKNode {
                 figuresLayer.addChild(token)
                 figures.append(token)
             }
+            // A tank that cannot move says so in words: a plate under the hull, pulsing while it can still be recovered.
+            if let condition = tankState?.condition, condition != .operational {
+                let tag = TankArt.statusTag(condition)
+                tag.position = CGPoint(x: 0, y: -27)
+                tag.zPosition = 3
+                figuresLayer.addChild(tag)
+            }
             return
         }
         defer { if hadBomber { setBomber(true) } }

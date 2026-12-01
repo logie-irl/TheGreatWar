@@ -348,8 +348,25 @@ enum SoldierArt {
             n.addChild(arc)
             n.addChild(ellipse(CGRect(x: 2.6, y: -4.4, width: 2.6, height: 2.6), ink, line: 0))
         case .tank:       // a tracked lozenge
-            n.addChild(rect(CGRect(x: -4.6, y: -2.6, width: 9.2, height: 5.2), ink, corner: 2.4, line: 0))
-            n.addChild(stroke(CGPoint(x: -2.4, y: 0), CGPoint(x: 2.4, y: 0), SKColor(white: 0.08, alpha: 1), width: 1.3))
+            // A tank from the side: the rhomboid track run, wheels inside it, a sponson gun.
+            let run = CGMutablePath()
+            run.move(to: CGPoint(x: -5.2, y: -1.2))
+            run.addLine(to: CGPoint(x: -3.0, y: 2.6))
+            run.addLine(to: CGPoint(x: 3.6, y: 2.6))
+            run.addLine(to: CGPoint(x: 5.4, y: -0.4))
+            run.addLine(to: CGPoint(x: 4.0, y: -2.8))
+            run.addLine(to: CGPoint(x: -4.0, y: -2.8))
+            run.closeSubpath()
+            let track = SKShapeNode(path: run)
+            track.fillColor = .clear
+            track.strokeColor = ink
+            track.lineWidth = 1.2
+            track.lineJoin = .round
+            n.addChild(track)
+            for x in [-2.6, 0.0, 2.6] as [CGFloat] {
+                n.addChild(ellipse(CGRect(x: x - 0.8, y: -1.9, width: 1.6, height: 1.6), ink, line: 0))
+            }
+            n.addChild(stroke(CGPoint(x: 0.4, y: 0.9), CGPoint(x: 4.4, y: 1.5), ink, width: 1.0))
         }
         return n
     }

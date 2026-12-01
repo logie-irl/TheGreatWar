@@ -28,7 +28,7 @@ enum TankArt {
         // Ground shadow, and churned mud under a tank that has bogged.
         n.addChild(SoldierArt.ellipse(CGRect(x: -17, y: -24, width: 40, height: 44), SKColor(white: 0, alpha: 0.30), line: 0))
         if state.condition != .operational {
-            let mud = SKShapeNode(ellipseOf: CGSize(width: 46, height: 40))
+            let mud = SKShapeNode(ellipseOf: CGSize(width: 54, height: 48))
             mud.fillColor = SKColor(red: 0.24, green: 0.18, blue: 0.11, alpha: 0.85)
             mud.strokeColor = SKColor(red: 0.14, green: 0.10, blue: 0.06, alpha: 0.7)
             mud.position = CGPoint(x: 0, y: -2)
@@ -89,6 +89,25 @@ enum TankArt {
             soot.strokeColor = .clear
             body.addChild(soot)
         }
+        if state.condition != .operational {
+            // Mud over the track ends and thrown up the hull: the tank has sunk to its belly.
+            let mudColour = SKColor(red: 0.27, green: 0.20, blue: 0.12, alpha: 1)
+            for (x, y, w, h) in [(-12.0, -19.0, 12.0, 9.0), (10.0, -18.0, 12.0, 9.0), (-11.0, 17.0, 11.0, 8.0), (11.0, 18.0, 11.0, 7.0), (0.0, -20.0, 16.0, 7.0)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                let splash = SKShapeNode(ellipseOf: CGSize(width: w, height: h))
+                splash.position = CGPoint(x: x, y: y)
+                splash.fillColor = mudColour
+                splash.strokeColor = SKColor(red: 0.13, green: 0.09, blue: 0.05, alpha: 0.8)
+                splash.lineWidth = 0.6
+                body.addChild(splash)
+            }
+            for (x, y) in [(-4.0, -9.0), (5.0, 4.0), (-6.0, 9.0), (3.0, -14.0)] as [(CGFloat, CGFloat)] {
+                let spot = SKShapeNode(circleOfRadius: 1.4)
+                spot.position = CGPoint(x: x, y: y)
+                spot.fillColor = mudColour
+                spot.strokeColor = .clear
+                body.addChild(spot)
+            }
+        }
         // A bogged tank sits nose down and askew.
         body.zRotation = state.condition == .operational ? 0 : (state.condition == .ditched ? 0.22 : 0.12)
         n.addChild(body)
@@ -102,6 +121,28 @@ enum TankArt {
         for (w, colour) in [(CGFloat(2.6), SKColor.white), (CGFloat(1.6), SKColor(white: 0.05, alpha: 1))] {
             n.addChild(SoldierArt.stroke(CGPoint(x: -size / 2, y: 0), CGPoint(x: size / 2, y: 0), colour, width: w))
             n.addChild(SoldierArt.stroke(CGPoint(x: 0, y: -size / 2), CGPoint(x: 0, y: size / 2), colour, width: w))
+        }
+        return n
+    }
+
+    /// A plate naming a tank's condition: amber "BOGGED" (pulsing), dark red "DITCHED".
+    static func statusTag(_ condition: TankCondition) -> SKNode {
+        let n = SKNode()
+        let bogged = condition == .boggedDown
+        let label = SKLabelNode(fontNamed: "Georgia-Bold")
+        label.text = bogged ? "BOGGED" : "DITCHED"
+        label.fontSize = 8.5
+        label.fontColor = bogged ? SKColor(white: 0.06, alpha: 1) : .white
+        label.verticalAlignmentMode = .center
+        label.horizontalAlignmentMode = .center
+        let plate = SKShapeNode(rectOf: CGSize(width: label.frame.width + 12, height: 13), cornerRadius: 3)
+        plate.fillColor = bogged ? SKColor(red: 0.95, green: 0.68, blue: 0.16, alpha: 1) : SKColor(red: 0.55, green: 0.10, blue: 0.08, alpha: 1)
+        plate.strokeColor = SKColor(white: 0, alpha: 0.85)
+        plate.lineWidth = 1
+        n.addChild(plate)
+        n.addChild(label)
+        if bogged {
+            n.run(.repeatForever(.sequence([.fadeAlpha(to: 0.55, duration: 0.7), .fadeAlpha(to: 1, duration: 0.7)])))
         }
         return n
     }

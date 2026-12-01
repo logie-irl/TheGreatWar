@@ -599,8 +599,14 @@ struct BattleView: View {
                         SideEmblem(side: u.side, height: 13)
                         Text(u.name).font(Palette.title(16)).foregroundStyle(Palette.side(u.side))
                     }
-                    statRow("Strength", "\(u.strength) / \(u.fullStrength)")
-                    statRow("Movement", "\(def.moveAllowance) hexes")
+                    if let tank = u.tank {
+                        // A tank's strength is the confirmed hits it can still take; tokens are the same fact minus the last hit.
+                        statRow("Hits left", "\(u.strength) of \(u.fullStrength) (\(u.tankTokens) token\(u.tankTokens == 1 ? "" : "s"))")
+                        statRow("Movement", tank.condition == .operational ? "\(def.moveAllowance) hexes, one at a time" : "None while \(tank.condition == .boggedDown ? "bogged down" : "ditched")")
+                    } else {
+                        statRow("Strength", "\(u.strength) / \(u.fullStrength)")
+                        statRow("Movement", "\(def.moveAllowance) hexes")
+                    }
                     statRow("Range", "\(def.range) hexes")
                     statRow("Dice", def.diceByRange.map(String.init).joined(separator: " / "))
                     statRow("Orders", vm.state.ordered.contains(u.id) ? "Ordered" : "Eligible")
@@ -671,8 +677,22 @@ struct BattleView: View {
     /// Tanks Expansion: tokens, condition, and the Recover and Ditch controls.
     @ViewBuilder
     private func tankRows(_ u: BattleUnit, _ tank: TankState) -> some View {
-        statRow("Tank tokens", "\(u.tankTokens) (the next confirmed hit \(u.tankTokens == 0 ? "destroys it" : "removes one"))")
-        statRow("Condition", tank.condition == .operational ? "Operational" : (tank.condition == .boggedDown ? "Bogged down" : "Ditched"))
+        if tank.condition != .operational {
+            // Stuck: said loudly, in the same colours as the plate on the map.
+            HStack(spacing: 8) {
+                Image(systemName: tank.condition == .boggedDown ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tank.condition == .boggedDown ? "BOGGED DOWN" : "DITCHED").font(Palette.title(13))
+                    Text(tank.condition == .boggedDown ? "Cannot move. Order it to try to recover." : "Abandoned: it cannot move, battle or recover.")
+                        .font(Palette.body(11))
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(tank.condition == .boggedDown ? Color.black : Color.white)
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(tank.condition == .boggedDown ? Color(red: 0.95, green: 0.68, blue: 0.16) : Color(red: 0.55, green: 0.10, blue: 0.08)))
+        }
+        statRow("Next confirmed hit", u.tankTokens == 0 ? "Destroys it" : "Removes a token")
         statRow("Worth", "\(tank.medalValue) medal\(tank.medalValue == 1 ? "" : "s")")
         if tank.condition == .operational {
             Text("Moves one hex at a time, up to 2. A bog die is rolled for the second hex and for rough ground; a Deadly bogs it.")
@@ -685,7 +705,8 @@ struct BattleView: View {
             Stepper("Extra recovery dice: \(min(recoveryDice, most)) (1 HQ each)", value: $recoveryDice, in: 0...max(0, most))
                 .font(Palette.body(12))
             Button { vm.recoverTank(hqDice: min(recoveryDice, most)) } label: {
-                Label("Recover: roll \(tank.model.spec.recoveryDice + min(recoveryDice, most)) dice, an HQ frees it", systemImage: "wrench.and.screwdriver")
+                let rolled = tank.model.spec.recoveryDice + min(recoveryDice, most)
+                Label("Recover: roll \(rolled) \(rolled == 1 ? "die" : "dice"), an HQ face frees it", systemImage: "wrench.and.screwdriver")
                     .frame(maxWidth: .infinity)
             }
         }
