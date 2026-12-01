@@ -28,6 +28,8 @@ Second slice (2026-12-01, written without a compiler, first build still to come)
 
 Scenario rules not enforced (each is stated in the scenario's own special rules): a bridge is not damaged by artillery; reserve artillery ignores the concealed-tanks rule; scenario 30 counts all eight buildings drawn on its map where the text says seven.
 
+- Machine Gun Barrage takes in a tank that carries machine guns (female Mark I and IV, A7V, Whippet) and has not moved this turn: 1 more die and a second attack (`joinsMachineGunBarrage`).
+
 Not done yet:
 
 - T0 shared prep (scenario `requires`, tolerant saves, fortified position, waterway, objective fields).

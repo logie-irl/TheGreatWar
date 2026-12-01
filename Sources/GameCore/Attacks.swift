@@ -265,8 +265,17 @@ extension GameEngine {
                                attacker: s.unit(p.attackerID), artillery: false, by: side, &s, &e)
             return
         }
+        let stood = s.unit(p.targetID)?.position
         if o.hits > 0, inflict(p.targetID, o.hits, by: side, &s, &e) { return }
         applyRetreats(p.targetID, flags: o.flags, by: side, &s, &e)
+        // Spotter: a mortar that hits at range and leaves its target where it stood has found the range.
+        if o.hits > 0, !p.isClose, let a = s.unit(p.attackerID), a.kind == .mortar, a.specialist == .spotter,
+           let t = s.unit(p.targetID), t.position == stood, !s.isRanged(t) {
+            var marks = s.rangeMarks ?? [:]
+            marks[t.id] = t.position
+            s.rangeMarks = marks
+            e.append(.rangeMarked(id: t.id))
+        }
     }
 
     /// Roll and resolve an attack at once (counter-attacks from reaction cards).

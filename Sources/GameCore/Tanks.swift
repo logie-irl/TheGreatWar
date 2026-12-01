@@ -281,7 +281,7 @@ extension GameEngine {
               canAct(u, in: s), nothingPending(s), s.pendingAdvance == nil,
               s.moved[u.id] == nil, !s.attacked.contains(u.id) else { return false }
         // A Mark I gets no free recovery die: it needs an HQ token to buy one.
-        if t.model.spec.recoveryDice == 0 {
+        if t.model.spec.recoveryDice == 0 && u.specialist != .engineer {
             let orderCost = s.ordered.contains(u.id) ? 0 : s.orderPlan.hqPerUnit
             if s.hqCount(u.side) - orderCost < 1 { return false }
         }
@@ -300,7 +300,7 @@ extension GameEngine {
         guard canRecoverTank(uid, in: s), let t = u.tank else { throw RuleError.tankCannotRecover }
         guard (0...maxBoughtRecoveryDice).contains(hqDice) else { throw RuleError.tankCannotRecover }
         guard s.hqCount(u.side) >= hqDice + s.orderPlan.hqPerUnit * (s.ordered.contains(uid) ? 0 : 1) else { throw RuleError.notEnoughHQ }
-        let dice = t.model.spec.recoveryDice + hqDice
+        let dice = t.model.spec.recoveryDice + hqDice + (u.specialist == .engineer ? 1 : 0)     // Engineers: 1 more die
         guard dice > 0 else { throw RuleError.tankCannotRecover }
         order(uid, &s, &e)
         if hqDice > 0 {

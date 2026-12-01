@@ -26,13 +26,13 @@ public enum Specialist: String, Codable, CaseIterable, Sendable {
         switch self {
         case .bomber: return "+1 die in close combat; Deadly sides also hit at range 2."
         case .elite: return "May move 2 hexes and still battle."
-        case .engineer: return "Clears wire on entering it and may still battle."
+        case .engineer: return "Infantry: clears wire on entering it and may still battle; may fortify its own or an adjacent hex for 2 HQ instead of moving and battling. Tank: 1 more recovery die."
         case .flamethrower: return "Its close-combat target may not ignore Flags."
         case .heavyWeapons: return "Machine gun: 4 dice at range 2-3. Mortar: 3 dice at range 2-3."
         case .lightMachineGun: return "Rolls 4 dice in close combat and 3 at range 2; may cross fire with machine guns."
         case .marksman: return "+1 die in ranged combat if the unit has not moved."
         case .officer: return "Moves 1 and battles, or 3 without battling; after a successful close combat may gain ground and close-combat again."
-        case .spotter: return "Marks targets for the mortars (not yet in play)."
+        case .spotter: return "Mortar: a hit at range marks the target, and mortars then roll 1 more die at it with Deadly sides hitting. Infantry (Forward Observer): the reserve artillery's first targeting die is free against an enemy unit it can see within 5 hexes."
         }
     }
 
@@ -40,7 +40,8 @@ public enum Specialist: String, Codable, CaseIterable, Sendable {
     public var hosts: [UnitKind] {
         switch self {
         case .heavyWeapons: return [.machineGun, .mortar]
-        case .spotter: return [.mortar]
+        case .spotter: return [.mortar, .infantry]
+        case .engineer: return [.infantry, .tank]
         default: return [.infantry]
         }
     }
@@ -48,7 +49,7 @@ public enum Specialist: String, Codable, CaseIterable, Sendable {
     public func canJoin(_ kind: UnitKind) -> Bool { hosts.contains(kind) }
 
     /// Abilities the engine applies today. The others can be placed but do nothing yet.
-    public var implemented: Bool { self != .spotter }
+    public var implemented: Bool { true }
 
     /// Figures each army owns (French p. 9). The British have no flame-thrower.
     public static func available(to nation: Nation) -> [Specialist] {

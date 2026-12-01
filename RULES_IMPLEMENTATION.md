@@ -135,6 +135,6 @@ All 16 scenarios are transcribed hex by hex (terrain, wire, craters, units and B
 ### Expansion scenarios (2026-12-01)
 Scenarios 19 to 40 (Tanks) and 41 to 58 (French Army) are transcribed the same way. What each expansion adds to the engine, and every reading or shortcut taken in a scenario, is listed in the Status sections of `docs/expansions/tanks-plan.md` and `docs/expansions/french-army-plan.md`; each scenario also says so in its own special rules.
 - ⚠ Schneider and Saint-Chamond tanks use the Mark IV male's figures: the French Army rulebook prints none.
-- ⚠ Engineer and Spotter figures can be placed but have no ability yet.
+- Engineer, Spotter and Forward Observer abilities are in (see the French Army plan); ⚠ bridge repair is not.
 
 What still keeps the scenarios from matching the box exactly: the Three on a Match cost and the player choosing retreat hexes.

@@ -70,4 +70,76 @@ final class FrenchScenarioTests: XCTestCase {
         XCTAssertTrue(TankModel.saintChamond.spec.male)
         XCTAssertFalse(TankModel.schneider.isRhomboid)
     }
+
+    // MARK: Engineer, Spotter and Forward Observer
+
+    func testEngineersCutWireAsTheyEnterIt() throws {
+        var sappers = inf(.british, 5, 8)
+        sappers.specialist = .engineer
+        var rows = Array(repeating: "............", count: 11)
+        rows[7] = "wwwwwwwwwww."
+        var s = game(miniScenario([sappers, inf(.german, 0, 0)], rows: rows))
+        try play(&s)
+        XCTAssertTrue(s.map.hasWire(HexCoord(5, 7)))
+        try GameEngine.apply(.move(unitID: 1, to: HexCoord(5, 7)), to: &s)
+        XCTAssertFalse(s.map.hasWire(HexCoord(5, 7)), "the wire is gone, so the unit battles at full effect")
+    }
+
+    func testEngineersFortifyAHexForTwoHQ() throws {
+        var sappers = inf(.british, 5, 8)
+        sappers.specialist = .engineer
+        var s = game(miniScenario([sappers, inf(.german, 0, 0)]))
+        s.hq[.british] = 5
+        try play(&s)
+        let here = HexCoord(5, 8)
+        XCTAssertTrue(GameEngine.fortifyHexes(for: 1, in: s).contains(here))
+        XCTAssertGreaterThan(GameEngine.fortifyHexes(for: 1, in: s).count, 1, "adjacent hexes too")
+        try GameEngine.apply(.fortify(unitID: 1, hex: here), to: &s)
+        XCTAssertTrue(s.map.isFortified(here))
+        XCTAssertEqual(s.hqCount(.british), 3)
+        XCTAssertTrue(GameEngine.fortifyHexes(for: 1, in: s).isEmpty, "once a turn, in place of moving and battling")
+        XCTAssertTrue(GameEngine.attackOptions(for: 1, in: s).isEmpty)
+    }
+
+    func testEngineersDoNotDigNextToTheEnemy() throws {
+        var sappers = inf(.british, 5, 8)
+        sappers.specialist = .engineer
+        var s = game(miniScenario([sappers, inf(.german, 5, 7)]))
+        s.hq[.british] = 5
+        try play(&s)
+        XCTAssertTrue(GameEngine.fortifyHexes(for: 1, in: s).isEmpty)
+    }
+
+    func testSpotterRangeMarkerHelpsTheMortars() throws {
+        var mortar = UnitPlacement(side: .british, kind: .mortar, col: 5, row: 9)
+        mortar.specialist = .spotter
+        var s = game(miniScenario([mortar, inf(.german, 5, 6)]))
+        try play(&s)
+        let m = try XCTUnwrap(s.unit(1)), t = try XCTUnwrap(s.unit(2))
+        let plain = try XCTUnwrap(GameEngine.preview(attacker: m, target: t, in: s))
+        XCTAssertFalse(plain.deadlyHits)
+        s.rangeMarks = [2: t.position]
+        let ranged = try XCTUnwrap(GameEngine.preview(attacker: m, target: t, in: s))
+        XCTAssertEqual(ranged.dice, plain.dice + 1)
+        XCTAssertTrue(ranged.deadlyHits)
+        // The marker goes when the unit leaves the hex.
+        if let i = s.units.firstIndex(where: { $0.id == 2 }) { s.units[i].position = HexCoord(5, 5) }
+        XCTAssertFalse(s.isRanged(try XCTUnwrap(s.unit(2))))
+    }
+
+    func testForwardObserverSeesWithinFiveHexes() {
+        var observer = inf(.british, 5, 8)
+        observer.specialist = .spotter
+        let s = game(miniScenario([observer, inf(.german, 5, 4), inf(.german, 5, 0)]))
+        XCTAssertEqual(s.unit(1)?.specialist, .spotter, "a Spotter with infantry makes a Forward Observer")
+        XCTAssertTrue(GameEngine.forwardObserverSees(HexCoord(5, 4), for: .british, in: s))
+        XCTAssertFalse(GameEngine.forwardObserverSees(HexCoord(5, 0), for: .british, in: s), "too far")
+        XCTAssertFalse(GameEngine.forwardObserverSees(HexCoord(4, 4), for: .british, in: s), "no enemy unit there")
+    }
+
+    func testEngineersJoinTanks() {
+        XCTAssertTrue(Specialist.engineer.canJoin(.tank))
+        XCTAssertTrue(Specialist.spotter.canJoin(.infantry))
+        XCTAssertTrue(Specialist.spotter.canJoin(.mortar))
+    }
 }

@@ -14,10 +14,13 @@ extension GameEngine {
             throw canOrder(id: nextArtilleryOrderID(in: s), at: target, kind: nil, in: s) ? RuleError.noArtillery : RuleError.notInSection
         }
         let side = s.activeSide
-        let dice = min(requested, maxTargetingDice(for: side, in: s))
+        // A Forward Observer who can see the target makes the first die free for this shot.
+        let observed = freeTargetingDice(for: side, in: s) == 0 && forwardObserverSees(target, for: side, in: s) ? 1 : 0
+        let strength = s.scenarioRules.artilleryStrength(side)
+        let dice = min(requested, strength, maxTargetingDice(for: side, in: s) + observed)
         guard dice >= 1 else { throw RuleError.noArtillery }
-        let free = min(dice, freeTargetingDice(for: side, in: s))
-        let cost = artilleryCost(dice: dice, for: side, in: s)
+        let free = min(dice, freeTargetingDice(for: side, in: s) + observed)
+        let cost = max(0, artilleryCost(dice: dice, for: side, in: s) - observed)
         s.hq[side, default: 0] -= cost
         if cost > 0 { e.append(.hqSpent(side: side, amount: cost)) }
         s.artilleryDicePaid = max(s.artilleryDicePaid, dice - free)

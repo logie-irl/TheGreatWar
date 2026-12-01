@@ -185,6 +185,28 @@ final class UnitNode: SKNode {
 
     func setBomber(_ on: Bool) { setSpecialist(on ? .bomber : nil) }
 
+    private var rangeMarker: SKNode?
+    /// A Spotter's range marker: a small red cross-hair pegged beside the unit.
+    func setRanged(_ on: Bool) {
+        guard on != (rangeMarker != nil) else { return }
+        rangeMarker?.removeFromParent()
+        rangeMarker = nil
+        guard on else { return }
+        let m = SKNode()
+        m.position = CGPoint(x: -21, y: 17)
+        m.zPosition = 4
+        let red = SKColor(red: 0.86, green: 0.16, blue: 0.12, alpha: 1)
+        let disc = SKShapeNode(circleOfRadius: 5.5)
+        disc.fillColor = SKColor(white: 0.97, alpha: 0.95)
+        disc.strokeColor = red
+        disc.lineWidth = 1.4
+        m.addChild(disc)
+        m.addChild(SoldierArt.stroke(CGPoint(x: -8, y: 0), CGPoint(x: 8, y: 0), red, width: 1.1))
+        m.addChild(SoldierArt.stroke(CGPoint(x: 0, y: -8), CGPoint(x: 0, y: 8), red, width: 1.1))
+        addChild(m)
+        rangeMarker = m
+    }
+
     /// The special personnel figure: an extra man on a square base, with a marker for what he is.
     func setSpecialist(_ type: Specialist?) {
         guard type != specialistShown || (type != nil && bomberFigure == nil) else { return }

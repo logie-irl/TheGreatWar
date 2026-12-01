@@ -81,6 +81,11 @@ public struct GameState: Codable, Sendable {
     public var officerFury: Set<Int>? = nil
     /// Tanks Expansion: concealed tanks have shown themselves by battling (optional so older saves load).
     public var tanksRevealed: Bool? = nil
+    /// French Army: units a Spotter has ranged, with the hex each stood on (the mark goes when the unit leaves it).
+    public var rangeMarks: [Int: HexCoord]? = nil
+
+    /// True while a Spotter's range marker lies on this unit.
+    public func isRanged(_ u: BattleUnit) -> Bool { rangeMarks?[u.id] == u.position }
     public var noBattle: Set<Int> = []              // units that may not battle this turn
     public var furyAttacks: [Int: Int] = [:]        // Battle Fury bonus attacks made this turn
     public var bonusCombatCardID: String? = nil     // Counter Intelligence: may still be played this turn

@@ -221,6 +221,7 @@ public enum Command: Codable, Sendable, Equatable {
     case crossFire(unitIDs: [Int], targetID: Int)                     // two or more machine guns, one target, one roll
     case recoverTank(unitID: Int, hqDice: Int)                        // Tanks: order a bogged tank to try to recover
     case ditchTank(unitID: Int)                                       // Tanks: abandon a tank after a failed recovery
+    case fortify(unitID: Int, hex: HexCoord)                          // French Army: an Engineer digs a fortified position
     case playCombatCard(cardID: String, targetID: Int?)               // a combat card played on your own turn
     case playCombatCardWith(cardID: String, choice: CardChoice)       // ... with a section, amount or discard pick
     case react(cardID: String)                                        // answer a reaction window with a card
@@ -301,6 +302,8 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case tankConfirmRolled(id: Int, faces: [Int], hits: Int)
     case tankRecoverRolled(id: Int, faces: [Int], recovered: Bool)
     case tankDitched(id: Int)
+    case hexFortified(hex: HexCoord, by: Int)
+    case rangeMarked(id: Int)
 
     public var description: String {
         switch self {
@@ -314,6 +317,8 @@ public enum GameEvent: Codable, Sendable, Equatable {
             let roll = f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
             return "Tank #\(id) tries to recover: \(roll). " + (ok ? "It is free." : "It stays bogged.")
         case .tankDitched(let id): return "Tank #\(id) is ditched by its crew."
+        case .hexFortified(_, let id): return "The Engineers of unit #\(id) dig a fortified position."
+        case .rangeMarked(let id): return "The Spotter has the range of unit #\(id): mortars roll 1 more die at it and Deadly sides hit."
         case .crossFire(let a, let t, let d):
             let guns = a.map { "#" + String($0) }.joined(separator: ", ")
             let dice = d.map { String($0) }.joined(separator: " + ")

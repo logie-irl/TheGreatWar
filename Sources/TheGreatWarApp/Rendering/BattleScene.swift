@@ -481,6 +481,7 @@ final class BattleScene: SKScene {
             let apply: () -> Void = { [weak self, weak node] in
                 guard let self, let node else { return }
                 node.update(unit: u, ordered: ordered, eligible: isEligible)
+                node.setRanged(state.isRanged(u))
                 node.zPosition = -dest.y / 1000      // lower rows draw in front (2.5D)
                 if node.position != dest {
                     let time = self.dur(GraphicsOptions.figures ? 0.6 : 0.35)

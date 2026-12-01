@@ -568,6 +568,25 @@ final class GameViewModel: ObservableObject {
         send(.clearWire(unitID: id))
     }
 
+    /// Engineers: the hexes the selected unit may fortify, each with a name the player can pick from.
+    var fortifyChoices: [(hex: HexCoord, label: String)] {
+        guard let id = selectedUnitID, let u = state.unit(id) else { return [] }
+        let here = BattleScene.center(u.position)
+        return GameEngine.fortifyHexes(for: id, in: state).map { h -> (hex: HexCoord, label: String) in
+            if h == u.position { return (h, "This hex") }
+            let p = BattleScene.center(h)
+            let east = p.x > here.x + 1, west = p.x < here.x - 1
+            let north = p.y > here.y + 1, south = p.y < here.y - 1
+            let name = (north ? "Up" : south ? "Down" : "") + (north || south ? (east ? "-right" : west ? "-left" : "") : (east ? "Right" : "Left"))
+            return (h, "\(name): \(state.map.describe(h))")
+        }
+    }
+
+    func fortify(_ hex: HexCoord) {
+        guard let id = selectedUnitID else { return }
+        send(.fortify(unitID: id, hex: hex))
+    }
+
     func exitBattlefield() {
         guard let id = selectedUnitID else { return }
         send(.exitBattlefield(unitID: id))
@@ -843,6 +862,8 @@ final class GameViewModel: ObservableObject {
                 lastRollClose = false
                 parts.append("\(name) on #\(t): " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + ".")
             case .unitRecovered(let id, let n): parts.append("#\(id) recovers \(n) figure(s).")
+            case .hexFortified(_, let id): parts.append("#\(id)'s Engineers dig a fortified position.")
+            case .rangeMarked(let id): parts.append("The Spotter has the range of #\(id).")
             case .unitRemoved(let id): parts.append("#\(id) carried from the field — no medal.")
             case .hqTaken(let side, let n): parts.append("\(sideName(side)) takes \(n) HQ.")
             case .reactionOffered(let side, let d):
@@ -971,6 +992,7 @@ final class GameViewModel: ObservableObject {
         if mine.contains(where: { u in
             !GameEngine.legalMoves(for: u.id, in: state).isEmpty || !GameEngine.attackOptions(for: u.id, in: state).isEmpty
                 || GameEngine.canClearWire(u.id, in: state) || !GameEngine.wireTargets(for: u.id, in: state).isEmpty
+                || !GameEngine.fortifyHexes(for: u.id, in: state).isEmpty
                 || GameEngine.canExit(u.id, in: state)
         }) { return false }
         // The reserve artillery can still fire on an enemy.

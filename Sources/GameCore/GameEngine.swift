@@ -327,7 +327,7 @@ public enum GameEngine {
         // Combat card and special personnel bonuses.
         var notes = m.notes
         var bonus = m.extraDice + (close ? m.extraCloseDice : 0)
-        if ownTurn && s.effects.contains(.machineGunBarrage) && attacker.kind == .machineGun { bonus += 1; notes.append("Machine Gun Barrage: +1 die.") }
+        if ownTurn && s.effects.contains(.machineGunBarrage) && joinsMachineGunBarrage(attacker, in: s) { bonus += 1; notes.append("Machine Gun Barrage: +1 die.") }
         if ownTurn && s.effects.contains(.mortarBarrage) && attacker.kind == .mortar { bonus += 1; notes.append("Mortar Barrage: +1 die.") }
         if ownTurn && s.orderPlan.bonusDice > 0 {
             bonus += s.orderPlan.bonusDice
@@ -335,6 +335,11 @@ public enum GameEngine {
         }
         if raider && close { bonus += 1; notes.append("Trench Raid: +1 die.") }
         var deadly = close
+        if attacker.kind == .mortar, !close, s.isRanged(target) {
+            bonus += 1
+            deadly = true
+            notes.append("Spotter's range marker: +1 die and Deadly sides also hit.")
+        }
         if attacker.bomber {
             if close { bonus += 1; notes.append("Bomber: +1 die in close combat.") }
             if range == 2 { deadly = true; notes.append("Bomber: Deadly sides also hit at range 2.") }
@@ -413,8 +418,64 @@ public enum GameEngine {
     /// True if a barrage card lets this unit make its second attack now (a unit that moved may not).
     static func barrageSecondAttack(_ u: BattleUnit, in s: GameState) -> Bool {
         guard s.attackCount[u.id] == 1, s.moved[u.id] == nil, u.side == s.activeSide else { return false }
-        return (u.kind == .machineGun && s.effects.contains(.machineGunBarrage))
+        return (joinsMachineGunBarrage(u, in: s) && s.effects.contains(.machineGunBarrage))
             || (u.kind == .mortar && s.effects.contains(.mortarBarrage))
+    }
+
+    /// Machine Gun Barrage takes in machine gun units and, from the Tanks Expansion, a tank that
+    /// carries machine guns and has stayed where it was this turn.
+    static func joinsMachineGunBarrage(_ u: BattleUnit, in s: GameState) -> Bool {
+        if u.kind == .machineGun { return true }
+        guard let tank = u.tank else { return false }
+        return tank.model.spec.female && tank.condition == .operational && s.moved[u.id] == nil
+    }
+
+    // MARK: Engineers and Forward Observers (French Army Expansion)
+
+    public static let fortifyCost = 2
+
+    /// Hexes an Engineer unit may fortify now: its own or an adjacent one. It must be ordered (or
+    /// able to be), not yet have moved or battled, and have no enemy next to it.
+    public static func fortifyHexes(for unitID: Int, in s: GameState) -> [HexCoord] {
+        guard let u = s.unit(unitID), u.kind == .infantry, u.specialist == .engineer, u.side == s.activeSide,
+              s.phase == .act, canAct(u, in: s), nothingPending(s),
+              s.moved[u.id] == nil, !s.attacked.contains(u.id), !s.noBattle.contains(u.id),
+              adjacentEnemies(of: u, in: s).isEmpty else { return [] }
+        let orderCost = s.ordered.contains(u.id) ? 0 : s.orderPlan.hqPerUnit
+        guard s.hqCount(u.side) >= fortifyCost + orderCost else { return [] }
+        return ([u.position] + u.position.neighbors()).filter { h in
+            guard s.map.contains(h), !s.map.isFortified(h), !s.map.hasWire(h) else { return false }
+            if let other = s.unit(at: h), other.side != u.side { return false }
+            switch s.map.terrain(at: h) {
+            case .waterway, .river, .stream, .bridge, .footbridge: return false
+            default: return true
+            }
+        }
+    }
+
+    static func fortify(_ uid: Int, _ hex: HexCoord, _ s: inout GameState, _ e: inout [GameEvent]) throws {
+        let u = try actingUnit(uid, in: s)
+        guard fortifyHexes(for: uid, in: s).contains(hex) else { throw RuleError.invalidTarget }
+        order(uid, &s, &e)
+        s.hq[u.side, default: 0] -= fortifyCost
+        e.append(.hqSpent(side: u.side, amount: fortifyCost))
+        var positions = s.map.fortified ?? []
+        positions.insert(hex)
+        s.map.fortified = positions
+        // The work takes the place of the unit's move and its battle.
+        s.moved[uid] = 0
+        s.attacked.insert(uid)
+        e.append(.hexFortified(hex: hex, by: uid))
+    }
+
+    /// True if one of the side's Forward Observers (infantry with a Spotter) can see an enemy unit
+    /// on this hex within 5 hexes.
+    public static func forwardObserverSees(_ target: HexCoord, for side: Side, in s: GameState) -> Bool {
+        guard let enemy = s.unit(at: target), enemy.side != side else { return false }
+        return s.units.contains { u in
+            u.side == side && u.kind == .infantry && u.specialist == .spotter
+                && u.position.distance(to: target) <= 5 && lineOfSight(from: u.position, to: target, in: s)
+        }
     }
 
     /// Hexes a unit may move and still battle this turn.
@@ -646,6 +707,9 @@ public enum GameEngine {
         case .ditchTank(let uid):
             try ditchTank(uid, &s, &events)
 
+        case .fortify(let uid, let hex):
+            try fortify(uid, hex, &s, &events)
+
         case .attackWithCard(let uid, let tid, let cardID):
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)
             guard card.timing == .beforeOwnCloseCombat || card.timing == .beforeOwnCombat else { throw RuleError.wrongTiming }
@@ -857,6 +921,8 @@ public enum GameEngine {
         relocate(uid, to: to, &s)
         s.moved[uid] = cost
         e.append(.unitMoved(id: uid, from: u.position, to: to))
+        // Engineers cut the wire as they enter it, and the unit may still battle at full effect.
+        if u.specialist == .engineer, u.kind == .infantry, s.map.hasWire(to) { removeWire(at: to, &s, &e) }
         // Trench Foot: the defender may send the unit back where it came from.
         if let moved = s.unit(uid),
            offerReaction(.unitMoved, attacker: moved, defender: nil, fromHex: u.position, &s, &e) { return }

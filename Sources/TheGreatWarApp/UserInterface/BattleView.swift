@@ -644,6 +644,21 @@ struct BattleView: View {
                     if GameEngine.canClearWire(u.id, in: vm.state) {
                         Button { vm.clearWire() } label: { Label("Clear the wire (instead of battling)", systemImage: "scissors").frame(maxWidth: .infinity) }
                     }
+                    if !vm.fortifyChoices.isEmpty {
+                        Menu {
+                            ForEach(vm.fortifyChoices, id: \.hex) { choice in
+                                Button(choice.label) { vm.fortify(choice.hex) }
+                            }
+                        } label: {
+                            Label("Fortify a hex (\(GameEngine.fortifyCost) HQ, instead of moving and battling)", systemImage: "square.stack.3d.up.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .help("Engineers: place a fortified position on this hex or one next to it. The unit may not move or battle this turn.")
+                    }
+                    if vm.state.isRanged(u) {
+                        Text("A Spotter has the range of this unit: mortars roll 1 more die at it and Deadly sides hit, until it moves or retreats.")
+                            .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                    }
                     if !GameEngine.wireTargets(for: u.id, in: vm.state).isEmpty {
                         Text("Red wire hexes can be shelled: a Burst blows the wire away.").font(Palette.body(11)).foregroundStyle(Palette.dim)
                     }

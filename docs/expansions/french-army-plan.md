@@ -21,9 +21,16 @@ Scenario book (2026-12-01, written without a compiler, first build still to come
 - Scenarios 41 and 43 to 58 transcribed into `LocalContent/Scenarios/` by `~/scen/gen_french.py` (cloud workspace, not in the repo). The French maps have no text layer: units and terrain were both read by eye from 200 dpi images.
 - `Tests/GameCoreTests/FrenchScenarioTests.swift`: 4 tests.
 
-Readings and shortcuts in those scenarios (each is stated in the scenario's own special rules): Fort Douaumont is taken as five bunker hexes in scenario 44, where two are hidden under counters; four village buildings are used in scenario 47 where the text says five; scenario 50 uses the ordinary roll for first player and shells two fixed rows; scenario 52's shelling does not turn trenches and bunkers into craters; in scenario 54 the battery medals go to the first French unit on either battery hex; a "Spotter" counter printed on its own is placed as plain infantry.
+Readings and shortcuts in those scenarios (each is stated in the scenario's own special rules): Fort Douaumont is taken as five bunker hexes in scenario 44, where two are hidden under counters; four village buildings are used in scenario 47 where the text says five; scenario 50 uses the ordinary roll for first player and shells two fixed rows; scenario 52's shelling does not turn trenches and bunkers into craters; in scenario 54 the battery medals go to the first French unit on either battery hex.
 
-Not done: Engineer and Spotter abilities, Forward Observer; the optional personnel table for earlier scenarios.
+Engineer, Spotter and Forward Observer (2026-12-01, uncompiled when written):
+
+- Engineer with infantry: wire is removed as the unit enters it (`performMove`), so it battles at full effect; `Command.fortify(unitID:hex:)` places a fortified position on its own or an adjacent hex for 2 HQ in place of moving and battling (`fortifyHexes`, no enemy adjacent). Engineer with a tank: 1 more recovery die.
+- Spotter with a mortar: a ranged hit that leaves the target in its hex places a range marker (`GameState.rangeMarks`, `isRanged`); any mortar then rolls 1 more die at that unit and Deadly sides hit, until it leaves the hex.
+- Spotter with infantry is a Forward Observer: the reserve artillery's first targeting die is free against an enemy unit it can see within 5 hexes (`forwardObserverSees`, applied when the shot is fired).
+- ⚠ Not done: an Engineer repairing a damaged bridge (damaged bridges are entered as fords); the fortify action's "placement restrictions" are not spelled out in the rulebook, so water and wire hexes and enemy-held hexes are excluded; the artillery panel does not show the Forward Observer's free die before the shot (the HQ is simply not charged); the AI does not fortify.
+
+Not done: the optional personnel table for earlier scenarios.
 
 Settled: the brown mound tiles on the Verdun maps are hills (scenario 43's text counts ten hill hexes for Hill 344 and ten are drawn). Still to check against the book: on the Beaumont map the church is entered as an ordinary building; the casualty check is also made for figures lost to a blocked retreat and to artillery.
 
