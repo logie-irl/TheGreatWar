@@ -7,7 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${VERSION:-1.0}"
-BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+# A new build number every time: macOS caches an app's Info.plist against its build number, so
+# reusing one can leave the title screen showing an older version.
+BUILD="$(date +%Y%m%d%H%M)"
 NAME="The Great War"
 BUNDLE_ID="com.logie-irl.TheGreatWar"
 OUT="dist/$NAME.app"
@@ -68,7 +70,18 @@ fi
 DEST="/Applications"
 [ -w "$DEST" ] || DEST="$HOME/Applications"
 mkdir -p "$DEST"
+# A copy that is still running would keep showing the old build, so close it first.
+if pgrep -x TheGreatWar >/dev/null 2>&1; then
+  echo "▸ Closing the running game"
+  osascript -e 'tell application "The Great War" to quit' >/dev/null 2>&1 || true
+  sleep 2
+  pkill -x TheGreatWar >/dev/null 2>&1 || true
+fi
 rm -rf "$DEST/$NAME.app"
 cp -R "$OUT" "$DEST/"
+touch "$DEST/$NAME.app"
+# Tell macOS to read the new Info.plist now, not from its cache.
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+[ -x "$LSREG" ] && "$LSREG" -f "$DEST/$NAME.app" >/dev/null 2>&1 || true
 echo "✓ Installed $DEST/$NAME.app (version $VERSION, build $BUILD)"
 open "$DEST/$NAME.app"
