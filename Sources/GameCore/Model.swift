@@ -133,6 +133,8 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     public var bomber: Bool = false
     /// The unit's full (original) strength: Replacements and Physician never restore beyond it.
     public var fullStrength: Int
+    /// The unit's own name, e.g. "B Company, 36th (Ulster) Division" (see `UnitNames`).
+    public var title: String? = nil
 
     public init(id: Int, side: Side, kind: UnitKind, position: HexCoord, strength: Int, bomber: Bool = false,
                 fullStrength: Int? = nil) {
@@ -145,7 +147,7 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         self.fullStrength = fullStrength ?? max(strength, kind.def.maxStrength)
     }
 
-    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength }
+    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength, title }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -155,12 +157,16 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         strength = try c.decode(Int.self, forKey: .strength)
         bomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
         fullStrength = try c.decodeIfPresent(Int.self, forKey: .fullStrength) ?? kind.def.maxStrength
+        title = try c.decodeIfPresent(String.self, forKey: .title)
     }
 
     /// Figures lost and not yet restored.
     public var missing: Int { max(0, fullStrength - strength) }
 
-    public var name: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)" }
+    /// Its own name when it has one, otherwise the short label.
+    public var name: String { title ?? label }
+    /// Short label used in the log, where the number matches the messages: "Br Infantry #3".
+    public var label: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)" }
 }
 
 // MARK: - Commands, events, errors

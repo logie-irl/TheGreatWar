@@ -88,6 +88,7 @@ public enum GameEngine {
                                     bomber: (p.bomber ?? false) && p.kind == .infantry,
                                     fullStrength: p.kind.def.maxStrength))
         }
+        UnitNames.assign(to: &units, seed: seed)
         // One command deck shared by both players, as in the box.
         var deck = CardLibrary.makeDeck(from: cards)
         rng.shuffle(&deck)
@@ -878,6 +879,10 @@ public enum GameEngine {
         e.append(.unitHit(id: id, hits: hits, remaining: remaining))
         guard remaining == 0 else { return false }
         let victim = s.units.remove(at: i)
+        var roll = s.fallen ?? []
+        roll.append(FallenUnit(id: victim.id, side: victim.side, kind: victim.kind, name: victim.name,
+                               turn: s.turn, position: victim.position))
+        s.fallen = roll
         // The medal goes to the victim's opponent (artillery can hit friendly units).
         let gainer = victim.side.opponent
         s.medals[gainer, default: 0] += 1

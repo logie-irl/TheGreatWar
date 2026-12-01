@@ -25,6 +25,7 @@ struct BattleView: View {
     @State private var handFrame: CGRect = .zero
     @State private var physicianAmount = 1
     @State private var showInPlay = false
+    @State private var showRoll = false
     @FocusState private var focusedCombat: String?
     private static let space = "battleScreen"
 
@@ -136,6 +137,18 @@ struct BattleView: View {
                     if showInPlay, let c = vm.state.activeCard { inPlayOverlay(c) }
                     if vm.endTurnChoiceOpen { endTurnChoice }
                     if let w = vm.state.winner { victoryBanner(w) }
+                    if showRoll, let w = vm.state.winner {
+                        RollOfHonourView(fallen: vm.state.fallen ?? [], winner: w, battle: vm.scenario.name,
+                                         turns: vm.state.turn, onDone: { showRoll = false }, onExit: onExit)
+                            .transition(.opacity)
+                    }
+                }
+                .onChange(of: vm.state.winner) { _, w in
+                    // Let the victory sink in, then roll the names.
+                    guard w != nil else { showRoll = false; return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                        if vm.state.winner != nil { withAnimation(.easeIn(duration: 1.2)) { showRoll = true } }
+                    }
                 }
                 .clipped()
                 .background(GeometryReader { g in
@@ -414,6 +427,33 @@ struct BattleView: View {
                     .font(Palette.body(10)).foregroundStyle(Palette.dim)
             }
         }
+        // A card the other side has played is framed in their colour with a tab, so it is never taken for yours.
+        .padding(enemyCardInPlay ? 8 : 0)
+        .padding(.top, enemyCardInPlay ? 6 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            if enemyCardInPlay {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.side(vm.state.activeSide), lineWidth: 2)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if enemyCardInPlay {
+                Text("ENEMY PLAYER")
+                    .font(Palette.title(9)).tracking(1.5).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 5)
+                        .fill(Palette.side(vm.state.activeSide)))
+                    .offset(x: 10, y: -16)
+                    .accessibilityLabel("This card was played by the enemy")
+            }
+        }
+        .padding(.top, enemyCardInPlay ? 16 : 0)
+        .animation(.easeInOut(duration: 0.2), value: enemyCardInPlay)
+    }
+
+    /// True while the card in the In Play box belongs to the other side (the AI's turn).
+    private var enemyCardInPlay: Bool {
+        vm.state.activeCard != nil && vm.state.activeSide != vm.viewingSide
     }
 
     /// The card in play shown large, with the orders it gives this turn. Click anywhere to close.
@@ -1012,7 +1052,11 @@ struct BattleView: View {
             SideEmblem(side: w, height: 40)
             Text("VICTORY").font(Palette.title(44)).foregroundStyle(Palette.accent)
             Text("The \(vm.sideName(w)) carry the field.").font(Palette.body(16)).foregroundStyle(Palette.text)
-            Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
+            HStack(spacing: 12) {
+                Button("Roll of Honour") { withAnimation(.easeIn(duration: 0.6)) { showRoll = true } }
+                    .buttonStyle(.bordered)
+                Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
+            }
         }
         .padding(30)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.75)))

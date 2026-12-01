@@ -71,6 +71,7 @@ final class BattleScene: SKScene {
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
                                   owner: view, userInfo: nil)
         view.addTrackingArea(area)
+        installGestureMonitor(for: view)
     }
 
     // MARK: Geometry
@@ -720,8 +721,26 @@ final class BattleScene: SKScene {
 
     // MARK: Input: click, hover, scroll-pan, pinch-zoom
 
+    // A click selects; a press that travels is a drag that slides the map.
+    private var pressPoint: CGPoint?
+    private var dragging = false
+
     override func mouseDown(with event: NSEvent) {
-        guard !inputLocked else { return }
+        pressPoint = event.locationInWindow
+        dragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = pressPoint else { return }
+        let now = event.locationInWindow
+        if !dragging && hypot(now.x - start.x, now.y - start.y) > 5 { dragging = true }
+        guard dragging else { return }
+        pan(dx: -event.deltaX, dy: event.deltaY)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressPoint = nil; dragging = false }
+        guard !dragging, pressPoint != nil, !inputLocked else { return }
         guard let c = hex(at: event.location(in: world)) else { return }
         if event.modifierFlags.contains(.shift), let shift = onHexShiftClick { shift(c) } else { onHexClick?(c) }
     }
@@ -731,21 +750,77 @@ final class BattleScene: SKScene {
         if c != lastHover { lastHover = c; onHexHover?(c) }
     }
 
-    override func scrollWheel(with event: NSEvent) {
+    // Trackpad and wheel events do not reliably reach a scene hosted in SwiftUI, so they are
+    // picked up from the window while the pointer is over the battlefield.
+    private var gestureMonitor: Any?
+
+    private func installGestureMonitor(for view: SKView) {
+        removeGestureMonitor()
+        gestureMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify, .smartMagnify]) { [weak self, weak view] event in
+            guard let self, let view, let window = view.window, event.window === window,
+                  let hit = window.contentView?.hitTest(event.locationInWindow),
+                  hit === view || hit.isDescendant(of: view) else { return event }
+            let point = self.convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
+            switch event.type {
+            case .magnify:
+                self.zoom(by: 1 - event.magnification, around: point)
+            case .smartMagnify:
+                // Two-finger double tap: jump in on the spot, or back out to the whole board.
+                if self.cam.xScale > self.fitScale * 0.75 { self.zoom(by: 0.5, around: point) } else { self.fitCamera(animated: true); self.userMovedCamera = false }
+            case .scrollWheel:
+                if event.hasPreciseScrollingDeltas {
+                    self.pan(dx: -event.scrollingDeltaX, dy: event.scrollingDeltaY)     // two fingers slide the map
+                } else if event.scrollingDeltaY != 0 {
+                    self.zoom(by: 1 - max(-0.3, min(0.3, event.scrollingDeltaY * 0.06)), around: point)   // mouse wheel zooms
+                }
+            default:
+                return event
+            }
+            return nil
+        }
+    }
+
+    private func removeGestureMonitor() {
+        if let m = gestureMonitor { NSEvent.removeMonitor(m) }
+        gestureMonitor = nil
+    }
+
+    override func willMove(from view: SKView) {
+        removeGestureMonitor()
+    }
+
+    /// Slide the view by a distance given in screen points.
+    private func pan(dx: CGFloat, dy: CGFloat) {
         userMovedCamera = true
+        cam.removeAllActions()
         let s = cam.xScale
-        cam.position.x -= event.scrollingDeltaX * s
-        cam.position.y += event.scrollingDeltaY * s
+        cam.position = clamped(CGPoint(x: cam.position.x + dx * s, y: cam.position.y + dy * s))
     }
 
-    override func magnify(with event: NSEvent) {
+    /// The camera scale that shows the whole board (larger = further out).
+    private var fitScale: CGFloat {
+        guard mapRect.width > 0, size.width > 0, size.height > 0 else { return 1 }
+        return max(mapRect.width / size.width, mapRect.height / size.height)
+    }
+
+    /// Keep the centre of the view over the board, so the map can never be lost off screen.
+    private func clamped(_ p: CGPoint) -> CGPoint {
+        guard mapRect.width > 0 else { return p }
+        return CGPoint(x: min(max(p.x, mapRect.minX), mapRect.maxX), y: min(max(p.y, mapRect.minY), mapRect.maxY))
+    }
+
+    /// Zoom, keeping the given scene point (the one under the fingers) where it is on screen.
+    func zoom(by factor: CGFloat, around anchor: CGPoint? = nil) {
         userMovedCamera = true
-        zoom(by: 1 - event.magnification)
-    }
-
-    func zoom(by factor: CGFloat) {
-        let s = min(3.0, max(0.35, cam.xScale * factor))
+        cam.removeAllActions()
+        let old = cam.xScale
+        let s = min(max(3.0, fitScale * 1.3), max(0.3, old * factor))
+        guard s != old else { return }
         cam.setScale(s)
+        if let a = anchor {
+            let k = s / old
+            cam.position = clamped(CGPoint(x: a.x + (cam.position.x - a.x) * k, y: a.y + (cam.position.y - a.y) * k))
+        }
     }
 
     /// Zoom in or out one step from the buttons or keyboard, keeping the view centred on the

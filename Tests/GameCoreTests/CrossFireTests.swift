@@ -213,3 +213,46 @@ final class CrossFireTests: XCTestCase {
         try GameEngine.apply(choice.command, to: &s)
     }
 }
+
+/// Unit names and the roll of honour.
+final class UnitNameTests: XCTestCase {
+    func testEveryUnitHasItsOwnNameFromARealDivision() {
+        var units: [UnitPlacement] = []
+        for c in 0..<10 { units.append(UnitPlacement(side: .british, kind: c % 4 == 3 ? .machineGun : .infantry, col: c, row: 9)) }
+        for c in 0..<10 { units.append(UnitPlacement(side: .german, kind: c % 5 == 4 ? .mortar : .infantry, col: c, row: 1)) }
+        let s = GameEngine.newGame(scenario: miniScenario(units), seed: 9, cards: allSectorsCard, combatCards: [])
+        let names = s.units.map(\.name)
+        XCTAssertEqual(Set(names).count, names.count, "no two units share a name")
+        for u in s.units {
+            let pool = u.side == .british ? UnitNames.britishDivisions : UnitNames.germanDivisions
+            XCTAssertTrue(pool.contains { u.name.hasSuffix(", " + $0) }, u.name)
+            XCTAssertTrue(u.label.hasSuffix("#\(u.id)"))
+        }
+        // Same seed, same names; and naming draws nothing from the battle's dice.
+        let again = GameEngine.newGame(scenario: miniScenario(units), seed: 9, cards: allSectorsCard, combatCards: [])
+        XCTAssertEqual(again.units.map(\.name), names)
+        var a = s.rng, b = again.rng
+        XCTAssertEqual(a.rollDie(), b.rollDie())
+    }
+
+    func testTheFallenAreRecorded() throws {
+        for seed in UInt64(1)...200 {
+            let units = [UnitPlacement(side: .british, kind: .infantry, col: 5, row: 7),
+                         UnitPlacement(side: .german, kind: .infantry, col: 5, row: 6, strength: 1),
+                         UnitPlacement(side: .german, kind: .infantry, col: 0, row: 0)]
+            var s = GameEngine.newGame(scenario: miniScenario(units), seed: seed, cards: allSectorsCard, combatCards: [])
+            let victim = try XCTUnwrap(s.unit(2)?.name)
+            XCTAssertNil(s.fallen)
+            try GameEngine.apply(.playCard(s.hand(s.activeSide)[0].id), to: &s)
+            try GameEngine.apply(.attack(unitID: 1, targetID: 2), to: &s)
+            guard s.unit(2) == nil else { continue }
+            XCTAssertEqual(s.fallen?.map(\.name), [victim])
+            XCTAssertEqual(s.fallen?.first?.side, .german)
+            XCTAssertEqual(s.fallen?.first?.turn, s.turn)
+            let back = try SaveGame.decode(try SaveGame.encode(s))
+            XCTAssertEqual(back.fallen, s.fallen)
+            return
+        }
+        XCTFail("the unit was never wiped out")
+    }
+}
