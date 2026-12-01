@@ -615,11 +615,13 @@ final class BattleScene: SKScene {
         let bubble = ChatterArt.bubble(line)
         // Keep it readable when the view is zoomed out.
         let size = min(2.4, max(1, cam.xScale))
-        bubble.position = CGPoint(x: node.position.x, y: node.position.y + 30)
+        // The bubble belongs to the unit, so it travels with the men when they move, advance or fall back
+        // and is never left hanging over the hex they have just left.
+        bubble.position = CGPoint(x: 0, y: 30)
         bubble.zPosition = 60
         bubble.setScale(0.1)
         bubble.alpha = 0
-        fxLayer.addChild(bubble)
+        node.addChild(bubble)
         let pop = SKAction.group([.scale(to: size, duration: 0.16), .fadeIn(withDuration: 0.12)])
         pop.timingMode = .easeOut
         bubble.run(.sequence([.wait(forDuration: delay), pop, .wait(forDuration: 3.2),
