@@ -126,7 +126,7 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Later the same day (173 tests green on the Mac before this): Engineer, Spotter and Forward Observer abilities, tanks in Machine Gun Barrage, tanks turning to face their road, the 30-token HQ pool, the owner's choice of retreat hex (`RetreatChoice`, offered after the fact and cleared by the next command; the AI loop waits up to 12 s for the player), and taking back a move (view model only: a snapshot kept while no dice have rolled).
 - Git tidied the same evening: `main` was fast-forwarded to the top of `expansion/french-army` (which already contained `expansion/tanks`) and pushed, so GitHub `main` holds both expansions. The two expansion branch names are kept locally as markers only; new work goes on `main`.
 
-## Session 6 notes (uncompiled until the owner's next build)
+## Session 6 notes (built as version 1.9: 185 tests, 0 failures)
 
 - Skirmish screen rebuilt: live `ScenarioMapPreview`, year strip, army badges, `MenuBackdrop` behind.
 - `Nation.canadian` (presentation only; `Nation.parent` is `.british` for every rule, uniform and sound). Red Ensign in `Emblems`, `UnitNames.canadianDivisions`, `SkirmishOptions.canadian`. `ScenarioDefinition.nation(of:)` treats a lower side named "Canadian" as the Canadian Corps, so the Vimy files need no change.
