@@ -84,8 +84,12 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Old `cards.json` deck overrides are ignored (file is now `command-deck.json`). Old autosaves do not load.
 - **Uncompiled when written** (no Swift toolchain in the cloud workspace): expect compile fixes on the first Mac build.
 
+### 2026-12-01: releases 1.0 and 1.1
+- `Tools/make-app.sh` builds a release, wraps it as `The Great War.app` (icon, Info.plist, ad-hoc signature), copies local scenarios to Application Support and installs into /Applications. `VERSION=x.y bash Tools/make-app.sh`. Tags `v1.0` and `v1.1` are source-only: no app binary is published (personal use, not for distribution).
+- 1.1: combat cards beside the command hand, tappable card in play, themed `YearMenu` dropdown, artillery panel reduced to a card and a button, short phase text, battle log in the gear menu, no sound on turn change, menu planes fire bursts, `HowToPlayView.swift` manual-style rules reference, per-army victory fanfares (`victoryBritish` / `victoryGerman` in `SoundFX`).
+- The owner built and installed 1.1 on the Mac (all of the above compiled). 121 tests pass.
+
 ## Known defects / risks
-- **Uncompiled code.** Expect some compile fixes on the first `swift build`.
 - Games run long: a median of about 37 turns per side on Ridge 104. Moving the armies closer shortened games but skewed balance heavily to the Germans. Revisit once the order→move→battle phase gate and Combat cards are in.
 - The turn is not yet split into phases (see the rules table).
 - `hex(at:)` hit-testing is O(n).
