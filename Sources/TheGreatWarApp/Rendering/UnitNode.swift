@@ -94,6 +94,7 @@ final class UnitNode: SKNode {
         bomberFigure = nil
         figuresLayer.removeAllChildren()
         figures = []
+        restAngle = [:]
         defer { if hadBomber { setBomber(true) } }
         let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
         // Weapons face the enemy: British fire up the board, Germans down.
@@ -180,17 +181,27 @@ final class UnitNode: SKNode {
         strength = unit.strength
     }
 
-    /// The men step out while the unit moves: a quick bob and sway, out of step with one another.
+    /// Each figure's resting angle while it marches, so the sway always returns to it.
+    private var restAngle: [ObjectIdentifier: CGFloat] = [:]
+
+    /// The men step out while the unit moves: a quick sway, out of step with one another.
+    /// The sway is to fixed angles and never restarts mid-stride, so however often the unit is
+    /// redrawn during a move the figures end exactly as they began.
     func march(duration: TimeInterval) {
         guard GraphicsOptions.figures, duration > 0.1 else { return }
         let steps = max(2, Int(duration / 0.14))
         let d = duration / Double(steps)
         for (i, f) in figures.enumerated() {
             if kind != .infantry && i == 0 { continue }      // the gun or mortar is carried, it does not walk
+            guard f.action(forKey: "march") == nil else { continue }
+            let key = ObjectIdentifier(f)
+            let rest = restAngle[key] ?? f.zRotation
+            restAngle[key] = rest
             let sway: CGFloat = i % 2 == 0 ? 0.08 : -0.08
-            let up = SKAction.group([.moveBy(x: 0, y: 1.8, duration: d / 2), .rotate(byAngle: sway, duration: d / 2)])
-            let down = SKAction.group([.moveBy(x: 0, y: -1.8, duration: d / 2), .rotate(byAngle: -sway, duration: d / 2)])
-            f.run(.sequence([.wait(forDuration: Double(i % 2) * d / 2), .repeat(.sequence([up, down]), count: steps)]), withKey: "march")
+            let stride = SKAction.sequence([.rotate(toAngle: rest + sway, duration: d / 2, shortestUnitArc: true),
+                                            .rotate(toAngle: rest - sway, duration: d / 2, shortestUnitArc: true)])
+            f.run(.sequence([.repeat(stride, count: steps),
+                             .rotate(toAngle: rest, duration: 0.08, shortestUnitArc: true)]), withKey: "march")
         }
     }
 
