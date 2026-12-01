@@ -187,6 +187,7 @@ struct ScenarioSelectView: View {
                     Text("German").tag(true)
                 }
                 .pickerStyle(.segmented).frame(width: 200)
+                DifficultyMenu().frame(width: 210)
             }
             if Palette.historicalYear(of: s) == nil {
                 YearMenu(year: $groundYear).frame(minWidth: 170, maxWidth: 220)

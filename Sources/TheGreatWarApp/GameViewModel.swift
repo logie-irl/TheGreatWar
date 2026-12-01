@@ -5,7 +5,7 @@ import GameCore
 /// Bridges UI intent to validated engine Commands. Holds no rules of its own.
 @MainActor
 final class GameViewModel: ObservableObject {
-    enum Mode { case vsAI, hotseat }
+    enum Mode { case vsAI, hotseat, replay }
 
     @Published private(set) var state: GameState
     @Published private(set) var selectedUnitID: Int? = nil
@@ -62,24 +62,86 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var artilleryMode = false
     @Published var artilleryDice = 1
 
+    /// How well the computer plays in this battle.
+    let difficulty: AIDifficulty
+    /// The level chosen on the main menu (Commander until the player picks another).
+    static var chosenDifficulty: AIDifficulty {
+        UserDefaults.standard.string(forKey: "ai.difficulty").flatMap(AIDifficulty.init(rawValue:)) ?? .commander
+    }
+
     init(mode: Mode, scenario: ScenarioDefinition = Scenarios.demo, humanSide: Side = .british,
-         seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
+         seed: UInt64 = UInt64.random(in: 1...UInt64.max), difficulty: AIDifficulty? = nil) {
         self.mode = mode
         self.scenario = scenario
         self.humanSide = humanSide
+        self.difficulty = difficulty ?? Self.chosenDifficulty
         state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck)
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: true)
     }
 
-    init(mode: Mode, restoring saved: GameState) {
-        self.mode = mode
-        self.scenario = ScenarioLibrary.all().first { $0.name == saved.scenarioName } ?? Scenarios.demo
-        let stored = UserDefaults.standard.string(forKey: "game.humanSide").flatMap(Side.init(rawValue:))
-        self.humanSide = stored ?? .british
-        state = saved
+    /// Carry on a saved battle.
+    init(restoring file: SaveFile) {
+        mode = file.hotseat ? .hotseat : .vsAI
+        scenario = file.scenario
+        humanSide = file.humanSide
+        difficulty = file.difficulty ?? Self.chosenDifficulty
+        state = file.state
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: false)
+    }
+
+    /// Watch a saved battle again from its first move: the battle is rebuilt from its seed and
+    /// each recorded command is applied in turn.
+    init(replaying file: SaveFile) {
+        mode = .replay
+        scenario = file.scenario
+        humanSide = file.humanSide
+        difficulty = file.difficulty ?? .commander
+        state = GameEngine.newGame(scenario: file.scenario, seed: file.state.seed, cards: CardArt.shared.deck)
+        replayCommands = file.state.history
+        scene = BattleScene(size: CGSize(width: 1100, height: 760))
+        commonInit(intro: false)
+    }
+
+    // MARK: Replay
+
+    private var replayCommands: [Command] = []
+    @Published private(set) var replayIndex = 0
+    @Published private(set) var replayPlaying = false
+    @Published private(set) var replayError: String? = nil
+    var replayTotal: Int { replayCommands.count }
+    var replayFinished: Bool { replayIndex >= replayCommands.count || replayError != nil }
+
+    /// Apply the next recorded command.
+    func replayStep() {
+        guard mode == .replay, !replayFinished else { replayPlaying = false; return }
+        let cmd = replayCommands[replayIndex]
+        do {
+            let events = try GameEngine.apply(cmd, to: &state)
+            scene.play(events: events)
+            summarise(events)
+            replayIndex += 1
+        } catch {
+            // The recording no longer fits the rules (it was made by an older version of the game).
+            replayError = "The replay stops here: this battle was recorded by an earlier version of the game."
+            replayPlaying = false
+        }
+        refresh()
+    }
+
+    func toggleReplay() {
+        guard mode == .replay else { return }
+        replayPlaying.toggle()
+        guard replayPlaying else { return }
+        Task { @MainActor in
+            while self.replayPlaying && !self.replayFinished {
+                self.replayStep()
+                let pause = max(0.35, self.scene.busyRemaining + (self.animationSpeed > 0 ? 0.35 / self.animationSpeed : 0.05))
+                try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            }
+            self.replayPlaying = false
+        }
     }
 
     /// The scenario's own year decides the ground; battles without a date use the players' choice.
@@ -188,11 +250,11 @@ final class GameViewModel: ObservableObject {
         mode == .vsAI && state.activeSide == humanSide && state.choosingSide != humanSide && state.winner == nil
     }
     var isHumanTurn: Bool {
-        !isAITurn && state.winner == nil && !introPlaying && !awaitingEnemyReaction && state.phase != .setup
+        mode != .replay && !isAITurn && state.winner == nil && !introPlaying && !awaitingEnemyReaction && state.phase != .setup
     }
     /// Bombers the player at the screen must place during set-up.
     var bomberPlacement: BomberPlacement? {
-        guard state.phase == .setup, let b = state.pendingBombers.first, !introPlaying else { return nil }
+        guard mode != .replay, state.phase == .setup, let b = state.pendingBombers.first, !introPlaying else { return nil }
         return (mode == .hotseat || b.side == humanSide) ? b : nil
     }
     /// The figure the player has picked to place next, when the scenario offers a choice.
@@ -215,7 +277,7 @@ final class GameViewModel: ObservableObject {
     func sideName(_ side: Side) -> String { state.sideName(side) }
     /// A reaction window the human must answer (often during the enemy's turn).
     var reactionOffer: PendingReaction? {
-        guard let r = state.pendingReaction, !introPlaying else { return nil }
+        guard mode != .replay, let r = state.pendingReaction, !introPlaying else { return nil }
         if mode == .vsAI { return r.side == humanSide ? r : nil }
         return r
     }
@@ -233,7 +295,7 @@ final class GameViewModel: ObservableObject {
     }
     /// A choice the player at the screen must make (Espionage, Mata Hari Spy, Short Supply).
     var choicePrompt: PendingChoice? {
-        guard let c = state.pendingChoice, !introPlaying, !handHidden else { return nil }
+        guard mode != .replay, let c = state.pendingChoice, !introPlaying, !handHidden else { return nil }
         return (mode == .hotseat || c.side == humanSide) ? c : nil
     }
     /// Espionage: the sampled enemy combat cards. Mata Hari: the sampled enemy command cards.
@@ -653,6 +715,7 @@ final class GameViewModel: ObservableObject {
     }
 
     func hexClicked(_ c: HexCoord) {
+        guard mode != .replay else { return }
         // Set-up: click infantry to give them Bombers.
         if let b = bomberPlacement {
             let type = specialistToPlace(b)
@@ -740,26 +803,34 @@ final class GameViewModel: ObservableObject {
         refresh()
     }
 
+    /// The battle as it stands, with everything needed to carry it on or replay it.
+    var saveFile: SaveFile {
+        SaveFile(title: "\(scenario.name), turn \(state.turn)", savedAt: Date(), scenario: scenario, state: state,
+                 humanSide: humanSide, hotseat: mode == .hotseat, difficulty: difficulty)
+    }
+
+    /// The autosave, written at the end of every turn.
     func save() {
+        guard mode != .replay else { return }
         do {
-            let url = Self.saveURL
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try SaveGame.encode(state).write(to: url, options: .atomic)
-            UserDefaults.standard.set(humanSide.rawValue, forKey: "game.humanSide")
+            try SaveStore.write(saveFile, to: SaveStore.autosaveURL)
         } catch {
             message = "Autosave failed: \(error.localizedDescription)"
         }
     }
 
-    static var saveURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("TheGreatWar/autosave.json")
+    /// A save of the player's own, kept until they delete it.
+    func saveAs() {
+        guard mode != .replay else { return }
+        do {
+            try SaveStore.write(saveFile, to: SaveStore.newSlotURL(for: saveFile))
+            message = "Battle saved. Find it under Saved Battles on the main menu."
+        } catch {
+            message = "Save failed: \(error.localizedDescription)"
+        }
     }
 
-    static func loadAutosave() -> GameState? {
-        guard let d = try? Data(contentsOf: saveURL) else { return nil }
-        return try? SaveGame.decode(d)
-    }
+    static func loadAutosave() -> SaveFile? { SaveStore.read(SaveStore.autosaveURL) }
 
     // MARK: Engine bridge
 
@@ -769,7 +840,7 @@ final class GameViewModel: ObservableObject {
     private var keptRetreat: RetreatChoice?
     /// A unit of the player's has just retreated and could have gone to the other hex behind it.
     var retreatOffer: RetreatChoice? {
-        guard let c = state.retreatChoice, c != keptRetreat, state.winner == nil, let u = state.unit(c.unitID),
+        guard mode != .replay, let c = state.retreatChoice, c != keptRetreat, state.winner == nil, let u = state.unit(c.unitID),
               mode != .vsAI || u.side == humanSide else { return nil }
         return c
     }
@@ -837,7 +908,7 @@ final class GameViewModel: ObservableObject {
             let pause = max(0.3, self.scene.busyRemaining + (self.animationSpeed > 0 ? 0.4 / self.animationSpeed : 0))
             try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
             guard self.awaitingEnemyReaction else { return }
-            let cmd = SimpleAI.reaction(in: self.state)
+            let cmd = self.difficulty.weights.reacts ? SimpleAI.reaction(in: self.state) : Command.declineReaction
             do {
                 let events = try GameEngine.apply(cmd, to: &self.state)
                 self.scene.play(events: events)
@@ -1064,7 +1135,8 @@ final class GameViewModel: ObservableObject {
                 if self.retreatOffer != nil { self.keepRetreat() }
                 self.undoState = nil
                 let snapshot = self.state
-                let cmd = await Task.detached(priority: .userInitiated) { SimpleAI.nextCommand(in: snapshot) }.value
+                let level = self.difficulty
+                let cmd = await Task.detached(priority: .userInitiated) { SimpleAI.nextCommand(in: snapshot, difficulty: level) }.value
                 // Let the player watch dice land and casualties fall before the next order.
                 let base = self.animationSpeed <= 0 ? 0.05 : 0.45 / self.animationSpeed
                 let pause = max(base, self.scene.busyRemaining + (self.animationSpeed > 0 ? 0.9 / self.animationSpeed : 0))

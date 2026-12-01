@@ -120,6 +120,7 @@ struct BattleView: View {
                     if let b = vm.cardBanner { cardBannerView(b) }
                     if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }
                     if let r = vm.reactionOffer { VStack { Spacer(); reactionPrompt(r) } }
+                    if vm.mode == .replay { VStack { Spacer(); replayBar } }
                     if vm.retreatOffer != nil && vm.reactionOffer == nil { VStack { retreatPrompt; Spacer() } }
                     if vm.canUndoMove && vm.advanceOffer == nil {
                         VStack { Spacer(); HStack { undoButton; Spacer() } }
@@ -258,7 +259,8 @@ struct BattleView: View {
                 Button("Zoom in (+)") { vm.scene.zoomStep(closer: true) }
                 Button("Zoom out (−)") { vm.scene.zoomStep(closer: false) }
                 Button("Fit whole battlefield (0)") { vm.scene.resetCamera() }
-                Button("Open card pictures folder…") { CardArt.shared.revealFolder() }
+                Button("Save battle") { vm.saveAs() }
+                    .disabled(vm.mode == .replay)
                 Divider()
                 Button("Battle log…") { showLog = true }
                 Button("Save & exit to menu") { vm.save(); onExit() }
@@ -865,6 +867,38 @@ struct BattleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+
+    /// Controls for watching a saved battle again.
+    private var replayBar: some View {
+        VStack(spacing: 6) {
+            if let problem = vm.replayError {
+                Text(problem).font(Palette.body(12)).foregroundStyle(Palette.text)
+            }
+            HStack(spacing: 14) {
+                Text("REPLAY").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                Text("Move \(vm.replayIndex) of \(vm.replayTotal)").font(Palette.body(12)).foregroundStyle(Palette.text)
+                    .monospacedDigit().frame(minWidth: 120, alignment: .leading)
+                Button { vm.toggleReplay() } label: {
+                    Label(vm.replayPlaying ? "Pause" : "Play", systemImage: vm.replayPlaying ? "pause.fill" : "play.fill")
+                }
+                .keyboardShortcut(.space, modifiers: [])
+                .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+                .disabled(vm.replayFinished)
+                Button { vm.replayStep() } label: { Label("Step", systemImage: "forward.frame.fill") }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    .disabled(vm.replayPlaying || vm.replayFinished)
+                Picker("", selection: $vm.animationSpeed) {
+                    Text("Normal").tag(1.0); Text("Fast").tag(3.0); Text("No animation").tag(0.0)
+                }
+                .labelsHidden().frame(width: 140)
+                Button("Leave") { onExit() }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.82)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1))
+        .padding(.bottom, 18)
     }
 
     /// Shown to the owner of a unit that has just retreated and had two hexes to choose from.

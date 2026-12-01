@@ -12,13 +12,24 @@ public enum SimpleAI {
         public var push = 0.25       // reward per hex closer to the nearest enemy
         public var minAttack = 0.15  // ignore attacks worth less than this
         public var minMove = 0.2     // ignore moves worth less than this
+        public var focus = 0.0       // extra value for firing at a unit that is already weakened
+        public var objective = 1.0   // how much objective hexes count
+        public var usesCombatCards = true
+        public var reacts = true     // answers the opponent's plays with combat cards
+        public var crossFires = true
+        public var cardNoise = 0     // chance in 100 of playing a command card other than the best
         public init() {}
+    }
+
+    /// The next command at a given level of play.
+    public static func nextCommand(in s: GameState, difficulty: AIDifficulty) -> Command? {
+        nextCommand(in: s, weights: difficulty.weights)
     }
 
     public static func nextCommand(in s: GameState, weights w: Weights = Weights()) -> Command? {
         guard s.winner == nil else { return nil }
         if s.phase == .setup { return placeBomber(in: s) }
-        if s.pendingReaction != nil { return reaction(in: s) }
+        if s.pendingReaction != nil { return w.reacts ? reaction(in: s) : .declineReaction }
         if let c = s.pendingChoice { return choice(c, in: s) }
         let me = s.activeSide
         if !s.pendingReconDraw.isEmpty { return reconChoice(in: s) }
@@ -28,7 +39,7 @@ public enum SimpleAI {
         if let pa = s.pendingAdvance, let u = s.unit(pa.unitID), u.side == me {
             guard shouldAdvance(pa, unit: u, in: s) else { return .holdGround }
             // Battle Fury: worth it when an enemy will be adjacent after the advance.
-            if pa.battleFury,
+            if pa.battleFury, w.usesCombatCards,
                let fury = s.combatHand(me).first(where: { $0.effect == .battleFury && $0.hqCost <= s.hqCount(me) && GameEngine.ownSlotOpen($0, in: s) }),
                s.units.contains(where: { $0.side != me && $0.position.distance(to: pa.to) == 1 }) {
                 return .advanceWithFury(unitID: u.id, cardID: fury.id)
@@ -36,10 +47,10 @@ public enum SimpleAI {
             return .advance(unitID: u.id)
         }
 
-        if s.phase == .playCard { return chooseCommandCard(in: s) }
+        if s.phase == .playCard { return chooseCommandCard(in: s, noise: w.cardNoise) }
         guard !enemies.isEmpty else { return endTurnCommand(in: s) }
 
-        if GameEngine.canPlayWithCommand(in: s), let c = combatCardChoice(in: s, enemies: enemies) { return c }
+        if w.usesCombatCards, GameEngine.canPlayWithCommand(in: s), let c = combatCardChoice(in: s, enemies: enemies) { return c }
 
         // Advance Over the Top: take the bonus hexes if they help.
         if let x = s.pendingExtraMove, let u = s.unit(x.unitID), u.side == me, let m = bestExtraMove(u, in: s, w) { return m }
@@ -76,7 +87,9 @@ public enum SimpleAI {
             let baseExposure = exposure(of: u, at: u.position, in: s)
             let (fireHere, target) = bestAttack(for: u, at: u.position, movedCost: nil, in: s)
             if let target, fireHere > w.minAttack {
-                consider(fireHere, .attack(unitID: u.id, targetID: target))
+                // A unit already hurt is nearer to giving up its medal.
+                let hurt = s.unit(target).map { Double(max(0, $0.fullStrength - $0.strength)) / Double(max(1, $0.fullStrength)) } ?? 0
+                consider(fireHere + w.focus * hurt, .attack(unitID: u.id, targetID: target))
             }
             // A tank moves a hex at a time, so it may still have a step left after its first.
             guard s.moved[u.id] == nil || (u.kind == .tank && !s.battleStarted), !s.attacked.contains(u.id) else { continue }
@@ -95,7 +108,7 @@ public enum SimpleAI {
                     v = advance * 1.5 - w.risk * (exp - baseExposure) - (fireHere > w.minAttack ? fireHere : 0)
                 }
                 v += Double(s.map.rules(at: hex).ignoreSoldiersRanged) * 0.1
-                v += objectiveValue(of: u, at: hex, in: s) - objectiveValue(of: u, at: u.position, in: s)
+                v += w.objective * (objectiveValue(of: u, at: hex, in: s) - objectiveValue(of: u, at: u.position, in: s))
                 if u.kind == .tank {
                     // Each bog die is a 1-in-6 chance of losing the tank's mobility.
                     v -= 0.3 * Double(GameEngine.tankBogDice(step: cost, entering: hex, takingGround: false, side: me, in: s))
@@ -107,15 +120,15 @@ public enum SimpleAI {
         // The reserve artillery always fires before any unit battles.
         if s.attacked.isEmpty, let a = artilleryChoice(in: s) { return a }
         // Wire Cutters: free the ordered infantry standing in wire before they fight.
-        if let wc = s.combatHand(me).first(where: { $0.effect == .wireCutters }),
+        if w.usesCombatCards, let wc = s.combatHand(me).first(where: { $0.effect == .wireCutters }),
            GameEngine.ownTurnBlocker(wc, in: s) == nil,
            GameEngine.wireCutterUnits(in: s).contains(where: { !s.attacked.contains($0.id) }) {
             return .playCombatCard(cardID: wc.id, targetID: nil)
         }
         // Machine Gun Cross Fire: one combined roll when that beats the guns firing separately
         // (it usually does against cover, where each separate attack would lose a Flag or a Soldier).
-        if let cf = crossFireChoice(in: s), cf.value > w.minAttack { return cf.command }
-        if let b = best?.command { return withAttackCard(b, in: s) }
+        if w.crossFires, let cf = crossFireChoice(in: s), cf.value > w.minAttack { return cf.command }
+        if let b = best?.command { return w.usesCombatCards ? withAttackCard(b, in: s) : b }
         // Nothing to shoot at: clear wire.
         for u in s.units where u.side == me {
             if GameEngine.canClearWire(u.id, in: s) { return .clearWire(unitID: u.id) }
@@ -131,14 +144,22 @@ public enum SimpleAI {
 
     // MARK: Command cards
 
-    static func chooseCommandCard(in s: GameState) -> Command? {
+    /// `noise` is the chance in 100 of playing some other legal card. The "dice" for that are the
+    /// turn and move counts, never the game's random numbers, so a replay stays in step.
+    static func chooseCommandCard(in s: GameState, noise: Int = 0) -> Command? {
         let me = s.activeSide
         let enemies = s.units.filter { $0.side != me }
         var best: (Double, Command)?
+        var all: [Command] = []
         for c in s.hand(me) where GameEngine.commandCardBlocker(c, side: me, in: s) == nil {
             let (v, o) = cardValue(c, s, me, enemies)
             let cmd: Command = o == CardPlayOptions() ? .playCard(c.id) : .playCardWith(c.id, o)
+            all.append(cmd)
             if best == nil || v > best!.0 { best = (v, cmd) }
+        }
+        if noise > 0, all.count > 1 {
+            let pick = abs(s.turn &* 7919 &+ s.history.count &* 104729)
+            if pick % 100 < noise { return all[(pick / 100) % all.count] }
         }
         if let b = best { return b.1 }
         return s.hand(me).first.map { Command.playCard($0.id) }

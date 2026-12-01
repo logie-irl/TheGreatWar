@@ -1,0 +1,51 @@
+import XCTest
+@testable import GameCore
+
+final class SkirmishAndDifficultyTests: XCTestCase {
+    func testSkirmishIsTheSameForTheSameSeed() {
+        var o = SkirmishOptions()
+        o.ground = .village
+        o.tanks = true
+        o.year = 1918
+        let a = Skirmish.make(o, seed: 42), b = Skirmish.make(o, seed: 42), c = Skirmish.make(o, seed: 43)
+        XCTAssertEqual(a.rows, b.rows)
+        XCTAssertEqual(a.units.count, b.units.count)
+        XCTAssertNotEqual(a.rows, c.rows)
+        XCTAssertEqual(a.rows.count, 11)
+        XCTAssertTrue(a.rows.allSatisfy { $0.count == 12 })
+    }
+
+    func testEverySkirmishPlaysAtEveryLevel() {
+        for (i, ground) in SkirmishOptions.Ground.allCases.enumerated() {
+            for size in SkirmishOptions.Size.allCases {
+                var o = SkirmishOptions()
+                o.ground = ground
+                o.size = size
+                o.year = 1914 + (i + size.units) % 5
+                o.tanks = true
+                o.french = i % 2 == 1
+                let sc = Skirmish.make(o, seed: UInt64(100 + i))
+                XCTAssertEqual(sc.units.filter { $0.side == .british }.count, size.units, sc.name)
+                XCTAssertEqual(sc.units.filter { $0.side == .german }.count, size.units, sc.name)
+                XCTAssertEqual(Set(sc.units.map { HexCoord($0.col, $0.row) }).count, sc.units.count, "no two units share a hex")
+                var s = GameEngine.newGame(scenario: sc, seed: 7)
+                let level = AIDifficulty.allCases[(i + size.units) % AIDifficulty.allCases.count]
+                var steps = 0
+                // Every command the computer proposes must be legal; a cautious level may not finish in the time allowed.
+                while s.winner == nil && steps < 2500 {
+                    guard let cmd = SimpleAI.nextCommand(in: s, difficulty: level) else { break }
+                    XCTAssertNoThrow(try GameEngine.apply(cmd, to: &s), "\(sc.name) at \(level.displayName): \(cmd)")
+                    steps += 1
+                }
+            }
+        }
+    }
+
+    func testLevelsDifferInJudgementOnly() {
+        XCTAssertFalse(AIDifficulty.recruit.weights.usesCombatCards)
+        XCTAssertFalse(AIDifficulty.veteran.weights.reacts)
+        XCTAssertTrue(AIDifficulty.commander.weights.reacts)
+        XCTAssertGreaterThan(AIDifficulty.fieldMarshal.weights.focus, 0)
+        XCTAssertEqual(AIDifficulty.allCases.count, 4)
+    }
+}
