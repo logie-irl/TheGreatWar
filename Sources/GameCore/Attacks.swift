@@ -257,8 +257,8 @@ extension GameEngine {
             e.append(.wireRemoved(hex: p.target))
         }
         if o.hq > 0 && !(side == s.activeSide && s.orderPlan.noHQFromRolls) {
-            s.hq[side, default: 0] += o.hq
-            e.append(.hqGained(side: side, amount: o.hq))
+            let got = gainHQ(side, o.hq, &s)
+            if got > 0 { e.append(.hqGained(side: side, amount: got)) }
         }
         if s.unit(p.targetID)?.kind == .tank {
             resolveAgainstTank(p.targetID, faces: faces, deadlyHits: p.deadlyHits, ignoreFlags: p.ignoreFlags,

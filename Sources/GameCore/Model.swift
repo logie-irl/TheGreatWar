@@ -116,6 +116,12 @@ public extension UnitKind {
     }
 }
 
+/// A unit has just retreated and had two hexes to choose from: its owner may still take the other.
+public struct RetreatChoice: Codable, Sendable, Equatable {
+    public let unitID: Int
+    public let to: HexCoord
+}
+
 /// An offer to advance into a hex vacated by a successful close combat.
 public struct PendingAdvance: Codable, Sendable, Equatable {
     public let unitID: Int
@@ -243,6 +249,7 @@ public enum Command: Codable, Sendable, Equatable {
     case placeSpecialist(unitID: Int, type: Specialist)               // scenario set-up: additional special personnel
     case advance(unitID: Int)      // accept Gaining Ground
     case holdGround                // decline Gaining Ground
+    case switchRetreat             // the owner of a unit that just retreated takes the other retreat hex instead
     case endTurn
 }
 

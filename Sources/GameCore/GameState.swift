@@ -81,6 +81,8 @@ public struct GameState: Codable, Sendable {
     public var officerFury: Set<Int>? = nil
     /// Tanks Expansion: concealed tanks have shown themselves by battling (optional so older saves load).
     public var tanksRevealed: Bool? = nil
+    /// The other hex the unit that retreated last could have gone to (cleared by the next command).
+    public var retreatChoice: RetreatChoice? = nil
     /// French Army: units a Spotter has ranged, with the hex each stood on (the mark goes when the unit leaves it).
     public var rangeMarks: [Int: HexCoord]? = nil
 

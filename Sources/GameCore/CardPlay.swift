@@ -109,8 +109,8 @@ extension GameEngine {
                 plan.allowances.append(OrderAllowance(label: "\(flags) of your choice", count: flags, battlefieldOnly: true))
             }
             if hq > 0 {
-                s.hq[side, default: 0] += hq
-                e.append(.hqGained(side: side, amount: hq))
+                let got = gainHQ(side, hq, &s)
+                if got > 0 { e.append(.hqGained(side: side, amount: got)) }
             }
             plan.bonusDice = 1
             // Both decks are shuffled with their own discards; cards in hand stay there.
@@ -492,7 +492,7 @@ extension GameEngine {
             let card = try combatCardInHand(turnIn, side: side, in: s)
             s.combatHands[side] = s.combatHand(side).filter { $0.id != card.id }
             s.combatDiscard.append(card)
-            s.hq[side, default: 0] += 1
+            _ = gainHQ(side, 1, &s)
             e.append(.cardTurnedIn(side: side))
         }
         if c.takeHQ {
@@ -505,8 +505,8 @@ extension GameEngine {
                 markOwnPlay(card, &s)
                 amount = 4
             }
-            s.hq[side, default: 0] += amount
-            e.append(.hqTaken(side: side, amount: amount))
+            let got = gainHQ(side, amount, &s)
+            e.append(.hqTaken(side: side, amount: got))
         } else {
             guard s.combatHand(side).count < s.rules.combatHandLimit else { throw RuleError.handFull }
             if drawCombatCard(for: side, &s) { e.append(.combatCardDrawn(side: side)) }

@@ -763,9 +763,58 @@ final class GameViewModel: ObservableObject {
 
     // MARK: Engine bridge
 
+    // MARK: Retreat choice and undo
+
+    /// The retreat the player already said to leave as it is.
+    private var keptRetreat: RetreatChoice?
+    /// A unit of the player's has just retreated and could have gone to the other hex behind it.
+    var retreatOffer: RetreatChoice? {
+        guard let c = state.retreatChoice, c != keptRetreat, state.winner == nil, let u = state.unit(c.unitID),
+              mode != .vsAI || u.side == humanSide else { return nil }
+        return c
+    }
+
+    func switchRetreat() {
+        guard retreatOffer != nil else { return }
+        do {
+            let events = try GameEngine.apply(.switchRetreat, to: &state)
+            scene.play(events: events)
+            summarise(events)
+        } catch {
+            message = error.localizedDescription
+        }
+        refresh()
+    }
+
+    func keepRetreat() {
+        keptRetreat = state.retreatChoice
+        refresh()
+    }
+
+    /// The position before the player's last move, kept only while nothing has been rolled or revealed since.
+    private var undoState: GameState?
+    var canUndoMove: Bool { undoState != nil && isHumanTurn && !handHidden && state.winner == nil }
+
+    func undoMove() {
+        guard canUndoMove, let before = undoState else { return }
+        undoState = nil
+        state = before
+        selectedUnitID = nil
+        message = "Move taken back."
+        refresh()
+    }
+
     private func send(_ cmd: Command) {
         do {
+            let before = state
             let events = try GameEngine.apply(cmd, to: &state)
+            // A plain move can be taken back until dice are rolled or the enemy is offered an answer.
+            if case .move = cmd, state.rng.state == before.rng.state, state.pendingReaction == nil,
+               state.pendingAdvance == nil, state.pendingExtraMove == nil, before.pendingExtraMove == nil {
+                undoState = before
+            } else {
+                undoState = nil
+            }
             scene.play(events: events)
             summarise(events)
             message = ""
@@ -1006,6 +1055,14 @@ final class GameViewModel: ObservableObject {
         aiThinking = true
         Task { @MainActor in
             while self.isAITurn {
+                // Give the player a moment to choose the other retreat hex before the enemy carries on.
+                var waited = 0.0
+                while self.retreatOffer != nil && waited < 12 {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    waited += 0.2
+                }
+                if self.retreatOffer != nil { self.keepRetreat() }
+                self.undoState = nil
                 let snapshot = self.state
                 let cmd = await Task.detached(priority: .userInitiated) { SimpleAI.nextCommand(in: snapshot) }.value
                 // Let the player watch dice land and casualties fall before the next order.

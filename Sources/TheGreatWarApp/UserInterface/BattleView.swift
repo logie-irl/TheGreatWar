@@ -120,6 +120,10 @@ struct BattleView: View {
                     if let b = vm.cardBanner { cardBannerView(b) }
                     if let pa = vm.advanceOffer { VStack { Spacer(); advancePrompt(pa) } }
                     if let r = vm.reactionOffer { VStack { Spacer(); reactionPrompt(r) } }
+                    if vm.retreatOffer != nil && vm.reactionOffer == nil { VStack { retreatPrompt; Spacer() } }
+                    if vm.canUndoMove && vm.advanceOffer == nil {
+                        VStack { Spacer(); HStack { undoButton; Spacer() } }
+                    }
                     if let b = vm.bomberPlacement { VStack { bomberPrompt(b); Spacer() } }
                     if !vm.reconChoice.isEmpty { reconOverlay }
                     if let c = vm.pendingPlayCard { playOptionsOverlay(c) }
@@ -854,6 +858,31 @@ struct BattleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+
+    /// Shown to the owner of a unit that has just retreated and had two hexes to choose from.
+    private var retreatPrompt: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("RETREAT").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                Text("Your unit fell back. It could have taken the other hex behind it.")
+                    .font(Palette.body(12)).foregroundStyle(Palette.text)
+            }
+            Button("Take the other hex") { vm.switchRetreat() }
+                .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            Button("Stay here") { vm.keepRetreat() }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.78)))
+        .padding(.top, 58)
+    }
+
+    private var undoButton: some View {
+        Button { vm.undoMove() } label: { Label("Take back move", systemImage: "arrow.uturn.backward") }
+            .keyboardShortcut("z", modifiers: [.command])
+            .buttonStyle(.borderedProminent).tint(Color(red: 0.30, green: 0.30, blue: 0.26))
+            .help("Take back the last move (⌘Z). Only until dice are rolled or another order is given.")
+            .padding(.leading, 320).padding(.bottom, 14)
     }
 
     private func advancePrompt(_ pa: PendingAdvance) -> some View {

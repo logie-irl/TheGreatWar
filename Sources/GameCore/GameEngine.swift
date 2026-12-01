@@ -611,7 +611,12 @@ public enum GameEngine {
     public static func apply(_ command: Command, to s: inout GameState) throws -> [GameEvent] {
         guard s.winner == nil else { throw RuleError.gameOver }
         var events: [GameEvent] = []
-        try dispatch(command, &s, &events)
+        if case .switchRetreat = command {
+            try switchRetreat(&s, &events)
+        } else {
+            s.retreatChoice = nil
+            try dispatch(command, &s, &events)
+        }
         if s.winner == nil { updateObjectives(&s, &events) }
         s.history.append(command)
         s.log.append(contentsOf: events.map(\.description))
@@ -706,6 +711,9 @@ public enum GameEngine {
 
         case .ditchTank(let uid):
             try ditchTank(uid, &s, &events)
+
+        case .switchRetreat:
+            break       // handled in `apply`, ahead of the checks above
 
         case .fortify(let uid, let hex):
             try fortify(uid, hex, &s, &events)
@@ -947,7 +955,34 @@ public enum GameEngine {
 
     /// Each flag that is not ignored: retreat one hex towards the unit's own baseline (never sideways;
     /// terrain does not stop a retreat). Each hex that cannot be taken costs one figure.
+    /// HQ tokens in the box: both sides draw from one pool, and an empty pool gives nothing.
+    public static let hqPool = 30
+
+    /// Take HQ tokens from the common pool; returns how many there were to take.
+    @discardableResult
+    static func gainHQ(_ side: Side, _ wanted: Int, _ s: inout GameState) -> Int {
+        let left = max(0, hqPool - s.hqCount(.british) - s.hqCount(.german))
+        let got = max(0, min(wanted, left))
+        s.hq[side, default: 0] += got
+        return got
+    }
+
+    /// The owner of the unit that has just retreated moves it to the other hex it could have taken.
+    static func switchRetreat(_ s: inout GameState, _ e: inout [GameEvent]) throws {
+        guard let c = s.retreatChoice, let i = s.units.firstIndex(where: { $0.id == c.unitID }),
+              s.map.contains(c.to), s.unit(at: c.to) == nil else { throw RuleError.illegalMove }
+        let from = s.units[i].position
+        s.units[i].position = c.to
+        s.retreatChoice = nil
+        e.append(.unitRetreated(id: c.unitID, from: from, to: c.to))
+    }
+
     static func applyRetreats(_ id: Int, flags: Int, by side: Side, _ s: inout GameState, _ e: inout [GameEvent]) {
+        var other: HexCoord? = nil
+        defer {
+            // Only the last step can be swapped: an earlier one decides where the later ones go.
+            if let other, s.unit(id) != nil { s.retreatChoice = RetreatChoice(unitID: id, to: other) }
+        }
         for _ in 0..<max(0, flags) {
             guard let t = s.unit(id) else { return }
             let step = t.side.retreatRowStep
@@ -960,7 +995,9 @@ public enum GameEngine {
             }) {
                 if let i = s.units.firstIndex(where: { $0.id == t.id }) { s.units[i].position = dest }
                 e.append(.unitRetreated(id: t.id, from: t.position, to: dest))
+                other = options.first { $0 != dest }
             } else {
+                other = nil
                 e.append(.retreatBlocked(id: t.id))
                 if inflict(t.id, 1, by: side, &s, &e) { return }
             }

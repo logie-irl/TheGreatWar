@@ -104,8 +104,8 @@ extension GameEngine {
         if s.holdAtAllCosts == v.side { ignoreF = 99 }
         let o = Dice.score(faces, close: onTarget || box, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF)
         if o.hq > 0 && !(side == s.activeSide && s.orderPlan.noHQFromRolls) {
-            s.hq[side, default: 0] += o.hq
-            e.append(.hqGained(side: side, amount: o.hq))
+            let got = gainHQ(side, o.hq, &s)
+            if got > 0 { e.append(.hqGained(side: side, amount: got)) }
         }
         if v.kind == .tank {
             // Artillery adds a confirmation die. ⚠ The three-of-a-kind override of the tank's free Flag is not modelled.

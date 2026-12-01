@@ -36,8 +36,9 @@ Legend: ✅ matches the rulebook · ⚠ implemented, but uncertain or simplified
 |---|---|
 | Faces: 2 Soldier, Burst, HQ, Flag, Deadly | ✅ |
 | Ranged: Soldier and Burst hit; close combat also Deadly | ✅ |
-| HQ symbol: +1 HQ when targeting a unit (not wire) | ✅ ⚠ The common HQ pool limit is not modelled |
-| Flags retreat 1 hex each toward the own baseline, never sideways; blocked = 1 figure lost | ✅ ⚠ The owner should choose between the two retreat hexes; chosen automatically (best cover) |
+| HQ symbol: +1 HQ when targeting a unit (not wire) | ✅ |
+| Common HQ pool: 30 tokens shared by both sides; nothing is gained from an empty pool | ✅ 2026-12-01 (`GameEngine.hqPool`, from the owner's box contents) |
+| Flags retreat 1 hex each toward the own baseline, never sideways; blocked = 1 figure lost | ✅ The unit falls back to the hex with the better cover; when two were open its owner may then take the other (`RetreatChoice`, `.switchRetreat`), until the next command. ⚠ With two or more flags only the last step can be swapped |
 | Bolster morale: terrain lets a unit ignore flags | ✅ (always applied; the rule allows accepting a flag voluntarily) |
 | Gaining Ground after a successful close combat (not MG/mortar, not after moving into stop terrain) | ✅ |
 | Bonus close combat only with the **Battle Fury** combat card | ✅ Fixed 2026-11-30: it used to be automatic |
@@ -137,4 +138,4 @@ Scenarios 19 to 40 (Tanks) and 41 to 58 (French Army) are transcribed the same w
 - ⚠ Schneider and Saint-Chamond tanks use the Mark IV male's figures: the French Army rulebook prints none.
 - Engineer, Spotter and Forward Observer abilities are in (see the French Army plan); ⚠ bridge repair is not.
 
-What still keeps the scenarios from matching the box exactly: the Three on a Match cost and the player choosing retreat hexes.
+What still keeps the scenarios from matching the box exactly: the Three on a Match cost.
