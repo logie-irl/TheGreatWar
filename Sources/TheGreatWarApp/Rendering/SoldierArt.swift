@@ -145,14 +145,60 @@ enum SoldierArt {
             }
             n.addChild(stroke(CGPoint(x: -1.4, y: -2.9), CGPoint(x: 1.4, y: -2.9), SKColor(red: 0.35, green: 0.22, blue: 0.12, alpha: 1), width: 0.9))
         }
+        n.addChild(headgear(side, front: front))
+        return n
+    }
+
+    // MARK: Headgear (follows the year of the battle)
+
+    /// What each army actually wore on its head in a given year of the war.
+    enum Headgear: Equatable {
+        case serviceCap      // British stiff peaked cap, 1914-15
+        case brodie          // British steel helmet, general issue from 1916
+        case pickelhaube     // German spiked leather helmet under its cloth cover, 1914-15
+        case stahlhelm       // German M1916 steel helmet
+
+        var name: String {
+            switch self {
+            case .serviceCap: return "service dress cap"
+            case .brodie: return "Brodie steel helmet"
+            case .pickelhaube: return "Pickelhaube with field cover"
+            case .stahlhelm: return "Stahlhelm M1916"
+            }
+        }
+    }
+
+    /// Steel helmets reached the line in numbers during 1916: the Brodie after first issues
+    /// in late 1915, the Stahlhelm from Verdun onwards. Before that both armies wore cloth and leather.
+    static func headgear(for side: Side, year: Int) -> Headgear {
         switch side {
-        case .british:
-            // Brodie helmet: wide shallow brim with a low dome.
+        case .british: return year >= 1916 ? .brodie : .serviceCap
+        case .german: return year >= 1916 ? .stahlhelm : .pickelhaube
+        }
+    }
+
+    /// The headgear alone, drawn around a head centred on the origin.
+    static func headgear(_ side: Side, front: Bool, year: Int = Palette.groundYear) -> SKNode {
+        let u = uniform(side)
+        let n = SKNode()
+        switch headgear(for: side, year: year) {
+        case .brodie:
+            // Wide shallow brim with a low dome.
             n.addChild(ellipse(CGRect(x: -6.6, y: 0.4, width: 13.2, height: 4.6), u.helmet))
             n.addChild(ellipse(CGRect(x: -3.6, y: 1.6, width: 7.2, height: 4.6), u.helmet))
             n.addChild(stroke(CGPoint(x: -2.4, y: 4.6), CGPoint(x: 1.6, y: 5.4), SKColor(white: 1, alpha: 0.25), width: 0.8))
-        case .german:
-            // Stahlhelm: rounded crown with flared skirt over the ears.
+        case .serviceCap:
+            // Khaki cloth cap: flat crown wider than the band, brown leather peak, brass badge.
+            let cloth = SKColor(red: 0.56, green: 0.49, blue: 0.30, alpha: 1)
+            let band = SKColor(red: 0.47, green: 0.41, blue: 0.25, alpha: 1)
+            n.addChild(ellipse(CGRect(x: -5.6, y: 1.8, width: 11.2, height: 4.6), cloth))
+            n.addChild(rect(CGRect(x: -4.3, y: 0.3, width: 8.6, height: 2.4), band, corner: 0.9))
+            if front {
+                n.addChild(ellipse(CGRect(x: -3.9, y: -0.9, width: 7.8, height: 1.9), u.boots, line: 0.6))
+                n.addChild(ellipse(CGRect(x: -0.9, y: 1.9, width: 1.8, height: 1.8), brass, line: 0.4))
+            }
+        case .stahlhelm:
+            // Rounded crown with a flared skirt over the ears.
             let p = CGMutablePath()
             p.move(to: CGPoint(x: -6, y: -1.2))
             p.addLine(to: CGPoint(x: -4.6, y: 0.6))
@@ -163,6 +209,26 @@ enum SoldierArt {
             p.closeSubpath()
             n.addChild(shape(p, u.helmet))
             n.addChild(stroke(CGPoint(x: -2.4, y: 4.4), CGPoint(x: 1.2, y: 5.2), SKColor(white: 1, alpha: 0.22), width: 0.8))
+        case .pickelhaube:
+            // Leather helmet hidden under the reed-green field cover, spike and all.
+            let cover = SKColor(red: 0.50, green: 0.51, blue: 0.39, alpha: 1)
+            let spike = CGMutablePath()
+            spike.move(to: CGPoint(x: -1.1, y: 5.2))
+            spike.addLine(to: CGPoint(x: 0, y: 9.6))
+            spike.addLine(to: CGPoint(x: 1.1, y: 5.2))
+            spike.closeSubpath()
+            n.addChild(shape(spike, cover, line: 0.7))
+            n.addChild(ellipse(CGRect(x: -5.5, y: -0.5, width: 11, height: 2.4), cover))      // visor and neck guard
+            let dome = CGMutablePath()
+            dome.move(to: CGPoint(x: -4.5, y: 0.5))
+            dome.addCurve(to: CGPoint(x: 4.5, y: 0.5), control1: CGPoint(x: -4.6, y: 7.6), control2: CGPoint(x: 4.6, y: 7.6))
+            dome.closeSubpath()
+            n.addChild(shape(dome, cover))
+            if front {
+                // Regimental number stencilled on the cover.
+                n.addChild(stroke(CGPoint(x: -0.9, y: 2.6), CGPoint(x: 0.9, y: 2.6), SKColor(red: 0.50, green: 0.14, blue: 0.10, alpha: 1), width: 1.0))
+            }
+            n.addChild(stroke(CGPoint(x: -2.2, y: 4.0), CGPoint(x: 0.8, y: 4.8), SKColor(white: 1, alpha: 0.16), width: 0.8))
         }
         return n
     }

@@ -287,9 +287,7 @@ enum BloodArt {
 
     /// A helmet left lying where a unit was destroyed.
     static func droppedHelmet(_ side: Side, at p: CGPoint, in layer: SKNode) {
-        let h = SoldierArt.head(side, front: false, y: 0)
-        // Keep only the helmet (drop the head shape, which is the first child).
-        h.children.first?.removeFromParent()
+        let h = SoldierArt.headgear(side, front: false)
         h.position = CGPoint(x: p.x + .random(in: -14...14), y: p.y + .random(in: -10...6))
         h.zRotation = .random(in: -2.6...2.6)
         h.alpha = 0.9

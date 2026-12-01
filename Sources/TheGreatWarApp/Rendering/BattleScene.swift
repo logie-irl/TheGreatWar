@@ -118,6 +118,10 @@ final class BattleScene: SKScene {
     /// Redraw the ground after the ground year changes.
     func refreshGround() {
         if let m = map { drawTerrain(m) }
+        // Uniform details follow the year too (caps and spiked helmets early, steel helmets later):
+        // drop the figures so the next sync draws them afresh.
+        for node in unitNodes.values { node.removeFromParent() }
+        unitNodes.removeAll()
     }
 
     /// Tiles, half-hexes on the board edge, the trench network and the board frame.

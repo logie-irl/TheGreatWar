@@ -92,6 +92,7 @@ final class GameViewModel: ObservableObject {
         Palette.groundYear = year
         groundYear = year
         scene.refreshGround()
+        refresh()
     }
 
     private func commonInit(intro: Bool) {

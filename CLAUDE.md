@@ -100,3 +100,6 @@ Read `ARCHITECTURE.md` first. Hard rules:
 2. Play a full game against the AI and note problems.
 3. Read the Three on a Match HQ cost and target off the owner's card.
 4. Machine Gun Cross Fire, letting the owner choose retreat hexes, HQ pool limit.
+
+### Headgear by year
+`SoldierArt.headgear(for:year:)` picks what each army wears from `Palette.groundYear` (British cap to 1915, Brodie from 1916; German covered Pickelhaube to 1915, Stahlhelm from 1916). `SoldierArt.headgear(_:front:year:)` draws it; `BloodArt.droppedHelmet` reuses it. `BattleScene.refreshGround()` drops the unit nodes so a year change redraws the figures. French (expansion): kepi in 1914, Adrian helmet from 1915; see `docs/expansions/french-army-plan.md` on `expansion/french-army`.
