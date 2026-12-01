@@ -486,7 +486,9 @@ final class BattleScene: SKScene {
                     let time = self.dur(GraphicsOptions.figures ? 0.6 : 0.35)
                     let a = SKAction.move(to: dest, duration: time)
                     a.timingMode = .easeInEaseOut
-                    node.run(a, withKey: "move")
+                    // A tank turns to face its road first, then drives.
+                    let turn = node.turnTank(toward: dest, within: time)
+                    node.run(turn > 0 ? .sequence([.wait(forDuration: turn), a]) : a, withKey: "move")
                     node.march(duration: time)
                 }
             }

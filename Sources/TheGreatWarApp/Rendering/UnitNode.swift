@@ -17,6 +17,8 @@ final class UnitNode: SKNode {
     private var flagStaff: SKNode?
     /// Tanks Expansion: the model and condition last drawn.
     private var tankState: TankState?
+    /// The way the hull faces after its last drive (nil until it first moves: then it faces the enemy).
+    private var tankHeading: CGFloat?
     private var bomberFigure: SKNode?
 
     /// Formation slots (index 0 is the weapon for weapon teams).
@@ -102,7 +104,7 @@ final class UnitNode: SKNode {
         if kind == .tank {
             // The model itself, and one disc for each tank token still on it.
             let hull = TankArt.hull(side, state: tankState ?? TankState(model: .markIVMale))
-            hull.zRotation = side == .british ? 0 : .pi
+            hull.zRotation = tankHeading ?? (side == .british ? 0 : .pi)      // keeps the way it last drove
             hull.position = CGPoint(x: 0, y: 2)
             figuresLayer.addChild(hull)
             figures.append(hull)
@@ -270,6 +272,30 @@ final class UnitNode: SKNode {
 
     /// Each figure's resting angle while it marches, so the sway always returns to it.
     private var restAngle: [ObjectIdentifier: CGFloat] = [:]
+
+    /// A tank swings its hull round to face the way it is about to drive, by the shorter arc.
+    /// Returns how long the turn takes, so the drive can wait for it.
+    func turnTank(toward dest: CGPoint, within time: TimeInterval) -> TimeInterval {
+        guard kind == .tank, strength > 0, let hull = figures.first else { return 0 }
+        let dx = dest.x - position.x, dy = dest.y - position.y
+        guard abs(dx) + abs(dy) > 1 else { return 0 }
+        // The hull is drawn nose-up, so "up the board" is angle 0.
+        var delta = (atan2(dy, dx) - .pi / 2 - hull.zRotation).truncatingRemainder(dividingBy: 2 * .pi)
+        if delta > .pi { delta -= 2 * .pi }
+        if delta < -.pi { delta += 2 * .pi }
+        let heading = hull.zRotation + delta
+        tankHeading = heading
+        hull.removeAction(forKey: "turn")
+        guard abs(delta) > 0.03, time > 0.1 else {
+            hull.zRotation = heading
+            return 0
+        }
+        let turn = min(time * 0.6, 0.14 + Double(abs(delta)) * 0.14)
+        let swing = SKAction.rotate(toAngle: heading, duration: turn)
+        swing.timingMode = .easeInEaseOut
+        hull.run(swing, withKey: "turn")
+        return turn
+    }
 
     /// The men step out while the unit moves: a quick sway, out of step with one another.
     /// The sway is to fixed angles and never restarts mid-stride, so however often the unit is
