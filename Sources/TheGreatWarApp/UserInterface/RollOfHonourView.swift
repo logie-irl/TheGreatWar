@@ -12,6 +12,7 @@ struct RollOfHonourView: View {
     let onExit: () -> Void
 
     @State private var started = Date()
+    @State private var finished = false
     private let speed: Double = 38          // points per second
     private let lineHeight: CGFloat = 58
 
@@ -19,6 +20,12 @@ struct RollOfHonourView: View {
 
     /// How far the roll has to climb before its closing lines sit in view.
     private func fullTravel(_ height: CGFloat) -> CGFloat { height + contentHeight - height * 0.62 }
+
+    /// Jump to the closing lines.
+    private func skip(height: CGFloat) {
+        started = Date().addingTimeInterval(-Double(fullTravel(height)) / speed)
+        withAnimation(.easeIn(duration: 0.5)) { finished = true }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -41,22 +48,33 @@ struct RollOfHonourView: View {
                         .frame(height: 110)
                 }
                 .allowsHitTesting(false)
-                // The buttons sit outside the animated part so they always take a click.
+                // Controls sit outside the animated part so they always take a click.
                 VStack {
                     Spacer()
-                    HStack(spacing: 12) {
-                        Button("Back to the field", action: onDone).buttonStyle(.bordered)
-                        Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
-                            .keyboardShortcut(.defaultAction)
+                    if finished {
+                        Button(action: onExit) {
+                            Text("Main Menu").font(Palette.title(18)).tracking(2)
+                                .padding(.horizontal, 34).padding(.vertical, 8)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                        .transition(.opacity)
+                        .padding(.bottom, 36)
+                    } else {
+                        Button("Skip to the end") { skip(height: geo.size.height) }
+                            .buttonStyle(.plain)
+                            .font(Palette.body(12)).foregroundStyle(Palette.dim)
+                            .padding(.bottom, 18)
                     }
-                    .padding(.bottom, 22)
                 }
             }
-            // When the last line has come to rest, pause, then go back to the menu.
+            // When the last line has come to rest, offer the way back to the main menu.
             .task(id: geo.size.height) {
-                let seconds = Double(fullTravel(geo.size.height)) / speed + 8
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                if !Task.isCancelled { onExit() }
+                let seconds = Double(fullTravel(geo.size.height)) / speed + 1
+                let left = seconds - Date().timeIntervalSince(started)
+                if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
+                if !Task.isCancelled { withAnimation(.easeIn(duration: 0.8)) { finished = true } }
             }
         }
         .clipped()
