@@ -52,4 +52,14 @@ final class RetreatAndPoolTests: XCTestCase {
         XCTAssertEqual(GameEngine.gainHQ(.british, 3, &s), 0, "the pool is empty")
         XCTAssertEqual(s.hqCount(.british), 20)
     }
+
+    func testABarragingGunDrivenBackMayNotBattleAgain() throws {
+        var s = game([UnitPlacement(side: .british, kind: .machineGun, col: 5, row: 7), inf(.german, 5, 4)])
+        try GameEngine.apply(.playCard(s.hand(s.activeSide)[0].id), to: &s)
+        s.effects.insert(.machineGunBarrage)
+        XCTAssertTrue(GameEngine.mayBattle(try XCTUnwrap(s.unit(1)), in: s))
+        var events: [GameEvent] = []
+        GameEngine.applyRetreats(1, flags: 1, by: .german, &s, &events)
+        XCTAssertFalse(GameEngine.mayBattle(try XCTUnwrap(s.unit(1)), in: s), "forced back by the unit it fired at")
+    }
 }

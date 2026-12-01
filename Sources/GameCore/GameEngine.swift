@@ -996,6 +996,11 @@ public enum GameEngine {
                 if let i = s.units.firstIndex(where: { $0.id == t.id }) { s.units[i].position = dest }
                 e.append(.unitRetreated(id: t.id, from: t.position, to: dest))
                 other = options.first { $0 != dest }
+                // A barraging gun or a trench raider driven back by the unit it attacked may not battle (again) this turn.
+                if t.side == s.activeSide,
+                   s.trenchRaid?.unitID == t.id || (s.effects.contains(.machineGunBarrage) && joinsMachineGunBarrage(t, in: s)) {
+                    s.noBattle.insert(t.id)
+                }
             } else {
                 other = nil
                 e.append(.retreatBlocked(id: t.id))

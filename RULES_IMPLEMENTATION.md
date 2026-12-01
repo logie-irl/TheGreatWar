@@ -114,6 +114,8 @@ All 29 titles (40 cards) are in the deck, from the owner's inventory of the PSC 
 | End of turn: optional turn-in for 1 HQ if no card was played; then draw 1 card or take 2 HQ (4 with Improved Logistics); a defender does not draw after reacting | ✅ |
 | **Three on a Match**: HQ cost and exact target eligibility | ⚠ **Unresolved.** Placeholder: 1 HQ, any enemy unit. The badge shows "1?" until the printed card is read |
 
+Card timings were checked on 2026-12-01 against the phase-of-play reference sheet the owner supplied: all 29 titles sit in the windows it lists. Two details it adds are now enforced: a barraging machine gun, or a trench raider, that is driven back by the unit it attacked may not battle (again) that turn; the raider may still stay or go back to its starting hex if that is empty.
+
 Interpretations to confirm against the printed cards (documented, not invented silently):
 - The window to answer a Command card opens when the active player makes their first card play or order, so a combat card committed "with Command" is already on the table (this is what lets Lost Messenger return it).
 - Hold at All Costs overrides Gas Attack and Box Barrage flags (it is played later); Lice, played later still, overrides Hold at All Costs.
