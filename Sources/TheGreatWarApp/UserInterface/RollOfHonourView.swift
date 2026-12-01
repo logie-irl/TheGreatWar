@@ -57,12 +57,21 @@ struct RollOfHonourView: View {
                 VStack {
                     Spacer()
                     if finished {
+                        // Drawn in the game's own brass and parchment, not the system's blue.
                         Button(action: onExit) {
-                            Text("Main Menu").font(Palette.title(18)).tracking(2)
-                                .padding(.horizontal, 34).padding(.vertical, 8)
+                            Text("MAIN MENU").font(Palette.title(17)).tracking(3)
+                                .foregroundStyle(Color(red: 0.10, green: 0.08, blue: 0.05))
+                                .padding(.horizontal, 38).padding(.vertical, 11)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(LinearGradient(colors: [Color(red: 0.88, green: 0.78, blue: 0.52), Palette.accent, Color(red: 0.62, green: 0.52, blue: 0.30)],
+                                                             startPoint: .top, endPoint: .bottom))
+                                )
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.55), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.18), lineWidth: 1).padding(2))
+                                .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(.plain)
                         .keyboardShortcut(.defaultAction)
                         .transition(.opacity)
                         .padding(.bottom, 36)
