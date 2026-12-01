@@ -586,6 +586,10 @@ struct BattleView: View {
             HStack {
                 Button { vm.deselect() } label: { Text("Deselect").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.escape, modifiers: [])
+                Button { vm.undoMove() } label: { Text("Undo Move").frame(maxWidth: .infinity) }
+                    .keyboardShortcut("z", modifiers: [.command])
+                    .disabled(!vm.canUndoMove)
+                    .help("Take back the last move, until dice are rolled or another order is given (⌘Z)")
                 Button { vm.endTurn() } label: { Text("End Turn").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.return, modifiers: [.command])
                     .disabled(!vm.isHumanTurn || vm.state.phase != .act || vm.state.pendingReaction != nil
@@ -880,12 +884,25 @@ struct BattleView: View {
         .padding(.top, 58)
     }
 
+    /// On the map, bottom left: large and brass, in the same style as the End Turn button.
     private var undoButton: some View {
-        Button { vm.undoMove() } label: { Label("Take back move", systemImage: "arrow.uturn.backward") }
-            .keyboardShortcut("z", modifiers: [.command])
-            .buttonStyle(.borderedProminent).tint(Color(red: 0.30, green: 0.30, blue: 0.26))
-            .help("Take back the last move (⌘Z). Only until dice are rolled or another order is given.")
-            .padding(.leading, 320).padding(.bottom, 14)
+        Button { vm.undoMove() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.uturn.backward.circle.fill").font(.system(size: 18))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Take Back Move").font(Palette.title(15))
+                    Text("⌘Z").font(Palette.body(10)).foregroundStyle(Palette.dim)
+                }
+            }
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.45, green: 0.38, blue: 0.2)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.accent, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.6), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .help("Take back the last move. Only until dice are rolled or another order is given.")
+        .padding(.leading, 18).padding(.bottom, 18)
     }
 
     private func advancePrompt(_ pa: PendingAdvance) -> some View {

@@ -792,7 +792,7 @@ final class GameViewModel: ObservableObject {
     }
 
     /// The position before the player's last move, kept only while nothing has been rolled or revealed since.
-    private var undoState: GameState?
+    @Published private var undoState: GameState?
     var canUndoMove: Bool { undoState != nil && isHumanTurn && !handHidden && state.winner == nil }
 
     func undoMove() {
