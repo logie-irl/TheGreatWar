@@ -81,8 +81,8 @@ enum Palette {
     static func nation(_ s: Side) -> Nation { nations[s] ?? Nation.standard(for: s) }
 
     static func sideColor(_ s: Side) -> SKColor {
-        switch nation(s) {
-        case .british: return SKColor(red: 0.66, green: 0.58, blue: 0.38, alpha: 1)
+        switch nation(s).parent {
+        case .british, .canadian: return SKColor(red: 0.66, green: 0.58, blue: 0.38, alpha: 1)
         case .german: return SKColor(red: 0.50, green: 0.54, blue: 0.55, alpha: 1)
         case .french: return SKColor(red: 0.38, green: 0.52, blue: 0.76, alpha: 1)
         }
@@ -96,8 +96,8 @@ enum Palette {
     static let german = Color(red: 0.55, green: 0.60, blue: 0.62)
     static let french = Color(red: 0.42, green: 0.57, blue: 0.82)
     static func side(_ s: Side) -> Color {
-        switch nation(s) {
-        case .british: return british
+        switch nation(s).parent {
+        case .british, .canadian: return british
         case .german: return german
         case .french: return french
         }

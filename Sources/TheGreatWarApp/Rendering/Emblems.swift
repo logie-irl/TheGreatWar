@@ -30,12 +30,46 @@ enum Emblems {
         }
     }
 
+    /// The Canadian Red Ensign as flown in the war: red, the Union Jack in the canton, a shield in the fly.
+    /// The shield is simplified to four coloured quarters.
+    static let redEnsign: NSImage = render(size: CGSize(width: 60, height: 30), scale: 4) { ctx, r in
+        ctx.setFillColor(CGColor(red: 0.78, green: 0.06, blue: 0.18, alpha: 1))
+        ctx.fill(r)
+        drawUnionJack(ctx, CGRect(x: r.minX, y: r.midY, width: r.width / 2, height: r.height / 2))
+        // The shield: flat top, pointed foot, quartered.
+        let cx = r.minX + r.width * 0.75, top = r.midY + 7.5, w: CGFloat = 11, h: CGFloat = 14
+        let shield = CGMutablePath()
+        shield.move(to: CGPoint(x: cx - w / 2, y: top))
+        shield.addLine(to: CGPoint(x: cx + w / 2, y: top))
+        shield.addLine(to: CGPoint(x: cx + w / 2, y: top - h * 0.55))
+        shield.addQuadCurve(to: CGPoint(x: cx, y: top - h), control: CGPoint(x: cx + w / 2, y: top - h * 0.9))
+        shield.addQuadCurve(to: CGPoint(x: cx - w / 2, y: top - h * 0.55), control: CGPoint(x: cx - w / 2, y: top - h * 0.9))
+        shield.closeSubpath()
+        ctx.saveGState()
+        ctx.addPath(shield)
+        ctx.clip()
+        let quarters: [(CGFloat, CGFloat, CGColor)] = [
+            (0, 0, CGColor(red: 0.93, green: 0.90, blue: 0.80, alpha: 1)), (1, 0, CGColor(red: 0.12, green: 0.25, blue: 0.58, alpha: 1)),
+            (0, 1, CGColor(red: 0.86, green: 0.70, blue: 0.22, alpha: 1)), (1, 1, CGColor(red: 0.18, green: 0.45, blue: 0.24, alpha: 1)),
+        ]
+        for (qx, qy, colour) in quarters {
+            ctx.setFillColor(colour)
+            ctx.fill(CGRect(x: cx - w / 2 + qx * w / 2, y: top - h / 2 - qy * h / 2, width: w / 2, height: h / 2))
+        }
+        ctx.restoreGState()
+        ctx.addPath(shield)
+        ctx.setStrokeColor(CGColor(gray: 0.1, alpha: 0.9))
+        ctx.setLineWidth(0.6)
+        ctx.strokePath()
+    }
+
     /// The emblem used in the interface for a nation.
     static func emblem(_ nation: Nation) -> NSImage {
         switch nation {
         case .british: return unionJack
         case .german: return ironCross
         case .french: return tricolour
+        case .canadian: return redEnsign
         }
     }
     static func emblem(_ side: Side) -> NSImage { emblem(Palette.nation(side)) }
@@ -45,17 +79,20 @@ enum Emblems {
         case .british: return unionJack
         case .german: return germanFlag
         case .french: return tricolour
+        case .canadian: return redEnsign
         }
     }
 
     static let unionJackTexture = SKTexture(image: unionJack)
     static let germanFlagTexture = SKTexture(image: germanFlag)
     static let tricolourTexture = SKTexture(image: tricolour)
+    static let redEnsignTexture = SKTexture(image: redEnsign)
     static func flagTexture(_ side: Side) -> SKTexture {
         switch Palette.nation(side) {
         case .british: return unionJackTexture
         case .german: return germanFlagTexture
         case .french: return tricolourTexture
+        case .canadian: return redEnsignTexture
         }
     }
 
@@ -173,6 +210,6 @@ struct SideEmblem: View {
                 if isFlag { Rectangle().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5) }
             }
             .shadow(color: .black.opacity(0.5), radius: 1, y: 0.5)
-            .accessibilityLabel(army == .british ? "Union Jack" : (army == .german ? "Iron Cross" : "French tricolour"))
+            .accessibilityLabel(army == .british ? "Union Jack" : (army == .german ? "Iron Cross" : (army == .canadian ? "Canadian Red Ensign" : "French tricolour")))
     }
 }

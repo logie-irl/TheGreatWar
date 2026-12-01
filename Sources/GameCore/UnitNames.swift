@@ -32,11 +32,17 @@ public enum UnitNames {
         "Division Marocaine",
     ]
 
+    /// The four divisions of the Canadian Corps, which fought side by side at Vimy.
+    public static let canadianDivisions = [
+        "1st Canadian Division", "2nd Canadian Division", "3rd Canadian Division", "4th Canadian Division",
+    ]
+
     public static func divisions(of nation: Nation) -> [String] {
         switch nation {
         case .british: return britishDivisions
         case .german: return germanDivisions
         case .french: return frenchDivisions
+        case .canadian: return canadianDivisions
         }
     }
 
@@ -57,8 +63,8 @@ public enum UnitNames {
                     let key = "tanks|" + side.rawValue
                     let n = count[key, default: 0]
                     count[key] = n + 1
-                    switch nation {
-                    case .british: units[i].title = "\(tank.model.spec.name) No. \(n + 1), Tank Corps"
+                    switch nation.parent {
+                    case .canadian, .british: units[i].title = "\(tank.model.spec.name) No. \(n + 1), Tank Corps"
                     case .german: units[i].title = "\(tank.model.spec.name) Nr. \(n + 1), Sturm-Panzerkraftwagen-Abteilung"
                     case .french: units[i].title = "\(tank.model.spec.name) No \(n + 1), Artillerie Spéciale"
                     }
@@ -76,7 +82,9 @@ public enum UnitNames {
 
     /// The sub-unit part of a name: company letters for the British, numbered Kompanien and compagnies for the others.
     static func title(nation: Nation, kind: UnitKind, number n: Int) -> String {
-        switch (nation, kind) {
+        switch (nation.parent, kind) {
+        case (.canadian, _):
+            return "Unit \(n + 1)"      // never reached: Canadians are named as British units
         case (.british, .infantry):
             let letters = ["A", "B", "C", "D", "E", "F", "G", "H"]
             return n < letters.count ? "\(letters[n]) Company" : "No. \(n + 1) Company"

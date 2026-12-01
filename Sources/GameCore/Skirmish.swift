@@ -22,6 +22,7 @@ public struct SkirmishOptions: Codable, Sendable, Equatable {
     public var ground: Ground = .open
     public var year = 1916
     public var french = false          // the French hold the lower edge instead of the British
+    public var canadian = false        // the Canadian Corps holds it (ignored when `french` is set)
     public var tanks = false
     public init() {}
 }
@@ -102,7 +103,7 @@ public enum Skirmish {
         deploy(.british)
         deploy(.german)
 
-        let army = o.french ? "French" : "British"
+        let army = o.french ? "French" : (o.canadian ? "Canadian" : "British")
         var sc = ScenarioDefinition(
             name: "Skirmish: \(o.ground.displayName), \(o.year)",
             introduction: "A \(o.size.rawValue) action between the \(army) and German armies somewhere on the Western Front.",
@@ -122,6 +123,9 @@ public enum Skirmish {
         if o.french {
             sc.nations = ["british": .french]
             sc.britishName = "French"
+        } else if o.canadian {
+            sc.nations = ["british": .canadian]
+            sc.britishName = "Canadian"
         }
         if o.year >= 1916 {
             sc.noMansLandRows = [4, 5, 6]

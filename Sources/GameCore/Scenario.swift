@@ -86,6 +86,18 @@ public struct ScenarioDefinition: Codable, Sendable {
     /// Tanks of this side cannot be targeted until one of them has battled or an enemy stands next to one.
     public var concealedTanks: Side? = nil
     public var britishName: String? = nil        // e.g. "Canadian"
+
+    /// The army in a seat. A lower side named "Canadian" (the Vimy battles) is the Canadian Corps
+    /// unless the scenario says otherwise.
+    public func nation(of side: Side) -> Nation {
+        if let n = nations?[side.rawValue] { return n }
+        if side == .british && britishName == "Canadian" { return .canadian }
+        return Nation.standard(for: side)
+    }
+    /// `nations` with the seats filled in, for the engine.
+    public var resolvedNations: [String: Nation] {
+        ["british": nation(of: .british), "german": nation(of: .german)]
+    }
     public var specialRules: [String]? = nil
     public var labels: [MapLabel]? = nil         // place names printed on the map
 

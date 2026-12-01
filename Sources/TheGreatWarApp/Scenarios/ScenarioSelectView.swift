@@ -143,7 +143,7 @@ struct ScenarioSelectView: View {
     }
 
     private func sideName(_ s: ScenarioDefinition, _ side: Side) -> String {
-        let nation = s.nations?[side.rawValue] ?? Nation.standard(for: side)
+        let nation = s.nation(of: side)
         return side == .british ? (s.britishName ?? nation.adjective) : nation.adjective
     }
 
@@ -152,9 +152,9 @@ struct ScenarioSelectView: View {
         let first = s.rollForFirstPlayer == true ? false : s.firstSide == side
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                SideEmblem(side: side, height: 13, nation: s.nations?[side.rawValue] ?? Nation.standard(for: side))
+                SideEmblem(side: side, height: 13, nation: s.nation(of: side))
                 Text(sideName(s, side).uppercased()).font(Palette.title(13))
-                    .foregroundStyle((s.nations?[side.rawValue] ?? Nation.standard(for: side)) == .french ? Palette.french : (side == .british ? Palette.british : Palette.german))
+                    .foregroundStyle(s.nation(of: side) == .french ? Palette.french : (side == .british ? Palette.british : Palette.german))
                 if first { Text("MOVES FIRST").font(Palette.title(9)).foregroundStyle(Color.black)
                     .padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(Palette.accent)) }
             }

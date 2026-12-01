@@ -53,7 +53,7 @@ public enum Specialist: String, Codable, CaseIterable, Sendable {
 
     /// Figures each army owns (French p. 9). The British have no flame-thrower.
     public static func available(to nation: Nation) -> [Specialist] {
-        nation == .british ? allCases.filter { $0 != .flamethrower } : allCases
+        nation.parent == .british ? allCases.filter { $0 != .flamethrower } : allCases
     }
 
     /// Dice by range when the figure changes its unit's table (nil = the unit's own table).
@@ -76,12 +76,18 @@ public enum Specialist: String, Codable, CaseIterable, Sendable {
 /// and which special personnel it owns.
 public enum Nation: String, Codable, CaseIterable, Sendable {
     case british, german, french
+    /// The Canadian Corps: the British army in every rule, with its own flag and names.
+    case canadian
+
+    /// The army whose rules, uniforms and equipment this one shares.
+    public var parent: Nation { self == .canadian ? .british : self }
 
     public var displayName: String {
         switch self {
         case .british: return "British Army"
         case .german: return "Imperial German Army"
         case .french: return "French Army"
+        case .canadian: return "Canadian Corps"
         }
     }
 
@@ -91,6 +97,7 @@ public enum Nation: String, Codable, CaseIterable, Sendable {
         case .british: return "British"
         case .german: return "German"
         case .french: return "French"
+        case .canadian: return "Canadian"
         }
     }
 
@@ -99,6 +106,7 @@ public enum Nation: String, Codable, CaseIterable, Sendable {
         case .british: return "Br"
         case .german: return "Ge"
         case .french: return "Fr"
+        case .canadian: return "Ca"
         }
     }
 

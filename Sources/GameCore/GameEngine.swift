@@ -107,7 +107,7 @@ public enum GameEngine {
                                     fullStrength: p.kind.def.maxStrength))
             if let sp = p.specialist, sp.canJoin(p.kind) { units[units.count - 1].specialist = sp }
         }
-        UnitNames.assign(to: &units, seed: seed, nations: scenario.nations)
+        UnitNames.assign(to: &units, seed: seed, nations: scenario.resolvedNations)
         // One command deck shared by both players, as in the box.
         var deck = CardLibrary.makeDeck(from: cards)
         rng.shuffle(&deck)
@@ -145,7 +145,7 @@ public enum GameEngine {
         sr.breakthroughSide = scenario.breakthroughSide
         sr.timePressureSide = scenario.timePressureSide
         sr.concealedTanks = scenario.concealedTanks
-        sr.nations = scenario.nations
+        sr.nations = scenario.resolvedNations
         sr.observation = scenario.observation
         if let n = scenario.britishName { sr.sideNames[.british] = n }
         sr.specialRules = scenario.specialRules ?? []

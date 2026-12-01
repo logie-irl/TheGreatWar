@@ -108,7 +108,7 @@ struct SkirmishView: View {
     @State private var hotseat = false
 
     private var scenario: ScenarioDefinition { Skirmish.make(options, seed: seed) }
-    private var lower: Nation { options.french ? .french : .british }
+    private var lower: Nation { options.french ? .french : (options.canadian ? .canadian : .british) }
     private static let brass = Color(red: 0.45, green: 0.38, blue: 0.2)
 
     var body: some View {
@@ -145,10 +145,11 @@ struct SkirmishView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             group("ARMIES") {
-                HStack(spacing: 10) {
-                    armyBadge(.british, selected: !options.french) { options.french = false }
-                    armyBadge(.french, selected: options.french) { options.french = true }
-                    Text("against").font(Palette.body(12)).foregroundStyle(Palette.dim)
+                HStack(spacing: 8) {
+                    armyBadge(.british, selected: lower == .british) { options.french = false; options.canadian = false }
+                    armyBadge(.canadian, selected: lower == .canadian) { options.french = false; options.canadian = true }
+                    armyBadge(.french, selected: lower == .french) { options.french = true; options.canadian = false }
+                    Text("v.").font(Palette.body(12)).foregroundStyle(Palette.dim)
                     armyBadge(.german, selected: true, fixed: true) {}
                 }
             }
@@ -229,7 +230,7 @@ struct SkirmishView: View {
                 SideEmblem(side: nation == .german ? .german : .british, height: 20, nation: nation)
                 Text(nation.adjective).font(Palette.body(12)).foregroundStyle(selected ? Palette.text : Palette.dim)
             }
-            .frame(width: 92, height: 62)
+            .frame(width: 80, height: 62)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(selected ? 0.75 : 0.35)))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected && !fixed ? Palette.accent : Palette.accent.opacity(0.2), lineWidth: selected && !fixed ? 2 : 1))
             .opacity(selected ? 1 : 0.7)
@@ -277,7 +278,7 @@ struct SkirmishView: View {
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.6)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-                .id("\(seed)-\(options.year)-\(options.ground.rawValue)-\(options.size.rawValue)-\(options.tanks)-\(options.french)")
+                .id("\(seed)-\(options.year)-\(options.ground.rawValue)-\(options.size.rawValue)-\(options.tanks)-\(options.french)-\(options.canadian)")
                 .accessibilityLabel("Preview of the battlefield")
             HStack(spacing: 12) {
                 Button { seed = UInt64.random(in: 1...999_999) } label: { Label("Different ground", systemImage: "arrow.triangle.2.circlepath") }

@@ -21,7 +21,10 @@ struct ChatterLine {
 enum ChatterLines {
     static func lines(_ nation: Nation, _ moment: ChatterMoment, year: Int) -> [ChatterLine] {
         var out = pool(nation)[moment] ?? []
-        if nation == .british && moment == .idle {
+        if nation == .canadian && moment == .idle {
+            out += [ChatterLine("Colder than this back in Winnipeg."), ChatterLine("Any word from Halifax?"), ChatterLine("Long way from the prairies.")]
+        }
+        if nation.parent == .british && moment == .idle {
             out += year <= 1915 ? [ChatterLine("Home by Christmas, they said.")] : [ChatterLine("Which Christmas, did they say?")]
         }
         if nation == .german && moment == .idle && year >= 1917 { out.append(ChatterLine("Kaffee aus Eicheln.", "Coffee made of acorns.")) }
@@ -103,7 +106,7 @@ enum ChatterLines {
 
     static func pool(_ nation: Nation) -> [ChatterMoment: [ChatterLine]] {
         switch nation {
-        case .british: return british
+        case .british, .canadian: return british
         case .german: return german
         case .french: return french
         }

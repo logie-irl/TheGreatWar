@@ -837,7 +837,7 @@ final class BattleScene: SKScene {
                 SoundFX.shared.play(.medal, volume: 0.7, delay: settle + 0.2)
             case .gameWon(let side):
                 // Each army has its own victory music.
-                let fanfare: SoundFX.Effect = Palette.nation(side) == .french ? .victoryFrench : (Palette.nation(side) == .british ? .victoryBritish : .victoryGerman)
+                let fanfare: SoundFX.Effect = Palette.nation(side) == .french ? .victoryFrench : (Palette.nation(side).parent == .british ? .victoryBritish : .victoryGerman)
                 SoundFX.shared.play(fanfare, volume: 0.9, delay: settle + 0.9)
             case .cardPlayed, .combatCardPlayed, .commandCardReaction:
                 SoundFX.shared.play(.cardPlay, volume: 0.8)

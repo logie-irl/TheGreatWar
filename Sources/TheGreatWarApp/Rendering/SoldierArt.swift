@@ -16,7 +16,7 @@ enum SoldierArt {
     static let brass = SKColor(red: 0.85, green: 0.68, blue: 0.30, alpha: 1)
 
     static func uniform(_ side: Side) -> Uniform {
-        switch Palette.nation(side) {
+        switch Palette.nation(side).parent {
         case .french:
             if Palette.groundYear <= 1914 {
                 // 1914: dark blue greatcoat, red trousers, red kepi.
@@ -32,7 +32,7 @@ enum SoldierArt {
                            helmet: SKColor(red: 0.40, green: 0.50, blue: 0.64, alpha: 1),
                            kit: SKColor(red: 0.36, green: 0.27, blue: 0.17, alpha: 1),
                            boots: SKColor(red: 0.15, green: 0.12, blue: 0.09, alpha: 1))
-        case .british:
+        case .british, .canadian:
             return Uniform(tunic: SKColor(red: 0.58, green: 0.51, blue: 0.32, alpha: 1),
                            trousers: SKColor(red: 0.50, green: 0.44, blue: 0.28, alpha: 1),
                            helmet: SKColor(red: 0.40, green: 0.41, blue: 0.27, alpha: 1),
@@ -236,8 +236,8 @@ enum SoldierArt {
 
     /// The French took to the Adrian helmet during 1915, a year ahead of the other two armies.
     static func headgear(for nation: Nation, year: Int) -> Headgear {
-        switch nation {
-        case .british: return year >= 1916 ? .brodie : .serviceCap
+        switch nation.parent {
+        case .british, .canadian: return year >= 1916 ? .brodie : .serviceCap
         case .german: return year >= 1916 ? .stahlhelm : .pickelhaube
         case .french: return year >= 1915 ? .adrian : .kepi
         }

@@ -49,3 +49,30 @@ final class SkirmishAndDifficultyTests: XCTestCase {
         XCTAssertEqual(AIDifficulty.allCases.count, 4)
     }
 }
+
+final class CanadianCorpsTests: XCTestCase {
+    func testTheCanadiansAreTheBritishArmyUnderTheirOwnFlag() {
+        var o = SkirmishOptions()
+        o.canadian = true
+        let def = Skirmish.make(o, seed: 9)
+        XCTAssertEqual(def.nation(of: .british), .canadian)
+        let s = GameEngine.newGame(scenario: def, seed: 9)
+        XCTAssertEqual(s.nation(of: .british), .canadian)
+        XCTAssertEqual(s.nation(of: .german), .german)
+        for u in s.units where u.side == .british && u.tank == nil {
+            XCTAssertTrue(UnitNames.canadianDivisions.contains { u.name.hasSuffix(", " + $0) }, u.name)
+        }
+        // Same personnel as the British: everything but the flame-thrower.
+        XCTAssertEqual(Specialist.available(to: .canadian), Specialist.available(to: .british))
+        XCTAssertEqual(Nation.canadian.parent, .british)
+    }
+
+    func testASideNamedCanadianIsTheCanadianCorps() {
+        var def = Skirmish.make(SkirmishOptions(), seed: 3)
+        XCTAssertEqual(def.nation(of: .british), .british)
+        def.britishName = "Canadian"
+        XCTAssertEqual(def.nation(of: .british), .canadian)
+        def.nations = ["british": .french]
+        XCTAssertEqual(def.nation(of: .british), .french, "an explicit nation wins")
+    }
+}
