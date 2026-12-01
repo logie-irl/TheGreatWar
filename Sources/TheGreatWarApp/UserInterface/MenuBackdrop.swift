@@ -221,33 +221,63 @@ struct MenuBackdrop: View {
     private enum Nation { case british, german }
 
     private func drawPlanes(_ ctx: inout GraphicsContext, w: Double, h: Double, t: Double) {
-        // (period, time offset, altitude, dive depth, size, flying right?, nation)
-        let flights: [(Double, Double, Double, Double, Double, Bool, Nation)] = [
-            (19, 0.0, 0.26, 0.10, 1.0, true, .german),    // a dogfight: the triplane is chased...
-            (19, -0.9, 0.26, 0.10, 1.0, true, .british),  // ...by a Camel on the same line
-            (27, 9, 0.15, 0.06, 0.6, false, .british),
-            (23, 15, 0.38, 0.13, 0.8, false, .german),
-            (31, 4, 0.09, 0.04, 0.45, true, .british)
+        // (period, time offset, altitude, dive depth, size, flying right?, nation, part of the pass in which it fires)
+        let flights: [(Double, Double, Double, Double, Double, Bool, Nation, ClosedRange<Double>?)] = [
+            (19, 0.0, 0.26, 0.10, 1.0, true, .german, nil),            // a dogfight: the triplane is chased...
+            (19, -2.7, 0.27, 0.10, 1.0, true, .british, 0.10...0.90),  // ...by a Camel a few lengths behind, firing bursts
+            (24, 6, 0.150, 0.05, 0.6, false, .british, 0.22...0.46),   // a head-on pass higher up: both fire as they close,
+            (24, 6, 0.185, 0.05, 0.6, true, .german, 0.22...0.46),     // then slip past above and below each other
+            (23, 15, 0.38, 0.13, 0.8, false, .german, nil),
+            (31, 4, 0.09, 0.04, 0.45, true, .british, nil)
         ]
-        for (period, offset, altitude, dip, size, rightward, nation) in flights {
-            let p: Double = ((t + offset) / period).truncatingRemainder(dividingBy: 1)
+        for (period, offset, altitude, dip, size, rightward, nation, fireWindow) in flights {
+            let p: Double = ((t + offset) / period + 100).truncatingRemainder(dividingBy: 1)
             let u: Double = rightward ? p : 1 - p
             let x: Double = -0.15 * w + u * 1.3 * w
-            // A swoop: dive in the middle of the pass, then climb away, with a little weave.
-            let y: Double = h * altitude + h * dip * sin(p * .pi) + h * 0.02 * sin(p * .pi * 5)
-            let dy: Double = h * dip * .pi * cos(p * .pi) + h * 0.02 * .pi * 5 * cos(p * .pi * 5)
+            // A swoop: dive in the middle of the pass, then climb away, with a weave of its own.
+            let weave: Double = offset * 1.7
+            let y: Double = h * altitude + h * dip * sin(p * .pi) + h * 0.02 * sin(p * .pi * 5 + weave)
+            let dy: Double = h * dip * .pi * cos(p * .pi) + h * 0.02 * .pi * 5 * cos(p * .pi * 5 + weave)
             let angle: Double = atan2(dy, 1.3 * w) * (rightward ? 1 : -1)
             let scale: Double = size * min(w, 1400) / 1400 * 1.6
-            plane(&ctx, nation, at: CGPoint(x: x, y: y), scale: scale, angle: angle, facingRight: rightward, t: t)
+            // Short bursts, not a continuous stream.
+            let inWindow = fireWindow.map { $0.contains(p) } ?? false
+            let firing = inWindow && sin(t * 2.3 + offset) > 0.25
+            plane(&ctx, nation, at: CGPoint(x: x, y: y), scale: scale, angle: angle, facingRight: rightward, t: t, firing: firing)
         }
     }
 
     private func plane(_ ctx: inout GraphicsContext, _ nation: Nation, at p: CGPoint, scale s: Double,
-                       angle: Double, facingRight: Bool, t: Double) {
+                       angle: Double, facingRight: Bool, t: Double, firing: Bool = false) {
         var g = ctx
         g.translateBy(x: p.x, y: p.y)
         g.rotate(by: .radians(angle))
         g.scaleBy(x: facingRight ? s : -s, y: s)
+
+        if firing {
+            // Twin guns over the engine: a flickering muzzle flash and tracer rounds streaking ahead.
+            let flick = (sin(t * 47) + 1) / 2
+            let tracer = Color(red: 1.0, green: 0.86, blue: 0.45)
+            for k in 0..<4 {
+                let d = ((t * 5.5 + Double(k) * 0.25).truncatingRemainder(dividingBy: 1)) * 150 + 38
+                var dash = Path()
+                dash.move(to: CGPoint(x: d, y: -4.5)); dash.addLine(to: CGPoint(x: d + 11, y: -4.5))
+                g.stroke(dash, with: .color(tracer.opacity(0.9 - d / 260)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+            }
+            if flick > 0.35 {
+                let r = 3.0 + flick * 3.5
+                var star = Path()
+                for i in 0..<8 {
+                    let a = Double(i) / 8 * 2 * .pi
+                    let rr = i % 2 == 0 ? r : r * 0.4
+                    let pt = CGPoint(x: 35 + cos(a) * rr * 1.4, y: -4.5 + sin(a) * rr)
+                    if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+                }
+                star.closeSubpath()
+                g.fill(star, with: .color(Color(red: 1.0, green: 0.78, blue: 0.28).opacity(0.95)))
+                g.fill(Path(ellipseIn: CGRect(x: 33.5, y: -6, width: 3.4, height: 3)), with: .color(.white.opacity(0.9)))
+            }
+        }
 
         var body = Path()
         var struts = Path()
