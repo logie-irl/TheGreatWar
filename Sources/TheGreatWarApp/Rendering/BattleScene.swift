@@ -299,6 +299,23 @@ final class BattleScene: SKScene {
             tokenLayer.addChild(n)
             craterNodes[h] = n
         }
+        // Fortified positions: a horseshoe of sandbags facing the enemy on both sides of the hex.
+        for h in (map.fortified ?? []).sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
+            let n = SKNode()
+            n.position = Self.center(h)
+            n.zPosition = 2
+            for i in 0..<12 {
+                let a = CGFloat(i) / 12 * 2 * .pi + 0.2
+                let bag = SKShapeNode(rectOf: CGSize(width: 12, height: 7), cornerRadius: 3)
+                bag.position = CGPoint(x: cos(a) * Self.hexSize * 0.66, y: sin(a) * Self.hexSize * 0.52)
+                bag.zRotation = a + .pi / 2
+                bag.fillColor = SKColor(red: 0.70, green: 0.63, blue: 0.45, alpha: 1)
+                bag.strokeColor = SKColor(red: 0.25, green: 0.20, blue: 0.12, alpha: 0.9)
+                bag.lineWidth = 0.8
+                n.addChild(bag)
+            }
+            tokenLayer.addChild(n)
+        }
         for h in map.wire.sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
             let n = SKShapeNode(path: Self.hexPath(radius: Self.hexSize * 0.98))
             n.position = Self.center(h)
@@ -716,7 +733,8 @@ final class BattleScene: SKScene {
                 SoundFX.shared.play(.medal, volume: 0.7, delay: settle + 0.2)
             case .gameWon(let side):
                 // Each army has its own victory music.
-                SoundFX.shared.play(side == .british ? .victoryBritish : .victoryGerman, volume: 0.9, delay: settle + 0.9)
+                let fanfare: SoundFX.Effect = Palette.nation(side) == .french ? .victoryFrench : (Palette.nation(side) == .british ? .victoryBritish : .victoryGerman)
+                SoundFX.shared.play(fanfare, volume: 0.9, delay: settle + 0.9)
             case .cardPlayed, .combatCardPlayed, .commandCardReaction:
                 SoundFX.shared.play(.cardPlay, volume: 0.8)
             case .tacticRolled, .extraMoveRolled:

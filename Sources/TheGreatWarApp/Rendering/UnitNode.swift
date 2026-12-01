@@ -86,7 +86,7 @@ final class UnitNode: SKNode {
         tankState = unit.tank
         buildFigures(count: unit.strength)
         strength = unit.strength
-        setBomber(unit.bomber)
+        setSpecialist(unit.specialist)
         update(unit: unit, ordered: false, eligible: false)
     }
 
@@ -121,7 +121,9 @@ final class UnitNode: SKNode {
             }
             return
         }
-        defer { if hadBomber { setBomber(true) } }
+        let had = specialistShown
+        specialistShown = nil
+        defer { if hadBomber { setSpecialist(had) } }
         let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
         // Weapons face the enemy: British fire up the board, Germans down.
         let weaponFacing: CGFloat = side == .british ? 0 : .pi
@@ -167,10 +169,17 @@ final class UnitNode: SKNode {
                                     : Palette.sideColor(side).withAlphaComponent(0.75)
     }
 
-    /// The Special Personnel Bomber: an extra figure on a square base, arm raised to throw.
-    func setBomber(_ on: Bool) {
-        guard on != (bomberFigure != nil) else { return }
-        if !on { bomberFigure?.removeFromParent(); bomberFigure = nil; return }
+    private var specialistShown: Specialist?
+
+    func setBomber(_ on: Bool) { setSpecialist(on ? .bomber : nil) }
+
+    /// The special personnel figure: an extra man on a square base, with a marker for what he is.
+    func setSpecialist(_ type: Specialist?) {
+        guard type != specialistShown || (type != nil && bomberFigure == nil) else { return }
+        bomberFigure?.removeFromParent()
+        bomberFigure = nil
+        specialistShown = type
+        guard let type else { return }
         let n = SKNode()
         n.position = CGPoint(x: 1, y: -1)
         n.zPosition = 0.05
@@ -179,15 +188,45 @@ final class UnitNode: SKNode {
         base.fillColor = SKColor(white: 0.92, alpha: 0.9)
         base.strokeColor = SKColor(white: 0, alpha: 0.6)
         n.addChild(base)
-        let f = SoldierArt.crewman(side, pose: 2)
-        n.addChild(f)
-        let grenade = SKShapeNode(circleOfRadius: 2.2)
-        grenade.position = CGPoint(x: 7, y: 9)
-        grenade.fillColor = SKColor(white: 0.15, alpha: 1)
-        grenade.strokeColor = SKColor(white: 0.6, alpha: 0.6)
-        n.addChild(grenade)
+        n.addChild(SoldierArt.crewman(side, pose: 2))
+        if type == .bomber {
+            let grenade = SKShapeNode(circleOfRadius: 2.2)
+            grenade.position = CGPoint(x: 7, y: 9)
+            grenade.fillColor = SKColor(white: 0.15, alpha: 1)
+            grenade.strokeColor = SKColor(white: 0.6, alpha: 0.6)
+            n.addChild(grenade)
+        } else {
+            // A small disc with the figure's initial, readable at any zoom.
+            let disc = SKShapeNode(circleOfRadius: 4.6)
+            disc.position = CGPoint(x: 8, y: 9)
+            disc.fillColor = type == .flamethrower ? SKColor(red: 0.85, green: 0.42, blue: 0.10, alpha: 1) : SKColor(white: 0.10, alpha: 0.95)
+            disc.strokeColor = SKColor(red: 0.90, green: 0.80, blue: 0.50, alpha: 0.95)
+            disc.lineWidth = 0.8
+            let letter = SKLabelNode(fontNamed: "Georgia-Bold")
+            letter.text = Self.initial(of: type)
+            letter.fontSize = 6.5
+            letter.fontColor = .white
+            letter.verticalAlignmentMode = .center
+            letter.horizontalAlignmentMode = .center
+            disc.addChild(letter)
+            n.addChild(disc)
+        }
         figuresLayer.addChild(n)
         bomberFigure = n
+    }
+
+    static func initial(of type: Specialist) -> String {
+        switch type {
+        case .bomber: return "B"
+        case .elite: return "E"
+        case .engineer: return "En"
+        case .flamethrower: return "F"
+        case .heavyWeapons: return "H"
+        case .lightMachineGun: return "L"
+        case .marksman: return "M"
+        case .officer: return "O"
+        case .spotter: return "S"
+        }
     }
 
     func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
@@ -204,7 +243,7 @@ final class UnitNode: SKNode {
             }
             return
         }
-        setBomber(unit.bomber)
+        setSpecialist(unit.specialist)
         guard unit.strength != strength else { return }
         if unit.strength < strength {
             // Topple the lost figures (last in the list first, so weapon teams lose crew before the gun).

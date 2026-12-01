@@ -154,6 +154,7 @@ final class GameViewModel: ObservableObject {
     private func commonInit(intro: Bool) {
         Palette.groundYear = Palette.historicalYear(of: scenario) ?? Palette.chosenGroundYear
         groundYear = Palette.groundYear
+        Palette.nations = [.british: state.nation(of: .british), .german: state.nation(of: .german)]
         scene.mapTitle = scenario.name
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
@@ -194,6 +195,15 @@ final class GameViewModel: ObservableObject {
         guard state.phase == .setup, let b = state.pendingBombers.first, !introPlaying else { return nil }
         return (mode == .hotseat || b.side == humanSide) ? b : nil
     }
+    /// The figure the player has picked to place next, when the scenario offers a choice.
+    @Published var chosenSpecialist: Specialist?
+
+    /// The type that a click will place now.
+    func specialistToPlace(_ b: BomberPlacement) -> Specialist {
+        if let c = chosenSpecialist, b.choices.contains(c) { return c }
+        return b.choices.first { !GameEngine.specialistHosts(for: $0, in: state).isEmpty } ?? b.choices.first ?? .bomber
+    }
+
     /// Recon: the two cards to choose between (the player at the screen only).
     var reconChoice: [CommandCard] {
         guard !state.pendingReconDraw.isEmpty, !isAITurn, !handHidden else { return [] }
@@ -307,7 +317,10 @@ final class GameViewModel: ObservableObject {
 
     var phaseDescription: String {
         if let w = state.winner { return "\(sideName(w)) victory" }
-        if let b = state.pendingBombers.first { return "Set-up: place \(b.count) Bomber\(b.count == 1 ? "" : "s")" }
+        if let b = state.pendingBombers.first {
+            return b.choices == [.bomber] ? "Set-up: place \(b.count) Bomber\(b.count == 1 ? "" : "s")"
+                                          : "Set-up: place \(b.count) special personnel"
+        }
         if !state.pendingReconDraw.isEmpty { return "Recon: keep one card" }
         switch state.phase {
         case .playCard:
@@ -332,7 +345,10 @@ final class GameViewModel: ObservableObject {
     /// One short line of guidance under the phase title.
     var contextHelp: String {
         if state.winner != nil { return "Start a new battle from the menu." }
-        if bomberPlacement != nil { return "Click an infantry unit to give it a Bomber." }
+        if let b = bomberPlacement {
+            return b.choices == [.bomber] ? "Click an infantry unit to give it a Bomber."
+                                          : "Choose a figure, then click the unit it joins."
+        }
         if !reconChoice.isEmpty { return "Keep one card; the other is discarded." }
         if artilleryMode { return "Click a hex to fire \(artilleryDice) targeting dice." }
         if reactionOffer != nil { return "Play a card in answer, or pass." }
@@ -620,10 +636,12 @@ final class GameViewModel: ObservableObject {
     func hexClicked(_ c: HexCoord) {
         // Set-up: click infantry to give them Bombers.
         if let b = bomberPlacement {
-            if let u = state.unit(at: c), u.side == b.side, u.kind == .infantry, !u.bomber {
-                send(.placeBomber(unitID: u.id))
+            let type = specialistToPlace(b)
+            if let u = state.unit(at: c), GameEngine.specialistHosts(for: type, in: state).contains(where: { $0.id == u.id }) {
+                send(type == .bomber ? .placeBomber(unitID: u.id) : .placeSpecialist(unitID: u.id, type: type))
             } else {
-                message = "Click one of your infantry units without a Bomber."
+                let hosts = type.hosts.map { $0.def.name.lowercased() }.joined(separator: " or ")
+                message = "A \(type.displayName) joins one of your \(hosts) units that has no special personnel yet."
             }
             return
         }
@@ -843,6 +861,9 @@ final class GameViewModel: ObservableObject {
                 parts.append("\(sideName(side)) gains a medal: \(why).")
             case .unitExited(let id, _): parts.append("#\(id) breaks through.")
             case .bomberPlaced(let id): parts.append("A Bomber joins unit #\(id).")
+            case .specialistPlaced(let id, let type): parts.append("\(type.displayName) joins unit #\(id).")
+            case .specialistChecked(let id, let roll, let lost):
+                parts.append("Unit #\(id) casualty check: \(DieFace(roll: roll).symbol). " + (lost ? "Its special personnel figure is lost." : "The figure survives."))
             case .turnEnded(let side):
                 announceTurn(side.opponent)
             case .tacticRolled(let name, let f):

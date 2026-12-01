@@ -20,14 +20,44 @@ enum Emblems {
         ctx.stroke(r.insetBy(dx: 0.4, dy: 0.4))
     }
 
-    /// The emblem used in the interface for a side.
-    static func emblem(_ side: Side) -> NSImage { side == .british ? unionJack : ironCross }
+    /// The French tricolour (drawn 2:1 to match the other flags on the battlefield).
+    static let tricolour: NSImage = render(size: CGSize(width: 60, height: 30), scale: 4) { ctx, r in
+        let bands: [CGColor] = [CGColor(red: 0.05, green: 0.20, blue: 0.55, alpha: 1), CGColor(red: 0.96, green: 0.95, blue: 0.92, alpha: 1),
+                                CGColor(red: 0.82, green: 0.12, blue: 0.14, alpha: 1)]
+        for (i, c) in bands.enumerated() {
+            ctx.setFillColor(c)
+            ctx.fill(CGRect(x: r.minX + CGFloat(i) * r.width / 3, y: r.minY, width: r.width / 3, height: r.height))
+        }
+    }
+
+    /// The emblem used in the interface for a nation.
+    static func emblem(_ nation: Nation) -> NSImage {
+        switch nation {
+        case .british: return unionJack
+        case .german: return ironCross
+        case .french: return tricolour
+        }
+    }
+    static func emblem(_ side: Side) -> NSImage { emblem(Palette.nation(side)) }
     /// The flag a unit carries on the battlefield.
-    static func flag(_ side: Side) -> NSImage { side == .british ? unionJack : germanFlag }
+    static func flag(_ side: Side) -> NSImage {
+        switch Palette.nation(side) {
+        case .british: return unionJack
+        case .german: return germanFlag
+        case .french: return tricolour
+        }
+    }
 
     static let unionJackTexture = SKTexture(image: unionJack)
     static let germanFlagTexture = SKTexture(image: germanFlag)
-    static func flagTexture(_ side: Side) -> SKTexture { side == .british ? unionJackTexture : germanFlagTexture }
+    static let tricolourTexture = SKTexture(image: tricolour)
+    static func flagTexture(_ side: Side) -> SKTexture {
+        switch Palette.nation(side) {
+        case .british: return unionJackTexture
+        case .german: return germanFlagTexture
+        case .french: return tricolourTexture
+        }
+    }
 
     // MARK: Drawing
 
@@ -128,15 +158,21 @@ enum Emblems {
 struct SideEmblem: View {
     let side: Side
     var height: CGFloat = 14
+    /// Set when no battle is open (the scenario picker); otherwise the battle's own nation is used.
+    var nation: Nation? = nil
+
+    private var army: Nation { nation ?? Palette.nation(side) }
+
     var body: some View {
-        Image(nsImage: Emblems.emblem(side))
+        let isFlag = army != .german
+        Image(nsImage: Emblems.emblem(army))
             .resizable()
             .interpolation(.high)
-            .frame(width: side == .british ? height * 2 : height * 1.15, height: side == .british ? height : height * 1.15)
+            .frame(width: isFlag ? height * 2 : height * 1.15, height: isFlag ? height : height * 1.15)
             .overlay {
-                if side == .british { Rectangle().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5) }
+                if isFlag { Rectangle().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5) }
             }
             .shadow(color: .black.opacity(0.5), radius: 1, y: 0.5)
-            .accessibilityLabel(side == .british ? "Union Jack" : "Iron Cross")
+            .accessibilityLabel(army == .british ? "Union Jack" : (army == .german ? "Iron Cross" : "French tricolour"))
     }
 }

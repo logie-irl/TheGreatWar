@@ -16,7 +16,22 @@ enum SoldierArt {
     static let brass = SKColor(red: 0.85, green: 0.68, blue: 0.30, alpha: 1)
 
     static func uniform(_ side: Side) -> Uniform {
-        switch side {
+        switch Palette.nation(side) {
+        case .french:
+            if Palette.groundYear <= 1914 {
+                // 1914: dark blue greatcoat, red trousers, red kepi.
+                return Uniform(tunic: SKColor(red: 0.20, green: 0.26, blue: 0.45, alpha: 1),
+                               trousers: SKColor(red: 0.72, green: 0.17, blue: 0.15, alpha: 1),
+                               helmet: SKColor(red: 0.70, green: 0.16, blue: 0.14, alpha: 1),
+                               kit: SKColor(red: 0.25, green: 0.18, blue: 0.11, alpha: 1),
+                               boots: SKColor(red: 0.12, green: 0.10, blue: 0.08, alpha: 1))
+            }
+            // From 1915: horizon blue from helmet to puttees.
+            return Uniform(tunic: SKColor(red: 0.50, green: 0.62, blue: 0.78, alpha: 1),
+                           trousers: SKColor(red: 0.44, green: 0.56, blue: 0.72, alpha: 1),
+                           helmet: SKColor(red: 0.40, green: 0.50, blue: 0.64, alpha: 1),
+                           kit: SKColor(red: 0.36, green: 0.27, blue: 0.17, alpha: 1),
+                           boots: SKColor(red: 0.15, green: 0.12, blue: 0.09, alpha: 1))
         case .british:
             return Uniform(tunic: SKColor(red: 0.58, green: 0.51, blue: 0.32, alpha: 1),
                            trousers: SKColor(red: 0.50, green: 0.44, blue: 0.28, alpha: 1),
@@ -198,6 +213,8 @@ enum SoldierArt {
         case brodie          // British steel helmet, general issue from 1916
         case pickelhaube     // German spiked leather helmet under its cloth cover, 1914-15
         case stahlhelm       // German M1916 steel helmet
+        case kepi            // French red kepi, 1914
+        case adrian          // French M1915 steel helmet
 
         var name: String {
             switch self {
@@ -205,6 +222,8 @@ enum SoldierArt {
             case .brodie: return "Brodie steel helmet"
             case .pickelhaube: return "Pickelhaube with field cover"
             case .stahlhelm: return "Stahlhelm M1916"
+            case .kepi: return "kepi"
+            case .adrian: return "Adrian helmet M1915"
             }
         }
     }
@@ -212,9 +231,15 @@ enum SoldierArt {
     /// Steel helmets reached the line in numbers during 1916: the Brodie after first issues
     /// in late 1915, the Stahlhelm from Verdun onwards. Before that both armies wore cloth and leather.
     static func headgear(for side: Side, year: Int) -> Headgear {
-        switch side {
+        headgear(for: Palette.nation(side), year: year)
+    }
+
+    /// The French took to the Adrian helmet during 1915, a year ahead of the other two armies.
+    static func headgear(for nation: Nation, year: Int) -> Headgear {
+        switch nation {
         case .british: return year >= 1916 ? .brodie : .serviceCap
         case .german: return year >= 1916 ? .stahlhelm : .pickelhaube
+        case .french: return year >= 1915 ? .adrian : .kepi
         }
     }
 
@@ -270,6 +295,26 @@ enum SoldierArt {
                 n.addChild(stroke(CGPoint(x: -0.9, y: 2.6), CGPoint(x: 0.9, y: 2.6), SKColor(red: 0.50, green: 0.14, blue: 0.10, alpha: 1), width: 1.0))
             }
             n.addChild(stroke(CGPoint(x: -2.2, y: 4.0), CGPoint(x: 0.8, y: 4.8), SKColor(white: 1, alpha: 0.16), width: 0.8))
+        case .adrian:
+            // A round crown with a narrow brim all round and the raised comb running front to back.
+            n.addChild(ellipse(CGRect(x: -5.6, y: 0.2, width: 11.2, height: 3.4), u.helmet))
+            let crown = CGMutablePath()
+            crown.move(to: CGPoint(x: -4.2, y: 1.4))
+            crown.addCurve(to: CGPoint(x: 4.2, y: 1.4), control1: CGPoint(x: -4.4, y: 7.6), control2: CGPoint(x: 4.4, y: 7.6))
+            crown.closeSubpath()
+            n.addChild(shape(crown, u.helmet))
+            n.addChild(stroke(CGPoint(x: 0, y: 3.2), CGPoint(x: 0, y: 6.9), SKColor(white: 0.08, alpha: 0.8), width: 1.6))        // comb
+            n.addChild(stroke(CGPoint(x: 0, y: 3.4), CGPoint(x: 0, y: 6.7), u.helmet, width: 0.9))
+            if front { n.addChild(ellipse(CGRect(x: -0.9, y: 1.8, width: 1.8, height: 1.6), brass, line: 0.3)) }                   // flaming-grenade badge
+            n.addChild(stroke(CGPoint(x: -2.4, y: 4.2), CGPoint(x: -1.0, y: 5.4), SKColor(white: 1, alpha: 0.22), width: 0.8))
+        case .kepi:
+            // Red crown, dark blue band, small leather peak.
+            let red = SKColor(red: 0.72, green: 0.16, blue: 0.14, alpha: 1)
+            let band = SKColor(red: 0.16, green: 0.20, blue: 0.38, alpha: 1)
+            n.addChild(rect(CGRect(x: -3.9, y: 1.6, width: 7.8, height: 4.6), red, corner: 1.4))
+            n.addChild(ellipse(CGRect(x: -3.6, y: 5.0, width: 7.2, height: 2.2), red))
+            n.addChild(rect(CGRect(x: -4.0, y: 0.6, width: 8.0, height: 2.0), band, corner: 0.7))
+            if front { n.addChild(ellipse(CGRect(x: -3.4, y: -0.5, width: 6.8, height: 1.7), u.boots, line: 0.5)) }
         }
         return n
     }

@@ -611,6 +611,11 @@ struct BattleView: View {
                     statRow("Dice", def.diceByRange.map(String.init).joined(separator: " / "))
                     statRow("Orders", vm.state.ordered.contains(u.id) ? "Ordered" : "Eligible")
                     if let tank = u.tank { tankRows(u, tank) }
+                    if let sp = u.specialist {
+                        statRow("Personnel", sp.displayName)
+                        Text(sp.summary + " A Deadly on the casualty check, rolled whenever this unit loses figures, removes the figure.")
+                            .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                    }
                     sectionTitle("Actions")
                     Text(vm.moves.isEmpty ? "No moves available" : "\(vm.moves.count) hexes reachable (green)")
                         .font(Palette.body(12)).foregroundStyle(Palette.dim)
@@ -1065,10 +1070,38 @@ struct BattleView: View {
     }
 
     private func bomberPrompt(_ b: BomberPlacement) -> some View {
-        HStack(spacing: 10) {
-            SideEmblem(side: b.side, height: 14)
-            Text("SET-UP: \(vm.sideName(b.side).uppercased()) PLACE \(b.count) BOMBER\(b.count == 1 ? "" : "S")").font(Palette.title(14)).foregroundStyle(Palette.accent)
-            Text("Click an infantry unit.").font(Palette.body(12)).foregroundStyle(Palette.text)
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                SideEmblem(side: b.side, height: 14)
+                if b.choices == [.bomber] {
+                    Text("SET-UP: \(vm.sideName(b.side).uppercased()) PLACE \(b.count) BOMBER\(b.count == 1 ? "" : "S")").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                    Text("Click an infantry unit.").font(Palette.body(12)).foregroundStyle(Palette.text)
+                } else {
+                    Text("SET-UP: \(vm.sideName(b.side).uppercased()) ADD \(b.count) SPECIAL PERSONNEL").font(Palette.title(14)).foregroundStyle(Palette.accent)
+                }
+            }
+            if b.choices != [.bomber] {
+                // Choose the figure, then click the unit it joins. One figure to a unit.
+                let current = vm.specialistToPlace(b)
+                HStack(spacing: 6) {
+                    ForEach(b.choices, id: \.self) { type in
+                        let hosts = GameEngine.specialistHosts(for: type, in: vm.state).count
+                        Button { vm.chosenSpecialist = type } label: {
+                            Text(type.displayName).font(Palette.title(11))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .foregroundStyle(type == current ? Color.black : Palette.text)
+                                .background(Capsule().fill(type == current ? Palette.accent : Color.white.opacity(0.10)))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(hosts == 0 || !type.implemented)
+                        .opacity(hosts == 0 || !type.implemented ? 0.4 : 1)
+                        .help(type.implemented ? type.summary : "\(type.displayName): not in the game yet.")
+                    }
+                }
+                Text("\(current.displayName): \(current.summary) Click one of your \(current.hosts.map { $0.def.name.lowercased() }.joined(separator: " or ")) units.")
+                    .font(Palette.body(12)).foregroundStyle(Palette.text)
+                    .multilineTextAlignment(.center).frame(maxWidth: 620)
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.8)))

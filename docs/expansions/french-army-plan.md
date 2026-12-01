@@ -2,6 +2,21 @@
 
 Branch `expansion/french-army`, created from `main` at `13afad8` (release 1.1), the same commit as `expansion/tanks`. Planning only: no gameplay code is on this branch yet. This branch must build, and its non-tank scenarios must run, whether or not Tanks has merged.
 
+## Status (2026-12-01)
+
+Built on top of `expansion/tanks`. **F1 is written**: the engine half compiled on the Mac with 153 tests passing; the presentation half and Scenario 42 followed and are awaiting their first build.
+
+Done:
+
+- `Specialists.swift`: `Specialist` (Bomber, Elite, Engineer, Flame-thrower, Heavy Weapons Loader, Light Machine Gun, Marksman, Officer, Spotter) and `Nation`. `BattleUnit.specialist` replaces the Bomber flag; old saves and scenario files still load.
+- In play: Officer, Elite, Flame-thrower, Light Machine Gun (with cross fire), Marksman, Heavy Weapons Loader; the casualty check (Bombers included); additional personnel chosen at set-up by players and the AI (`BomberPlacement.allowed`, `.placeSpecialist`); fortified position tokens; a nation per seat with French unit names.
+- Presentation: horizon-blue uniforms with the Adrian helmet from 1915 (dark blue, red trousers and kepi in 1914), tricolour, French blue for banners and frames, an original French victory call, a figure and marker for each specialist, the set-up chooser, the unit panel row.
+- Scenario 42 (Beaumont) transcribed into `LocalContent/Scenarios/`.
+
+Not done: Engineer and Spotter abilities, Forward Observer; bunker, church and stream terrain; the optional personnel table for earlier scenarios; scenarios 41 and 43 to 58; gating (`requires`).
+
+Readings to check against the book: the round mound tiles on the Beaumont map are entered as hills; the church is an ordinary building for now; the casualty check is also made for figures lost to a blocked retreat and to artillery.
+
 ## 1. Sources
 
 | Source | Edition | Used for |

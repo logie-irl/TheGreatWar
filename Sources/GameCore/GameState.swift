@@ -108,7 +108,7 @@ public struct GameState: Codable, Sendable {
     }
 
     public func sideName(_ side: Side) -> String {
-        scenarioRules.sideNames[side] ?? (side == .british ? "British" : "German")
+        scenarioRules.sideNames[side] ?? nation(of: side).adjective
     }
 
     public func sectors(of c: HexCoord, for side: Side) -> [Sector] {

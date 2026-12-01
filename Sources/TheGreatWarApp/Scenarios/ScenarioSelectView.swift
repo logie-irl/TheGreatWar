@@ -143,7 +143,8 @@ struct ScenarioSelectView: View {
     }
 
     private func sideName(_ s: ScenarioDefinition, _ side: Side) -> String {
-        side == .british ? (s.britishName ?? "British") : "German"
+        let nation = s.nations?[side.rawValue] ?? Nation.standard(for: side)
+        return side == .british ? (s.britishName ?? nation.adjective) : nation.adjective
     }
 
     private func assets(_ s: ScenarioDefinition, _ side: Side) -> some View {
@@ -151,8 +152,9 @@ struct ScenarioSelectView: View {
         let first = s.rollForFirstPlayer == true ? false : s.firstSide == side
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                SideEmblem(side: side, height: 13)
-                Text(sideName(s, side).uppercased()).font(Palette.title(13)).foregroundStyle(Palette.side(side))
+                SideEmblem(side: side, height: 13, nation: s.nations?[side.rawValue] ?? Nation.standard(for: side))
+                Text(sideName(s, side).uppercased()).font(Palette.title(13))
+                    .foregroundStyle((s.nations?[side.rawValue] ?? Nation.standard(for: side)) == .french ? Palette.french : (side == .british ? Palette.british : Palette.german))
                 if first { Text("MOVES FIRST").font(Palette.title(9)).foregroundStyle(Color.black)
                     .padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(Palette.accent)) }
             }
@@ -270,7 +272,8 @@ struct ScenarioMapPreview: View {
                          with: .color(u.side == .british ? Color(red: 0.78, green: 0.15, blue: 0.15) : Color(white: 0.12)))
                 let tag: String
                 switch u.kind {
-                case .infantry: tag = (u.bomber ?? false) ? "B" : "R"
+                case .infantry:
+                    if let sp = u.specialist { tag = UnitNode.initial(of: sp) } else { tag = (u.bomber ?? false) ? "B" : "R" }
                 case .machineGun: tag = "MG"
                 case .mortar: tag = "MT"
                 case .tank: tag = "T"

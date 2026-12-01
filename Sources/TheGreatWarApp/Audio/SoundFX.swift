@@ -10,7 +10,7 @@ final class SoundFX: @unchecked Sendable {
     enum Effect: CaseIterable {
         case rifle, machineGun, mortarLaunch, whistle, explosion, distantBoom
         case impact, diceRattle, cardFlip, cardPlay, medal, bugle, click
-        case victoryBritish, victoryGerman
+        case victoryBritish, victoryGerman, victoryFrench
         case lament                 // slow music for the roll of honour; played with startMusic
     }
 
@@ -171,6 +171,7 @@ private struct Synth {
         case .bugle: s = bugle()
         case .victoryBritish: s = victoryBritish()
         case .victoryGerman: s = victoryGerman()
+        case .victoryFrench: s = victoryFrench()
         case .lament: s = lament()
         case .click: s = click()
         }
@@ -560,6 +561,34 @@ private struct Synth {
         return out
     }
 
+    /// French victory: an original quick-march call for massed bugles (clairons) in C, in dotted
+    /// rhythm over a rattling side drum, ending on a held high chord.
+    mutating func victoryFrench() -> [Float] {
+        var out: [Float] = []
+        let G4 = 392.00, C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.50
+        let lead: [(Double, Double, Double)] = [
+            (0.00, G4, 0.10), (0.12, C5, 0.20), (0.36, C5, 0.08), (0.46, E5, 0.20), (0.70, C5, 0.08), (0.80, E5, 0.10), (0.92, G5, 0.34),
+            (1.32, G5, 0.08), (1.42, E5, 0.08), (1.52, G5, 0.08), (1.62, E5, 0.10), (1.74, C5, 0.10), (1.86, E5, 0.10), (1.98, G5, 0.10),
+            (2.12, C6, 1.25),
+        ]
+        for (t, f, d) in lead { mix(brassNote(f, d, bright: 0.86), into: &out, at: t, gain: 0.85) }
+        for (t, f, d) in [(0.92, E5, 0.34), (2.12, G5, 1.25), (2.12, E5, 1.25), (2.12, C5, 1.25)] {
+            mix(brassNote(f, d, bright: 0.74), into: &out, at: t, gain: 0.5)
+        }
+        mix(brassNote(C5 / 2, 1.25, bright: 0.6), into: &out, at: 2.12, gain: 0.55)
+        // Side drum in the quick dotted step of the pas redoublé, with a roll into the final chord.
+        for k in 0..<9 {
+            mix(snareHit(0.55), into: &out, at: Double(k) * 0.23, gain: 1)
+            mix(snareHit(0.3), into: &out, at: Double(k) * 0.23 + 0.17, gain: 1)
+        }
+        for k in 0..<8 { mix(snareHit(0.2 + Double(k) * 0.07), into: &out, at: 1.76 + Double(k) * 0.045, gain: 1) }
+        mix(snareHit(0.9), into: &out, at: 2.12, gain: 1)
+        out.append(contentsOf: [Float](repeating: 0, count: frames(0.5)))
+        echo(&out, delay: 0.12, gain: 0.26)
+        echo(&out, delay: 0.27, gain: 0.14)
+        return out
+    }
+
     /// German victory: a slow, stately horn chorale in E flat with kettledrums, crowned by bells.
     mutating func victoryGerman() -> [Float] {
         var out: [Float] = []
@@ -613,7 +642,7 @@ private extension SoundFX.Effect {
         case .cardPlay: return 0.5
         case .medal: return 0.45
         case .bugle: return 0.4
-        case .victoryBritish, .victoryGerman: return 0.6
+        case .victoryBritish, .victoryGerman, .victoryFrench: return 0.6
         case .lament: return 0.5
         }
     }
