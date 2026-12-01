@@ -98,15 +98,14 @@ final class DeckTests: XCTestCase {
         XCTAssertEqual(CombatLibrary.standard.count, 29)
         XCTAssertEqual(Dictionary(grouping: deck, by: \.name).mapValues(\.count), expected)
         XCTAssertEqual(Set(CombatLibrary.standard.map(\.effect)), Set(CombatEffect.allCases), "one title per effect")
-        for d in CombatLibrary.standard where d.name != "Three on a Match" {
-            XCTAssertEqual(d.hqCost, costs[d.name], d.name)
+        for d in CombatLibrary.standard {
+            if let cost = costs[d.name] { XCTAssertEqual(d.hqCost, cost, d.name) }
             XCTAssertNotEqual(d.hqCostVerified, false, d.name)
+            XCTAssertNotEqual(d.targetVerified, false, d.name)
         }
-        // Three on a Match: the cost and target are still to be read from the printed card.
+        // Three on a Match, read from the owner's card: 1 HQ, one enemy soldier unit.
         let match = CombatLibrary.standard.first { $0.name == "Three on a Match" }!
-        XCTAssertEqual(match.hqCostVerified, false)
-        XCTAssertEqual(match.targetVerified, false)
-        XCTAssertGreaterThan(match.hqCost, 0, "never silently free")
+        XCTAssertEqual(match.hqCost, 1)
         XCTAssertEqual(CombatLibrary.standard.first { $0.name == "Physician" }?.maxHQCost, 3)
         XCTAssertEqual(CombatLibrary.standard.first { $0.name == "Combat Card Espionage" }?.aliases, ["Espionage"])
     }

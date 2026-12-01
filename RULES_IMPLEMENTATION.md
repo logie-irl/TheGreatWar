@@ -112,7 +112,7 @@ All 29 titles (40 cards) are in the deck, from the owner's inventory of the PSC 
 | Reaction windows pause play for Play / Pass at the real decision point: enemy Command card (Hold at All Costs, Lost Messenger), close combat declared (Surprise Ambush, and the Strike First command card), unit moved (Trench Foot), ranged roll (Body Armour), after close combat (Butt & Bayonet), after ranged fire (Return Fire), artillery declared (Shell Shortage) | ✅ `PendingReaction.Window` |
 | Conflicting flag effects: the later card wins (Gas Attack → Hold at All Costs → Lice) | ✅ |
 | End of turn: optional turn-in for 1 HQ if no card was played; then draw 1 card or take 2 HQ (4 with Improved Logistics); a defender does not draw after reacting | ✅ |
-| **Three on a Match**: HQ cost and exact target eligibility | ⚠ **Unresolved.** Placeholder: 1 HQ, any enemy unit. The badge shows "1?" until the printed card is read |
+| **Three on a Match**: 1 HQ, one enemy soldier unit (not a tank), 1 die, a Soldier or Burst scores 1 hit | ✅ Read from the owner's card, 2026-12-01 |
 
 Card timings were checked on 2026-12-01 against the phase-of-play reference sheet the owner supplied: all 29 titles sit in the windows it lists. Two details it adds are now enforced: a barraging machine gun, or a trench raider, that is driven back by the unit it attacked may not battle (again) that turn; the raider may still stay or go back to its starting hex if that is empty.
 
@@ -140,4 +140,4 @@ Scenarios 19 to 40 (Tanks) and 41 to 58 (French Army) are transcribed the same w
 - ⚠ Schneider and Saint-Chamond tanks use the Mark IV male's figures: the French Army rulebook prints none.
 - Engineer, Spotter and Forward Observer abilities are in (see the French Army plan); ⚠ bridge repair is not.
 
-What still keeps the scenarios from matching the box exactly: the Three on a Match cost.
+Nothing in the base game is known to differ from the box now; the open items are in the two expansion plans.

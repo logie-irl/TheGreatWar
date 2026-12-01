@@ -24,7 +24,7 @@
 - [x] Bombers, Recon draw-two, Time Pressure, Breakthrough, all medal objective types
 - [x] All 16 rulebook scenarios (local content) and a scenario selection screen
 - [x] Machine Gun Cross Fire (one combined roll; panel checkboxes or Shift-click; the AI uses it)
-- [x] Combat cards: all 29 titles, 40 cards, with reaction windows and the HQ economy (⚠ Three on a Match cost unverified)
+- [x] Combat cards: all 29 titles, 40 cards, with reaction windows and the HQ economy
 - [x] Tactic cards (18): full 58-card Command deck
 - [x] Scenario special rules from the rulebook
 

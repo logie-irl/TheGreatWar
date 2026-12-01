@@ -120,7 +120,7 @@ public struct CombatCard: Codable, Identifiable, Sendable, Equatable {
 public enum CombatLibrary {
     /// The base-game Combat deck: 40 cards, 29 titles. Titles are the published card names, used as
     /// identifiers; rules text is our own paraphrase.
-    /// ⚠ Three on a Match: the HQ cost and exact target eligibility are placeholders (unverified).
+    /// Every cost and target was read from the owner's cards (Three on a Match last, 2026-12-01).
     static let json = #"""
     [
      {"id":"advance_over_the_top","name":"Advance Over the Top","text":"After each ordered soldier unit makes its normal move, roll 2 dice: each Soldier lets it move 1 more hex. Whether it may battle depends on its first move only.","hqCost":1,"copies":3,"timing":"withCommand","effect":"advanceOverTheTop"},
@@ -148,7 +148,7 @@ public enum CombatLibrary {
      {"id":"stretcher_bearer","name":"Stretcher Bearer","text":"Before orders: remove any soldier unit that is down to its last figure. An enemy unit removed this way gives no medal.","hqCost":2,"copies":1,"timing":"withCommand","effect":"stretcherBearer"},
      {"id":"surprise_ambush","name":"Surprise Ambush","text":"When an enemy declares close combat on one of your soldier units, before it rolls: your unit battles first with 1 extra die. The attack goes ahead only if the attacker survives and holds its ground.","hqCost":2,"copies":1,"timing":"onEnemyCloseCombatDeclared","effect":"surpriseAmbush"},
      {"id":"tactician","name":"Tactician","text":"With a Probe, Attack or Assault that names a section: before orders, change that section to any section you like. The number of orders stays the same.","hqCost":3,"copies":1,"timing":"withCommand","effect":"tactician"},
-     {"id":"three_on_a_match","name":"Three on a Match","text":"Before orders: choose an enemy unit and roll 1 die. A Soldier or a Burst scores a hit.","hqCost":1,"copies":1,"timing":"withCommand","effect":"threeOnAMatch","hqCostVerified":false,"targetVerified":false},
+     {"id":"three_on_a_match","name":"Three on a Match","text":"Before orders: choose an enemy soldier unit and roll 1 die. A Soldier or a Burst scores 1 hit.","hqCost":1,"copies":1,"timing":"withCommand","effect":"threeOnAMatch"},
      {"id":"trench_foot","name":"Trench Foot","text":"While an enemy soldier unit is moving: send it back to the hex it started from. It may not move or battle this turn.","hqCost":3,"copies":1,"timing":"onEnemyMove","effect":"trenchFoot"},
      {"id":"trench_raid","name":"Trench Raid","text":"Choose one infantry unit to order. It may move up to 4 hexes, ignoring terrain that would stop it, and close combat with 1 extra die. Afterwards it may stay or return to its starting hex if empty.","hqCost":2,"copies":1,"timing":"withCommand","effect":"trenchRaid"},
      {"id":"wire_cutters","name":"Wire Cutters","text":"After movement: your ordered infantry standing in wire remove it and may still battle.","hqCost":1,"copies":1,"timing":"afterMovement","effect":"wireCutters"}

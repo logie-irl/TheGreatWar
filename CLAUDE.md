@@ -80,7 +80,7 @@ Read `ARCHITECTURE.md` first. Hard rules:
 - Objectives moved from the sidebar to the top bar (`objectivesBar`, popover for briefing and special rules).
 - Ground by year: `Palette.groundYear` (from the scenario's date/campaign, else the players' choice in UserDefaults `ground.year`) tints `terrainFill` and adds late-war pock marks in `drawTerrain`; `scene.refreshGround()` redraws.
 - New Soldier die face (standing infantryman with rifle) in `DiceArt`.
-- ⚠ **Three on a Match** cost/target unverified (placeholder 1 HQ, any enemy unit).
+- Three on a Match: settled 2026-12-01 from the card (1 HQ, one enemy soldier unit).
 - Old `cards.json` deck overrides are ignored (file is now `command-deck.json`). Old autosaves do not load.
 - **Uncompiled when written** (no Swift toolchain in the cloud workspace): expect compile fixes on the first Mac build.
 
@@ -98,7 +98,7 @@ Read `ARCHITECTURE.md` first. Hard rules:
 ## Next steps
 1. `swift build && swift test` on the Mac, then fix errors.
 2. Play a full game against the AI and note problems.
-3. Read the Three on a Match HQ cost and target off the owner's card.
+3. (Done) Three on a Match read off the owner's card.
 4. Letting the owner choose retreat hexes, HQ pool limit.
 
 ### Headgear by year

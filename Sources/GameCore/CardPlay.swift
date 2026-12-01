@@ -272,7 +272,7 @@ extension GameEngine {
         let me = s.activeSide
         switch card.effect {
         case .threeOnAMatch:
-            return s.units.filter { $0.side != me }
+            return s.units.filter { $0.side != me && $0.kind.isSoldierUnit }      // the card says a soldier unit: not a tank
         case .stretcherBearer:
             return s.units.filter { $0.kind.isSoldierUnit && $0.strength == 1 }
         case .shortSupply:
