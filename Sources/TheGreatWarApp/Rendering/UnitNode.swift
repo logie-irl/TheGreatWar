@@ -219,6 +219,7 @@ final class UnitNode: SKNode {
 
     /// A figure is hit: it jerks back and falls, and the body stays on the battlefield.
     private func topple(_ f: SKNode) {
+        f.removeAction(forKey: "march")       // a falling man stops marching
         f.removeAllActions()
         let side: CGFloat = f.position.x >= 0 ? -1 : 1
         let jerk = SKAction.moveBy(x: side * -2, y: 3, duration: 0.06)
