@@ -152,25 +152,63 @@ struct CombatCardRow: View {
     let card: CombatCard
     let blocker: String?
     let active: Bool          // being aimed or armed
+    var compact = false       // narrow column beside the Command hand: cost seal and title only
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: card.effect.symbol)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(parchment)
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(maroon))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(card.name).font(Palette.title(12)).foregroundStyle(Palette.text).lineLimit(1)
-                Text(card.timing.short.capitalized).font(Palette.body(9)).foregroundStyle(Palette.dim).lineLimit(1)
+        HStack(spacing: compact ? 6 : 8) {
+            if compact {
+                HQBadge(label: card.costLabel, size: 24)
+                Text(card.name).font(Palette.title(11)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            } else {
+                Image(systemName: card.effect.symbol)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(parchment)
+                    .frame(width: 28, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(maroon))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(card.name).font(Palette.title(12)).foregroundStyle(Palette.text).lineLimit(1)
+                    Text(card.timing.short.capitalized).font(Palette.body(9)).foregroundStyle(Palette.dim).lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                HQBadge(label: card.costLabel, size: 24)
             }
-            Spacer(minLength: 2)
-            HQBadge(label: card.costLabel, size: 24)
         }
         .padding(5)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 7).fill(active ? brass.opacity(0.25) : maroonDark.opacity(0.75)))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(active ? brass : brass.opacity(blocker == nil ? 0.45 : 0.15),
                                                                  lineWidth: active ? 2 : 1))
         .opacity(blocker == nil || active ? 1 : 0.62)
         .contentShape(Rectangle())
+    }
+}
+
+/// A dropdown in the game's own colours (no system-blue arrows): dark field, brass border and chevron.
+struct YearMenu: View {
+    @Binding var year: Int
+    var body: some View {
+        Menu {
+            ForEach(1914...1918, id: \.self) { y in
+                Button { year = y } label: {
+                    if y == year { Label(Palette.groundLabel(y), systemImage: "checkmark") } else { Text(Palette.groundLabel(y)) }
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(Palette.groundLabel((1914...1918).contains(year) ? year : 1916))
+                    .font(Palette.body(13)).foregroundStyle(Palette.text).lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.accent)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.accent.opacity(0.6), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Ground: \(Palette.groundLabel(year))")
     }
 }

@@ -23,10 +23,7 @@ struct MainMenuView: View {
                     menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
                     HStack(spacing: 10) {
                         menuButton("Quick Battle (Ridge 104 vs AI)") { onStart(GameViewModel(mode: .vsAI)) }
-                        Picker("", selection: $quickGroundYear) {
-                            ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
-                        }
-                        .labelsHidden().frame(width: 210)
+                        YearMenu(year: $quickGroundYear).frame(width: 220)
                         .help("Ground for the quick battle: green early in the war, brown and scarred later.")
                     }
                     menuButton("Historical Campaign", enabled: false) {}

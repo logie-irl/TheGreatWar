@@ -24,6 +24,8 @@ struct BattleView: View {
     @State private var battlefieldFrame: CGRect = .zero
     @State private var handFrame: CGRect = .zero
     @State private var physicianAmount = 1
+    @State private var showInPlay = false
+    @AppStorage("panel.firingOrder") private var showFiringOrder = false
     @FocusState private var focusedCombat: String?
     private static let space = "battleScreen"
 
@@ -37,7 +39,7 @@ struct BattleView: View {
         return HandColumn.slot(atLocalY: dragLocation.y - handFrame.minY, count: hand.count, selectedIndex: selectedIndex)
     }
 
-    static let sidebarWidth: CGFloat = 300
+    static let sidebarWidth: CGFloat = 340
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,6 +134,7 @@ struct BattleView: View {
                         VStack { Spacer(); HStack { Spacer(); outOfOrdersButton } }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
+                    if showInPlay, let c = vm.state.activeCard { inPlayOverlay(c) }
                     if vm.endTurnChoiceOpen { endTurnChoice }
                     if let w = vm.state.winner { victoryBanner(w) }
                 }
@@ -158,6 +161,7 @@ struct BattleView: View {
         .background(Color(red: 0.07, green: 0.08, blue: 0.07))
         .overlay { if vm.handHidden { handoverCurtain } }
         .sheet(isPresented: $showLog) { battleLogSheet }
+        .onChange(of: vm.state.activeCard?.id) { _, _ in showInPlay = false }
         .animation(.easeInOut(duration: 0.2), value: sidebarOpen)
         .animation(.easeOut(duration: 0.12), value: previewCard?.id)
         .animation(.easeOut(duration: 0.12), value: previewCombat?.id)
@@ -332,8 +336,7 @@ struct BattleView: View {
                         Text(vm.contextHelp).font(Palette.body(12)).foregroundStyle(Palette.dim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    collapsible("Command cards", isOpen: $showHand) { handSection }
-                    collapsible("Combat cards · \(vm.state.hqCount(vm.mode == .vsAI ? vm.humanSide : vm.state.activeSide)) HQ", isOpen: $showCombat) { combatSection }
+                    collapsible("Cards · \(vm.state.hqCount(vm.mode == .vsAI ? vm.humanSide : vm.state.activeSide)) HQ", isOpen: $showHand) { cardsSection }
                     if vm.artilleryStrength > 0 || vm.state.scenarioRules.artilleryStrength(vm.viewingSide) > 0 {
                         collapsible("Reserve artillery", isOpen: $showArtillery) { artillerySection }
                     }
@@ -353,67 +356,123 @@ struct BattleView: View {
         .background(Palette.panel)
     }
 
-    /// Hand cascade on the left, the card in play and deck counts beside it.
-    private var handSection: some View {
+    /// Command cards on the left, combat cards beside them, and the card in play underneath.
+    private var cardsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("COMMAND").font(Palette.title(8)).foregroundStyle(Palette.dim)
+                    commandHand
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("COMBAT").font(Palette.title(8)).foregroundStyle(Palette.dim)
+                    combatSection
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            inPlayRow
+        }
+    }
+
+    /// The card in play: tap it to read the whole card.
+    private var inPlayRow: some View {
         HStack(alignment: .top, spacing: 10) {
-            HandColumn(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
-                       draggingID: dragCard?.id, insertionIndex: insertionSlot, coordinateSpace: Self.space,
-                       hovered: $previewCard,
-                       onSelect: { vm.bringToFront($0) }, onPlay: { vm.playCard($0) },
-                       onDragChanged: { card, location in
-                           dragCard = card
-                           dragLocation = location
-                           // Over the map, light up its sectors and units; back off the map, put them out.
-                           if battlefieldFrame.contains(location) { vm.pickUpCard(card) } else { vm.putDownCard() }
-                       },
-                       onDragEnded: { card, location in
-                           dragLocation = location
-                           let slot = insertionSlot
-                           let dropped = battlefieldFrame.contains(location) && vm.canPlayCards
-                           dragCard = nil
-                           if let slot {
-                               vm.putDownCard()
-                               vm.moveCard(card, toSlot: slot)       // reorder within the hand
-                           } else if dropped {
-                               vm.playCard(card)                     // play onto the map
-                           } else {
-                               vm.putDownCard()                      // dropped elsewhere: no change
-                           }
-                       })
-            .onPreferenceChange(HandFrameKey.self) { handFrame = $0 }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(vm.state.activeCard == nil ? "NO CARD\nIN PLAY" : "IN PLAY")
+            if let c = vm.state.activeCard {
+                Button { showInPlay = true } label: {
+                    CardFace(card: c).scaleEffect(0.5, anchor: .topLeading)
+                        .frame(width: CardFace.size.width * 0.5, height: CardFace.size.height * 0.5, alignment: .topLeading)
+                }
+                .buttonStyle(.plain)
+                .help("Click to read \(c.name) in full")
+                .accessibilityLabel("Card in play: \(c.name). Click to read it in full.")
+            } else {
+                RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .frame(width: CardFace.size.width * 0.5, height: CardFace.size.height * 0.5)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(vm.state.activeCard == nil ? "NO CARD IN PLAY" : "IN PLAY · CLICK TO READ")
                     .font(Palette.title(8)).foregroundStyle(Palette.dim)
                 if let c = vm.state.activeCard {
-                    CardFace(card: c).scaleEffect(0.68, anchor: .topLeading)
-                        .frame(width: CardFace.size.width * 0.68, height: CardFace.size.height * 0.68, alignment: .topLeading)
+                    Text(c.name).font(Palette.title(13)).foregroundStyle(Palette.text)
                     if let eff = vm.state.orderPlan.card, eff.name != c.name {
-                        Text("As \(eff.name)").font(Palette.title(9)).foregroundStyle(Palette.accent)
-                            .frame(width: CardFace.size.width * 0.68, alignment: .leading)
+                        Text("As \(eff.name)").font(Palette.title(10)).foregroundStyle(Palette.accent)
                     }
-                    Text(vm.state.orderPlan.summary).font(Palette.body(9)).foregroundStyle(Palette.text)
-                        .frame(width: CardFace.size.width * 0.68, alignment: .leading)
+                    Text(vm.state.orderPlan.summary).font(Palette.body(11)).foregroundStyle(Palette.text)
                         .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.dim.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .frame(width: CardFace.size.width * 0.68, height: CardFace.size.height * 0.68)
                 }
-                Text("Deck \(vm.state.commandDeck.count)\nDiscard \(vm.state.commandDiscard.count)")
+                Text("Command deck \(vm.state.commandDeck.count) · discard \(vm.state.commandDiscard.count)")
+                    .font(Palette.body(10)).foregroundStyle(Palette.dim)
+                Text("Combat deck \(vm.state.combatDeck.count) · discard \(vm.state.combatDiscard.count)")
                     .font(Palette.body(10)).foregroundStyle(Palette.dim)
             }
         }
+    }
+
+    /// The card in play shown large, with the orders it gives this turn. Click anywhere to close.
+    private func inPlayOverlay(_ c: CommandCard) -> some View {
+        VStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 30) {
+                CardFace(card: c).scaleEffect(2.0)
+                    .frame(width: CardFace.size.width * 2, height: CardFace.size.height * 2)
+                if let eff = vm.state.orderPlan.card, eff.name != c.name {
+                    CardFace(card: eff).scaleEffect(2.0)
+                        .frame(width: CardFace.size.width * 2, height: CardFace.size.height * 2)
+                }
+            }
+            Text(c.text).font(Palette.body(15)).foregroundStyle(Palette.text)
+                .multilineTextAlignment(.center).frame(maxWidth: 560)
+                .fixedSize(horizontal: false, vertical: true)
+            if !vm.state.orderPlan.summary.isEmpty {
+                Text("This turn: \(vm.state.orderPlan.summary)").font(Palette.title(13)).foregroundStyle(Palette.accent)
+            }
+            Text("Click anywhere to close").font(Palette.body(11)).foregroundStyle(Palette.dim)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.8))
+        .contentShape(Rectangle())
+        .onTapGesture { showInPlay = false }
+    }
+
+    /// The Command hand as a cascade.
+    private var commandHand: some View {
+        HandColumn(cards: vm.visibleHand, enabled: vm.canPlayCards, selectedID: vm.selectedCardID,
+                   draggingID: dragCard?.id, insertionIndex: insertionSlot, coordinateSpace: Self.space,
+                   hovered: $previewCard,
+                   onSelect: { vm.bringToFront($0) }, onPlay: { vm.playCard($0) },
+                   onDragChanged: { card, location in
+                       dragCard = card
+                       dragLocation = location
+                       // Over the map, light up its sectors and units; back off the map, put them out.
+                       if battlefieldFrame.contains(location) { vm.pickUpCard(card) } else { vm.putDownCard() }
+                   },
+                   onDragEnded: { card, location in
+                       dragLocation = location
+                       let slot = insertionSlot
+                       let dropped = battlefieldFrame.contains(location) && vm.canPlayCards
+                       dragCard = nil
+                       if let slot {
+                           vm.putDownCard()
+                           vm.moveCard(card, toSlot: slot)       // reorder within the hand
+                       } else if dropped {
+                           vm.playCard(card)                     // play onto the map
+                       } else {
+                           vm.putDownCard()                      // dropped elsewhere: no change
+                       }
+                   })
+        .onPreferenceChange(HandFrameKey.self) { handFrame = $0 }
     }
 
     /// Combat cards in hand: hover to read, click to play, aim or arm.
     private var combatSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             if vm.combatHand.isEmpty {
-                Text("No combat cards. Draw one at the end of your turn instead of taking HQ.")
+                Text("None. Draw one at the end of your turn.")
                     .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(vm.combatHand) { c in
                 let blocker = vm.combatCardBlocker(c)
-                CombatCardRow(card: c, blocker: blocker, active: c.id == vm.targetingCardID || c.id == vm.armedCardID)
+                CombatCardRow(card: c, blocker: blocker, active: c.id == vm.targetingCardID || c.id == vm.armedCardID, compact: true)
                     .onHover { inside in
                         if inside { previewCombat = c } else if previewCombat?.id == c.id { previewCombat = nil }
                     }
@@ -423,8 +482,7 @@ struct BattleView: View {
                     .onKeyPress(.return) { vm.useCombatCard(c); return .handled }
                     .help(blocker ?? "Click to play \(c.name)")
             }
-            Text("Deck \(vm.state.combatDeck.count) · Discard \(vm.state.combatDiscard.count) · hand limit \(vm.state.rules.combatHandLimit)")
-                .font(Palette.body(10)).foregroundStyle(Palette.dim)
+            Text("Hand limit \(vm.state.rules.combatHandLimit)").font(Palette.body(10)).foregroundStyle(Palette.dim)
         }
         .onChange(of: focusedCombat) { _, id in
             // Keyboard focus shows the full card, as hovering does.
@@ -432,34 +490,92 @@ struct BattleView: View {
         }
     }
 
-    /// Reserve artillery: strength, the Observation Advantage, dice to buy and the fire button.
+    /// Reserve artillery: strength token, HQ to spend on targeting dice, what is in effect this
+    /// turn, and the firing order. The rules engine enforces all of it; nothing here is a manual override.
     private var artillerySection: some View {
         let side = vm.state.activeSide
-        return VStack(alignment: .leading, spacing: 6) {
-            statRow("Battery strength", "\(vm.artilleryStrength) dice max")
-            if vm.state.orderPlan.artilleryAttacks > 1 {
-                statRow("Artillery Bombard", "\(vm.state.artilleryShots) of 2 attacks made")
-            }
-            if let o = vm.state.scenarioRules.observation {
-                statRow("Observation (\(o.name))", vm.observationSide.map { vm.sideName($0) } ?? "No one")
-            }
-            if vm.artilleryMode {
-                Stepper(value: $vm.artilleryDice, in: 1...max(1, vm.maxArtilleryDice)) {
-                    Text("Targeting dice: \(vm.artilleryDice) · costs \(vm.artilleryCost) HQ")
-                        .font(Palette.body(12)).foregroundStyle(Palette.text)
+        let plan = vm.state.orderPlan
+        let most = max(1, vm.maxArtilleryDice)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(RadialGradient(colors: [Color(red: 0.36, green: 0.33, blue: 0.24), Color(red: 0.14, green: 0.13, blue: 0.10)],
+                                                 center: .center, startRadius: 0, endRadius: 24))
+                    Circle().strokeBorder(Palette.accent, lineWidth: 1.6)
+                    VStack(spacing: -2) {
+                        Text("\(vm.artilleryStrength)").font(Palette.title(18)).foregroundStyle(Palette.text)
+                        Text("STR").font(Palette.title(7)).foregroundStyle(Palette.dim)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .help("Battery strength: the most targeting dice it can roll.")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ordered by Artillery Bombard, or by one order of a section card.")
+                        .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                    if let o = vm.state.scenarioRules.observation {
+                        Text("Observation (\(o.name)): \(vm.observationSide.map { vm.sideName($0) } ?? "no one") · first die free")
+                            .font(Palette.body(10)).foregroundStyle(Palette.dim)
+                    }
                 }
             }
+            Stepper(value: $vm.artilleryDice, in: 1...most) {
+                Text("HQ on targeting dice: \(min(vm.artilleryDice, most)) of \(vm.artilleryStrength) · costs \(vm.artilleryCost) HQ")
+                    .font(Palette.body(12)).foregroundStyle(Palette.text)
+            }
+            .disabled(vm.artilleryBlocker != nil && !vm.artilleryMode)
+            .help("One targeting die per HQ token, never more than the battery's strength.")
+            VStack(alignment: .leading, spacing: 4) {
+                artilleryStatus("Artillery Bombard: fire twice", on: plan.artilleryAttacks > 1,
+                                detail: plan.artilleryAttacks > 1 ? "\(vm.state.artilleryShots) of 2 fired · pay once" : "chosen when the card is played")
+                artilleryStatus("Shell Shortage: 2 fewer dice", on: vm.state.shellShortage, detail: "the enemy's reaction")
+                artilleryStatus("Box Barrage", on: vm.state.effects.contains(.boxBarrage), detail: "no cover · Deadly hits · all Flags")
+                artilleryStatus("Counter Intelligence", on: vm.state.bonusCombatCardID != nil, detail: "recovered card playable this turn")
+            }
             Button { vm.toggleArtillery() } label: {
-                Label(vm.artilleryMode ? "Cancel artillery" : "Order artillery (A)", systemImage: "scope")
+                Label(vm.artilleryMode ? "Cancel artillery" : "Order artillery (⌘A)", systemImage: "scope")
                     .frame(maxWidth: .infinity)
             }
             .keyboardShortcut("a", modifiers: [.command])
             .disabled(vm.artilleryBlocker != nil && !vm.artilleryMode)
             .help(vm.artilleryBlocker ?? "Uses one order from your card, in the target's section. Fires before any unit battles.")
-            if let why = vm.artilleryBlocker, !vm.artilleryMode, vm.isHumanTurn, vm.state.phase == .act {
+            if let why = vm.artilleryBlocker, !vm.artilleryMode, vm.isHumanTurn, vm.state.phase == .act, side == vm.viewingSide {
                 Text(why).font(Palette.body(10)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             }
+            DisclosureGroup(isExpanded: $showFiringOrder) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(Self.firingOrder.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("\(i + 1)").font(Palette.title(10)).foregroundStyle(Palette.accent).frame(width: 12)
+                            Text(step).font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            } label: {
+                Text("FIRING ORDER").font(Palette.title(9)).foregroundStyle(Palette.dim)
+            }
         }
+    }
+
+    private static let firingOrder = [
+        "Place the template on any hex, arrow toward the enemy.",
+        "Roll the targeting dice you paid for.",
+        "Matching dice land On Target: roll them on the centre hex.",
+        "Each other die lands on its numbered hex, clockwise from 1.",
+        "Three or more matching: a crater, and cover is ignored."
+    ]
+
+    /// One line showing whether a card effect on the artillery is in force this turn.
+    private func artilleryStatus(_ title: String, on: Bool, detail: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 11)).foregroundStyle(on ? Palette.accent : Palette.dim.opacity(0.6))
+            Text(title).font(Palette.body(11)).foregroundStyle(on ? Palette.text : Palette.dim)
+            Spacer(minLength: 4)
+            Text(detail).font(Palette.body(9)).foregroundStyle(Palette.dim).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title): \(on ? "in effect" : "not in effect"). \(detail)")
     }
 
     /// Always-visible actions at the foot of the sidebar.

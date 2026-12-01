@@ -187,10 +187,7 @@ struct ScenarioSelectView: View {
                 .pickerStyle(.segmented).frame(width: 200)
             }
             if Palette.historicalYear(of: s) == nil {
-                Picker("Ground", selection: $groundYear) {
-                    ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
-                }
-                .frame(width: 250)
+                YearMenu(year: $groundYear).frame(width: 220)
                 .help("This battle has no historical date: choose how worn the ground is.")
             } else {
                 Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
