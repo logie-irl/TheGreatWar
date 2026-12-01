@@ -42,6 +42,9 @@ final class BattleScene: SKScene {
     /// Once the player pans or zooms, stop auto-framing until they reset the camera.
     private var userMovedCamera = false
     private var mapRect: CGRect = .zero
+    /// Printed on the map border and used to pick the battle's light and weather.
+    var mapTitle: String = ""
+    private var atmosphere: SKNode?
 
     /// Seconds until queued dice and casualty animations have finished.
     var busyRemaining: TimeInterval { max(0, holdUntil - CACurrentMediaTime()) }
@@ -110,6 +113,7 @@ final class BattleScene: SKScene {
         drawTokens(map)
         drawLabels(labels)
         drawSectorLines(map: map)
+        applyAtmosphere()
         userMovedCamera = false
         fitCamera(animated: false)
         updateGridAlpha()
@@ -117,11 +121,22 @@ final class BattleScene: SKScene {
 
     /// Redraw the ground after the ground year changes.
     func refreshGround() {
-        if let m = map { drawTerrain(m) }
+        if let m = map { drawTerrain(m); drawTokens(m) }
+        applyAtmosphere()
         // Uniform details follow the year too (caps and spiked helmets early, steel helmets later):
         // drop the figures so the next sync draws them afresh.
         for node in unitNodes.values { node.removeFromParent() }
         unitNodes.removeAll()
+    }
+
+    /// Light and weather over the whole view (GraphicsOptions.lighting).
+    private func applyAtmosphere() {
+        atmosphere?.removeFromParent()
+        atmosphere = nil
+        guard GraphicsOptions.lighting else { return }
+        let node = Atmosphere.build(seed: mapTitle, year: Palette.groundYear)
+        cam.addChild(node)
+        atmosphere = node
     }
 
     /// Tiles, half-hexes on the board edge, the trench network and the board frame.
@@ -201,8 +216,55 @@ final class BattleScene: SKScene {
         frame.glowWidth = 20
         frame.zPosition = 5
         terrainLayer.addChild(frame)
+        if GraphicsOptions.dressing { drawBorder(rect) }
         mapRect = rect.insetBy(dx: Self.hexSize * 1.2, dy: Self.hexSize * 0.7)
         drawnCells = map.cells
+    }
+
+    /// A printed-map border: fine double rule, corner ticks and the battle's name on a plate.
+    private func drawBorder(_ rect: CGRect) {
+        let ink = SKColor(red: 0.90, green: 0.84, blue: 0.66, alpha: 0.62)
+        for (inset, width) in [(CGFloat(-2), CGFloat(1.6)), (CGFloat(4), CGFloat(0.7))] {
+            let rule = SKShapeNode(rect: rect.insetBy(dx: inset, dy: inset), cornerRadius: 10)
+            rule.strokeColor = ink
+            rule.lineWidth = width
+            rule.fillColor = .clear
+            rule.zPosition = 6
+            terrainLayer.addChild(rule)
+        }
+        // Scale ticks along the top and bottom rules, as on a trench map.
+        let ticks = CGMutablePath()
+        var x = rect.minX + 30
+        while x < rect.maxX - 30 {
+            for y in [rect.maxY + 2, rect.minY - 2] {
+                ticks.move(to: CGPoint(x: x, y: y - 3))
+                ticks.addLine(to: CGPoint(x: x, y: y + 3))
+            }
+            x += Self.hexSize * sqrt(3) / 2
+        }
+        let tickNode = SKShapeNode(path: ticks)
+        tickNode.strokeColor = ink.withAlphaComponent(0.4)
+        tickNode.lineWidth = 0.7
+        tickNode.zPosition = 6
+        terrainLayer.addChild(tickNode)
+
+        guard !mapTitle.isEmpty else { return }
+        let label = SKLabelNode(fontNamed: "Georgia-Bold")
+        label.text = "\(mapTitle.uppercased())  ·  \(Palette.groundYear)"
+        label.fontSize = 13
+        label.fontColor = SKColor(red: 0.96, green: 0.91, blue: 0.74, alpha: 0.95)
+        label.verticalAlignmentMode = .center
+        label.horizontalAlignmentMode = .center
+        label.position = CGPoint(x: rect.midX, y: rect.maxY + 1)
+        label.zPosition = 8
+        let plate = SKShapeNode(rectOf: CGSize(width: label.frame.width + 28, height: 20), cornerRadius: 4)
+        plate.position = label.position
+        plate.fillColor = SKColor(red: 0.13, green: 0.12, blue: 0.09, alpha: 0.96)
+        plate.strokeColor = ink
+        plate.lineWidth = 1
+        plate.zPosition = 7
+        terrainLayer.addChild(plate)
+        terrainLayer.addChild(label)
     }
 
     private var drawnCells: [Terrain] = []
@@ -228,6 +290,9 @@ final class BattleScene: SKScene {
             n.addChild(scorch)
             CraterArt.addCrater(to: n, radius: Self.hexSize * 0.42, at: CGPoint(x: box.spread(5), y: box.spread(3)), rng: box)
             CraterArt.addCrater(to: n, radius: Self.hexSize * 0.2, at: CGPoint(x: box.spread(Self.hexSize * 0.45), y: box.spread(Self.hexSize * 0.3)), rng: box)
+            if GraphicsOptions.dressing, Palette.groundWear >= 0.7 {
+                TerrainDetail.addWater(to: n, radius: Self.hexSize * 0.24, at: CGPoint(x: box.spread(3), y: box.spread(2) - 2), box: box)
+            }
             tokenLayer.addChild(n)
             craterNodes[h] = n
         }
@@ -396,9 +461,11 @@ final class BattleScene: SKScene {
                 node.update(unit: u, ordered: ordered, eligible: isEligible)
                 node.zPosition = -dest.y / 1000      // lower rows draw in front (2.5D)
                 if node.position != dest {
-                    let a = SKAction.move(to: dest, duration: self.dur(0.35))
+                    let time = self.dur(GraphicsOptions.figures ? 0.6 : 0.35)
+                    let a = SKAction.move(to: dest, duration: time)
                     a.timingMode = .easeInEaseOut
                     node.run(a, withKey: "move")
+                    node.march(duration: time)
                 }
             }
             node.removeAction(forKey: "sync")
@@ -523,6 +590,15 @@ final class BattleScene: SKScene {
                 if speed > 0 {
                     Effects.fire(an.kind, from: an.position, to: tn.position, in: fxLayer, speed: speed)
                     let close = hex(at: an.position).flatMap { ah in hex(at: tn.position).map { ah.distance(to: $0) == 1 } } ?? false
+                    if GraphicsOptions.effects {
+                        // Powder smoke over the firers, earth kicked up by the rounds that miss, a jolt in a melee.
+                        Effects.powderSmoke(at: an.position, in: fxLayer, speed: speed)
+                        let misses = rolls.filter { let f = DieFace(roll: $0); return !(f == .soldier || f == .burst || (close && f == .deadly)) }.count
+                        if !close, an.kind != .mortar, misses > 0 {
+                            Effects.dirtKicks(around: tn.position, count: min(4, misses + 1), delay: 0.25 / speed, in: fxLayer, speed: speed)
+                        }
+                        if close { shake(1.6) }
+                    }
                     DiceArt.roll(rolls, from: an.position, to: tn.position, close: close, in: fxLayer, speed: speed)
                     settle = DiceArt.settleTime(speed: speed) + 0.15 / speed
                     holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
@@ -582,7 +658,14 @@ final class BattleScene: SKScene {
                         DiceArt.roll(faces, from: CGPoint(x: p.x, y: p.y + 120), to: p, close: onTarget, in: layer, speed: speed)
                     }
                     self?.sfx(.explosion, at: p, volume: onTarget ? 0.9 : 0.65)
-                    self?.shake(onTarget ? 4 : 2)
+                    let extras = GraphicsOptions.effects
+                    self?.shake(extras ? (onTarget ? 7 : 3.5) : (onTarget ? 4 : 2))
+                    if extras, let decals = self?.decalLayer { Effects.scorchMark(at: p, in: decals, scale: onTarget ? 1.1 : 0.8) }
+                    if GraphicsOptions.lighting { Effects.lingeringSmoke(at: p, in: layer, speed: speed) }
+                    if GraphicsOptions.terrain, let t = self?.map?.terrain(at: hex), t == .building || t == .fortifiedBuilding,
+                       let decals = self?.decalLayer {
+                        TerrainDetail.shellDamage(at: p, in: decals)
+                    }
                 }]))
                 settle = delay + (speed > 0 ? DiceArt.settleTime(speed: speed) : 0)
                 holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
@@ -726,6 +809,18 @@ final class BattleScene: SKScene {
     /// Shakes the battlefield (not the camera), always settling back to rest.
     private func shake(_ amount: CGFloat) {
         world.removeAction(forKey: "shake")
+        if GraphicsOptions.effects, animationSpeed > 0 {
+            // A rolling, dying shudder rather than a single twitch.
+            var steps: [SKAction] = []
+            for i in 0..<6 {
+                let k = amount * CGFloat(6 - i) / 6
+                let sign: CGFloat = i % 2 == 0 ? 1 : -1
+                steps.append(.move(to: CGPoint(x: sign * k, y: -sign * k * 0.6), duration: 0.035))
+            }
+            steps.append(.move(to: .zero, duration: 0.05))
+            world.run(.sequence(steps), withKey: "shake")
+            return
+        }
         world.run(.sequence([.move(to: CGPoint(x: amount, y: -amount * 0.6), duration: 0.03),
                              .move(to: CGPoint(x: -amount * 0.6, y: amount * 0.5), duration: 0.05),
                              .move(to: .zero, duration: 0.05)]), withKey: "shake")

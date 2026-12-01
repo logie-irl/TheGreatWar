@@ -35,6 +35,15 @@ final class UnitNode: SKNode {
         base.position = CGPoint(x: 0, y: -4)
         addChild(base)
 
+        if GraphicsOptions.lighting {
+            // A soft shadow thrown down and to the right, matching the terrain's light.
+            let cast = SoftTextures.sprite(SoftTextures.shade, color: .black, diameter: 66, alpha: 0.42)
+            cast.yScale = 0.5
+            cast.position = CGPoint(x: 7, y: -10)
+            cast.zPosition = -2
+            addChild(cast)
+        }
+
         ring.strokeColor = Palette.sideColor(side).withAlphaComponent(0.75)
         ring.lineWidth = 1.6
         ring.fillColor = .clear
@@ -94,7 +103,20 @@ final class UnitNode: SKNode {
             switch (kind, i) {
             case (.machineGun, 0): f = SoldierArt.machineGun(side); f.zRotation = weaponFacing
             case (.mortar, 0): f = SoldierArt.mortar(side); f.zRotation = weaponFacing
-            case (.infantry, _): f = SoldierArt.rifleman(side, pose: (i + unitID) % 4)
+            case (.infantry, _):
+                if GraphicsOptions.figures {
+                    // A mixed section: most standing, one or two kneeling to fire or leaning into the advance.
+                    let style = (i * 5 + unitID * 7) % 6
+                    if style == 1 {
+                        f = SoldierArt.kneelingRifleman(side, pose: i + unitID)
+                    } else {
+                        f = SoldierArt.rifleman(side, pose: (i + unitID) % 4, advancing: style == 4)
+                    }
+                    // The first man is the section's NCO.
+                    if i == 0 { f.addChild(SoldierArt.chevrons(at: CGPoint(x: 3.3, y: style == 1 ? 0.6 : 2.4))) }
+                } else {
+                    f = SoldierArt.rifleman(side, pose: (i + unitID) % 4)
+                }
             default: f = SoldierArt.crewman(side, pose: i)
             }
             f.position = slots[i]
@@ -156,6 +178,20 @@ final class UnitNode: SKNode {
             buildFigures(count: unit.strength)
         }
         strength = unit.strength
+    }
+
+    /// The men step out while the unit moves: a quick bob and sway, out of step with one another.
+    func march(duration: TimeInterval) {
+        guard GraphicsOptions.figures, duration > 0.1 else { return }
+        let steps = max(2, Int(duration / 0.14))
+        let d = duration / Double(steps)
+        for (i, f) in figures.enumerated() {
+            if kind != .infantry && i == 0 { continue }      // the gun or mortar is carried, it does not walk
+            let sway: CGFloat = i % 2 == 0 ? 0.08 : -0.08
+            let up = SKAction.group([.moveBy(x: 0, y: 1.8, duration: d / 2), .rotate(byAngle: sway, duration: d / 2)])
+            let down = SKAction.group([.moveBy(x: 0, y: -1.8, duration: d / 2), .rotate(byAngle: -sway, duration: d / 2)])
+            f.run(.sequence([.wait(forDuration: Double(i % 2) * d / 2), .repeat(.sequence([up, down]), count: steps)]), withKey: "march")
+        }
     }
 
     /// Every remaining figure falls (the unit was wiped out).

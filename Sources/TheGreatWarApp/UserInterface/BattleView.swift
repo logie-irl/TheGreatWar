@@ -170,6 +170,7 @@ struct BattleView: View {
         .animation(.easeInOut(duration: 0.3), value: vm.turnBanner)
         .animation(.easeInOut(duration: 0.3), value: vm.state.activeSide)
         .onAppear {
+            MedalSlot.started = Date()
             vm.scene.setInsets(left: 0, right: 0)
             SoundFX.shared.startAmbience()
         }
@@ -223,6 +224,14 @@ struct BattleView: View {
                     Picker("Ground (year)", selection: Binding(get: { vm.groundYear }, set: { vm.setGroundYear($0) })) {
                         ForEach(1914...1918, id: \.self) { Text(Palette.groundLabel($0)).tag($0) }
                     }
+                }
+                Menu("Graphics") {
+                    ForEach(GraphicsOptions.Feature.allCases) { f in
+                        Toggle(f.title, isOn: Binding(get: { GraphicsOptions.isOn(f) }, set: { vm.setGraphics(f, $0) }))
+                    }
+                    Divider()
+                    Button("All on") { vm.setAllGraphics(true) }
+                    Button("All off (as in 1.1)") { vm.setAllGraphics(false) }
                 }
                 Button("Zoom in (+)") { vm.scene.zoomStep(closer: true) }
                 Button("Zoom out (−)") { vm.scene.zoomStep(closer: false) }
@@ -311,11 +320,11 @@ struct BattleView: View {
             let kills = max(0, vm.state.medalCount(side) - objectives)
             ForEach(0..<vm.state.rules.medalsToWin, id: \.self) { i in
                 if i < kills {
-                    Image(systemName: "medal.fill").foregroundStyle(Palette.accent)
+                    MedalSlot(symbol: "medal.fill", color: Palette.accent, won: true)
                 } else if i < kills + objectives {
-                    Image(systemName: "star.circle.fill").foregroundStyle(Color(red: 0.95, green: 0.82, blue: 0.4))
+                    MedalSlot(symbol: "star.circle.fill", color: Color(red: 0.95, green: 0.82, blue: 0.4), won: true)
                 } else {
-                    Image(systemName: "medal").foregroundStyle(Palette.dim.opacity(0.5))
+                    MedalSlot(symbol: "medal", color: Palette.dim.opacity(0.5), won: false)
                 }
             }
         }
@@ -1090,4 +1099,34 @@ struct EndTurnChoiceView: View {
         .background(RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.45, green: 0.38, blue: 0.2).opacity(0.55)))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.accent.opacity(0.6), lineWidth: 1))
     }
+}
+
+/// One place on a medal track. A medal that has just been won spins onto the track (interface polish).
+private struct MedalSlot: View {
+    let symbol: String
+    let color: Color
+    let won: Bool
+    @State private var angle = 0.0
+    @State private var scale = 1.0
+
+    var body: some View {
+        Image(systemName: symbol)
+            .foregroundStyle(color)
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0))
+            .scaleEffect(scale)
+            .onAppear {
+                // An empty slot being replaced by a won medal appears as a new view: flip it in.
+                guard won, GraphicsOptions.interface, MedalSlot.armed else { return }
+                angle = -360
+                scale = 1.9
+                withAnimation(.easeOut(duration: 0.75)) {
+                    angle = 0
+                    scale = 1
+                }
+            }
+    }
+
+    /// Medals already on the track when a battle opens should not all spin at once.
+    static var armed: Bool { Date().timeIntervalSince(started) > 2 }
+    static var started = Date()
 }

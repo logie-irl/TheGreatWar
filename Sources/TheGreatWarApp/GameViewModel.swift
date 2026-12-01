@@ -95,9 +95,28 @@ final class GameViewModel: ObservableObject {
         refresh()
     }
 
+    /// Bumped whenever a graphics switch changes, so menus and panels redraw.
+    @Published private(set) var graphicsRevision = 0
+
+    /// Turn one of the optional graphics on or off and redraw the battlefield with it.
+    func setGraphics(_ feature: GraphicsOptions.Feature, _ on: Bool) {
+        GraphicsOptions.set(feature, on)
+        graphicsRevision += 1
+        scene.refreshGround()
+        refresh()
+    }
+
+    func setAllGraphics(_ on: Bool) {
+        for f in GraphicsOptions.Feature.allCases { GraphicsOptions.set(f, on) }
+        graphicsRevision += 1
+        scene.refreshGround()
+        refresh()
+    }
+
     private func commonInit(intro: Bool) {
         Palette.groundYear = Palette.historicalYear(of: scenario) ?? Palette.chosenGroundYear
         groundYear = Palette.groundYear
+        scene.mapTitle = scenario.name
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }

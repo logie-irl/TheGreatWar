@@ -168,8 +168,19 @@ enum TrenchArt {
                 }
             }
         }
+        if GraphicsOptions.terrain {
+            // The sunlit lip throws a shadow into the cut, which gives the trench its depth.
+            let shade = line(path, color: SKColor(white: 0, alpha: 0.32), width: 12.5 * w)
+            shade.position = CGPoint(x: 1.8, y: -1.8)
+            node.addChild(shade)
+        }
         node.addChild(line(path, color: cut, width: 11 * w))
         node.addChild(line(path, color: wall, width: 7.5 * w))
+        if GraphicsOptions.terrain {
+            let lit = line(path, color: SKColor(red: 0.42, green: 0.33, blue: 0.22, alpha: 0.55), width: 1.4 * w)
+            lit.position = CGPoint(x: -2.4 * w, y: 2.4 * w)
+            node.addChild(lit)
+        }
         // Timber revetment posts along both walls.
         for (p, angle) in samples(pts, spacing: 11) {
             let nx = -sin(angle), ny = cos(angle)

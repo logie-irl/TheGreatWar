@@ -15,6 +15,22 @@ enum TerrainArt {
             tile.addChild(d)
         }
 
+        // Fields and hedgerows go under everything else; ruts and crater water are added after the plain art.
+        let dressing = GraphicsOptions.dressing
+        let dressBox = SeededRNGBox(seed: rng.next())
+        if dressing, terrain == .open {
+            TerrainDetail.dress(tile, terrain: terrain, box: dressBox, size: size, wear: Palette.groundWear)
+        }
+        defer {
+            if dressing, terrain != .open {
+                TerrainDetail.dress(tile, terrain: terrain, box: dressBox, size: size, wear: Palette.groundWear)
+            }
+        }
+        if GraphicsOptions.terrain,
+           TerrainDetail.decorate(tile, terrain: terrain, box: SeededRNGBox(seed: rng.next()), size: size, wear: Palette.groundWear) {
+            return
+        }
+
         switch terrain {
         case .woods:
             for _ in 0..<5 {

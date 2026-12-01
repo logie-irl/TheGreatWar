@@ -164,6 +164,71 @@ enum Effects {
         layer.run(.sequence([.wait(forDuration: 0.1 / speed), .run { dust(at: p, in: layer, speed: speed, amount: Int(7 * k) + 2) }]))
     }
 
+    // MARK: Optional extras (GraphicsOptions.effects / .lighting)
+
+    /// Rounds that miss kick up spurts of earth around the target.
+    static func dirtKicks(around p: CGPoint, count: Int, delay: Double, in layer: SKNode, speed: Double) {
+        guard speed > 0 else { return }
+        for i in 0..<count {
+            let at = jitter(p, 22)
+            layer.run(.sequence([.wait(forDuration: delay + Double(i) * 0.06 / speed), .run {
+                for _ in 0..<4 {
+                    let c = SKShapeNode(rectOf: CGSize(width: .random(in: 1.2...2.6), height: .random(in: 1.2...2.4)), cornerRadius: 0.6)
+                    c.fillColor = CraterArt.clod
+                    c.strokeColor = .clear
+                    c.position = at
+                    c.zPosition = 22
+                    layer.addChild(c)
+                    let dx = CGFloat.random(in: -9...9), up = CGFloat.random(in: 8...18)
+                    let t = Double.random(in: 0.25...0.4) / speed
+                    let rise = SKAction.moveBy(x: dx / 2, y: up, duration: t / 2)
+                    rise.timingMode = .easeOut
+                    let fall = SKAction.moveBy(x: dx / 2, y: -up, duration: t / 2)
+                    fall.timingMode = .easeIn
+                    c.run(.sequence([rise, fall, .fadeOut(withDuration: 0.25 / speed), .removeFromParent()]))
+                }
+                puff(at: at, in: layer, speed: speed, count: 1, color: dustColor, rise: 7, size: 6...10, life: 0.6)
+            }]))
+        }
+    }
+
+    /// Thin powder smoke hanging over a firing line.
+    static func powderSmoke(at p: CGPoint, in layer: SKNode, speed: Double) {
+        guard speed > 0 else { return }
+        puff(at: CGPoint(x: p.x, y: p.y + 8), in: layer, speed: speed, count: 3,
+             color: SKColor(white: 0.82, alpha: 1), rise: 16, size: 8...14, life: 1.3)
+    }
+
+    /// A scorch mark that stays on the ground for the rest of the battle.
+    static func scorchMark(at p: CGPoint, in layer: SKNode, scale k: CGFloat = 1) {
+        guard layer.children.count < 600 else { return }
+        let scorch = SoftTextures.sprite(SoftTextures.shade, color: SKColor(red: 0.07, green: 0.055, blue: 0.04, alpha: 1),
+                                         diameter: 50 * k, alpha: 0)
+        scorch.position = CGPoint(x: p.x + .random(in: -6...6), y: p.y + .random(in: -4...4))
+        scorch.yScale = 0.7
+        scorch.zRotation = .random(in: -0.5...0.5)
+        layer.addChild(scorch)
+        scorch.run(.fadeAlpha(to: 0.5, duration: 0.25))
+    }
+
+    /// Smoke that hangs over a shelled hex for a while and drifts with the wind.
+    static func lingeringSmoke(at p: CGPoint, in layer: SKNode, speed: Double) {
+        guard speed > 0 else { return }
+        for i in 0..<3 {
+            let s = SoftTextures.sprite(SoftTextures.puff, color: smokeColor, diameter: .random(in: 46...70), alpha: 0)
+            s.position = jitter(CGPoint(x: p.x, y: p.y + 10), 12)
+            s.zPosition = 15
+            layer.addChild(s)
+            let life = Double.random(in: 9...14)
+            s.run(.sequence([.wait(forDuration: 0.5 + Double(i) * 0.4),
+                             .fadeAlpha(to: 0.30, duration: 1.2),
+                             .group([.moveBy(x: .random(in: 20...46), y: .random(in: 8...20), duration: life),
+                                     .scale(to: 1.9, duration: life),
+                                     .sequence([.wait(forDuration: life * 0.45), .fadeOut(withDuration: life * 0.55)])]),
+                             .removeFromParent()]))
+        }
+    }
+
     /// An incoming artillery shell: a bright streak dropping in from off-map, then an explosion.
     static func incomingShell(to p: CGPoint, delay: Double, in layer: SKNode, speed: Double, onImpact: @escaping () -> Void) {
         let start = CGPoint(x: p.x - 160, y: p.y + 340)

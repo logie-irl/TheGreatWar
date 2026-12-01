@@ -483,6 +483,9 @@ struct HandColumn: View {
         return slot
     }
 
+    @State private var dealt = false
+    private var shown: Bool { dealt || !GraphicsOptions.interface }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
@@ -512,6 +515,13 @@ struct HandColumn: View {
                     .accessibilityLabel("\(card.name). \(card.text)")
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                     .offset(x: selected ? 8 : (lifted ? 4 : 0), y: y(i))
+                    // Dealt in from below, one after another; a newly drawn card slides in the same way.
+                    .offset(y: shown ? 0 : 260)
+                    .opacity(shown ? 1 : 0)
+                    .animation(GraphicsOptions.interface ? .spring(response: 0.5, dampingFraction: 0.78).delay(Double(i) * 0.06) : nil, value: dealt)
+                    .transition(GraphicsOptions.interface
+                                ? .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity)
+                                : .identity)
                     .zIndex(Double(i))
             }
             if let slot = insertionIndex, !cards.isEmpty {
@@ -539,6 +549,7 @@ struct HandColumn: View {
         .background(GeometryReader { g in
             Color.clear.preference(key: HandFrameKey.self, value: g.frame(in: .named(coordinateSpace)))
         })
+        .onAppear { dealt = true }
         .onDisappear { hoverTask?.cancel(); hovered = nil }
         .onChange(of: focusedID) { _, id in
             // Keyboard focus raises a card just as hovering does (Tab between cards, Return to play).

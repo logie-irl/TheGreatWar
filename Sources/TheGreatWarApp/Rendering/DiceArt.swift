@@ -145,9 +145,18 @@ enum DiceArt {
                 })
                 tumble.append(.wait(forDuration: settle / Double(flips + 2)))
             }
-            let fly = SKAction.move(to: land, duration: settle * 0.75)
+            // With interface polish on, the die lands sooner and takes a second, smaller bounce.
+            let polished = GraphicsOptions.interface
+            let fly = SKAction.move(to: land, duration: settle * (polished ? 0.62 : 0.75))
             fly.timingMode = .easeOut
-            let hop = SKAction.sequence([.moveBy(x: 0, y: 14, duration: settle * 0.12), .moveBy(x: 0, y: -14, duration: settle * 0.13)])
+            let hop: SKAction
+            if polished {
+                let first = SKAction.sequence([.moveBy(x: 0, y: 15, duration: settle * 0.10), .moveBy(x: 0, y: -15, duration: settle * 0.10)])
+                let second = SKAction.sequence([.moveBy(x: 0, y: 6, duration: settle * 0.09), .moveBy(x: 0, y: -6, duration: settle * 0.09)])
+                hop = .sequence([first, second])
+            } else {
+                hop = .sequence([.moveBy(x: 0, y: 14, duration: settle * 0.12), .moveBy(x: 0, y: -14, duration: settle * 0.13)])
+            }
             hop.timingMode = .easeIn
             let spin = SKAction.rotate(byAngle: .pi * CGFloat.random(in: 3...5) * (Bool.random() ? 1 : -1), duration: settle)
             spin.timingMode = .easeOut
@@ -161,6 +170,12 @@ enum DiceArt {
                     holder.addChild(face(f))
                     die.zRotation = CGFloat.random(in: -0.12...0.12)
                     glow.strokeColor = glowColor
+                    if polished {
+                        let soft = SoftTextures.sprite(SoftTextures.shade, color: .black, diameter: size * 1.9, alpha: 0.38)
+                        soft.position = CGPoint(x: 3, y: -5)
+                        soft.zPosition = -1
+                        die.addChild(soft)
+                    }
                 },
                 .scale(to: hit ? 1.18 : 1.06, duration: 0.08),
                 .scale(to: 1, duration: 0.1),

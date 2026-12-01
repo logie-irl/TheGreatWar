@@ -70,14 +70,14 @@ enum SoldierArt {
     // MARK: Soldiers
 
     /// A standing rifleman. `pose` varies rifle angle and lean so a squad doesn't look cloned.
-    static func rifleman(_ side: Side, pose: Int) -> SKNode {
+    static func rifleman(_ side: Side, pose: Int, advancing: Bool = false) -> SKNode {
         let u = uniform(side)
         let front = side == .german
         let n = SKNode()
         n.addChild(shadow(width: 13, y: -11))
 
         // Legs and boots (a slight stride on odd poses).
-        let stride: CGFloat = pose % 2 == 0 ? 0 : 0.8
+        let stride: CGFloat = advancing ? 1.7 : (pose % 2 == 0 ? 0 : 0.8)
         for (i, x) in [-2.2, 0.4].enumerated() {
             let dy = i == 0 ? stride : -stride
             n.addChild(rect(CGRect(x: x, y: -9.5 + dy, width: 2.6, height: 6), u.trousers, corner: 0.8))
@@ -97,7 +97,7 @@ enum SoldierArt {
 
         // Rifle with bayonet; angle varies with pose.
         let angles: [CGFloat] = [0.95, 0.75, 1.1, 0.85]
-        let a = angles[pose % angles.count]
+        let a = advancing ? 0.5 : angles[pose % angles.count]     // advancing: rifle lowered to the charge
         let butt = CGPoint(x: -5.5, y: -5)
         let muzzle = CGPoint(x: butt.x + cos(a) * 15, y: butt.y + sin(a) * 15)
         let tip = CGPoint(x: muzzle.x + cos(a) * 4.5, y: muzzle.y + sin(a) * 4.5)
@@ -109,8 +109,50 @@ enum SoldierArt {
 
         // Oversized head and helmet.
         n.addChild(head(side, front: front, y: 8.4))
-        n.zRotation = pose == 3 ? -0.06 : (pose == 1 ? 0.05 : 0)
+        n.zRotation = advancing ? -0.13 : (pose == 3 ? -0.06 : (pose == 1 ? 0.05 : 0))
         return n
+    }
+
+    /// A rifleman down on one knee, rifle levelled at the enemy (up the board for the British, down for the Germans).
+    static func kneelingRifleman(_ side: Side, pose: Int) -> SKNode {
+        let u = uniform(side)
+        let front = side == .german
+        let n = SKNode()
+        n.addChild(shadow(width: 14, y: -8))
+        n.addChild(rect(CGRect(x: -5, y: -8, width: 7, height: 2.6), u.trousers, corner: 1))       // folded leg
+        n.addChild(rect(CGRect(x: 1, y: -8.5, width: 2.8, height: 4.5), u.trousers, corner: 0.8))  // knee
+        n.addChild(rect(CGRect(x: -6, y: -8.6, width: 2.8, height: 2), u.boots, corner: 0.8))
+        n.addChild(rect(CGRect(x: -4.4, y: -5.6, width: 8.8, height: 8.6), u.tunic, corner: 3))
+        n.addChild(rect(CGRect(x: -4.2, y: -3.6, width: 8.4, height: 1.3), u.kit, corner: 0.5, line: 0.5))
+        if !front { n.addChild(rect(CGRect(x: -2.8, y: -2.4, width: 5.6, height: 4.2), u.kit, corner: 1.2, line: 0.6)) }
+        let dir: CGFloat = front ? -1 : 1
+        let lean: CGFloat = pose % 2 == 0 ? 0.22 : -0.12
+        let butt = CGPoint(x: 5.0, y: -1.5 * dir)
+        let muzzle = CGPoint(x: butt.x + lean * 8, y: butt.y + 13 * dir)
+        let tip = CGPoint(x: muzzle.x + lean * 2.4, y: muzzle.y + 4 * dir)
+        let grip = CGPoint(x: butt.x + lean * 3, y: butt.y + 5 * dir)
+        n.addChild(stroke(butt, muzzle, wood, width: 1.8))
+        n.addChild(stroke(muzzle, tip, SKColor(white: 0.86, alpha: 1), width: 1.0))
+        n.addChild(stroke(CGPoint(x: 2.6, y: 0.4), grip, u.tunic, width: 2.4))                      // supporting arm
+        n.addChild(ellipse(CGRect(x: grip.x - 1.3, y: grip.y - 1.3, width: 2.6, height: 2.6), skin, line: 0.5))
+        n.addChild(head(side, front: front, y: 6.6))
+        return n
+    }
+
+    /// Sergeant's stripes, worn on the sleeve of each unit's NCO.
+    static func chevrons(at p: CGPoint) -> SKNode {
+        let path = CGMutablePath()
+        for i in 0..<3 {
+            let y = p.y - CGFloat(i) * 1.4
+            path.move(to: CGPoint(x: p.x - 1.6, y: y))
+            path.addLine(to: CGPoint(x: p.x, y: y - 1.2))
+            path.addLine(to: CGPoint(x: p.x + 1.6, y: y))
+        }
+        let s = SKShapeNode(path: path)
+        s.strokeColor = SKColor(white: 0.97, alpha: 0.95)
+        s.lineWidth = 0.75
+        s.fillColor = .clear
+        return s
     }
 
     /// A kneeling crewman for weapon teams.
