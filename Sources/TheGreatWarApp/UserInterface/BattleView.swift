@@ -613,8 +613,9 @@ struct BattleView: View {
                         statRow("Strength", "\(u.strength) / \(u.fullStrength)")
                         statRow("Movement", "\(def.moveAllowance) hexes")
                     }
-                    statRow("Range", "\(def.range) hexes")
-                    statRow("Dice", def.diceByRange.map(String.init).joined(separator: " / "))
+                    statRow("Range", "\(u.reach) hexes")
+                    statRow("Dice", (u.tank.map { [$0.model.spec.closeDice] + $0.model.spec.rangedDice } ?? def.diceByRange)
+                                .map(String.init).joined(separator: " / "))
                     statRow("Orders", vm.state.ordered.contains(u.id) ? "Ordered" : "Eligible")
                     if let tank = u.tank { tankRows(u, tank) }
                     if let sp = u.specialist {

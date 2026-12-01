@@ -26,12 +26,14 @@ public enum TankModel: String, Codable, CaseIterable, Sendable {
         // p.15: the Whippet is faster, machine guns only, and frees itself more easily.
         case .whippet:
             return TankSpec(name: "Whippet", tokens: 1, male: false, female: true, recoveryDice: 2, moveAllowance: 3, closeDice: 3)
-        // ⚠ The French Army rulebook deploys these tanks but prints no figures for them:
-        // they use the Mark IV male's numbers as stand-ins.
-        case .schneider:
-            return TankSpec(name: "Schneider CA1", tokens: 1, male: true, female: false, recoveryDice: 1)
-        case .saintChamond:
-            return TankSpec(name: "Saint-Chamond", tokens: 1, male: true, female: false, recoveryDice: 1)
+        // French tanks. The French Army rulebook deploys them without printing their figures; these are
+        // the published unit specifications (commandsandcolors.net unit pages, supplied by the owner).
+        // Both bog on every hex, get no free recovery die and may join a Machine Gun Barrage.
+        case .schneider:        // [3] - 3 - 2 - 1
+            return TankSpec(name: "Schneider CA1", tokens: 1, male: false, female: true, recoveryDice: 0, bogEveryHex: true, closeDice: 3)
+        case .saintChamond:     // [4] - 3 - 2 - 1 - 1, Deadly sides hit at 2 and 3 hexes
+            return TankSpec(name: "Saint-Chamond", tokens: 1, male: true, female: true, recoveryDice: 0, bogEveryHex: true,
+                            rangedDice: [3, 2, 1, 1], deadlyReach: 3)
         }
     }
 
@@ -60,9 +62,16 @@ public struct TankSpec: Sendable {
     public let moveAllowance: Int
     /// Dice in close combat.
     public let closeDice: Int
+    /// Dice at 2 hexes, 3 hexes and so on; its length sets the range.
+    public let rangedDice: [Int]
+    /// Farthest range at which Deadly sides also hit (1 = close combat only).
+    public let deadlyReach: Int
 
     public init(name: String, tokens: Int, male: Bool, female: Bool, recoveryDice: Int,
-                bogEveryHex: Bool = false, moveAllowance: Int = 2, closeDice: Int = 4) {
+                bogEveryHex: Bool = false, moveAllowance: Int = 2, closeDice: Int = 4,
+                rangedDice: [Int] = [3, 2, 1], deadlyReach: Int? = nil) {
+        self.rangedDice = rangedDice
+        self.deadlyReach = deadlyReach ?? (male ? 2 : 1)
         self.name = name
         self.tokens = tokens
         self.male = male
@@ -336,4 +345,9 @@ extension GameEngine {
             s.units[i].tank?.bonusUsed = false
         }
     }
+}
+
+public extension BattleUnit {
+    /// How far the unit can battle: its type's range, or its tank model's.
+    var reach: Int { tank.map { $0.model.spec.rangedDice.count + 1 } ?? kind.def.range }
 }

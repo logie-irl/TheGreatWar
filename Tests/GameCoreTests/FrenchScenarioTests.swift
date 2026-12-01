@@ -65,10 +65,31 @@ final class FrenchScenarioTests: XCTestCase {
         XCTAssertEqual(s.objectiveMedals(.british), 2)
     }
 
-    func testFrenchTanksUseStandInFigures() {
-        XCTAssertEqual(TankModel.schneider.spec.tokens, TankModel.markIVMale.spec.tokens)
-        XCTAssertTrue(TankModel.saintChamond.spec.male)
+    func testFrenchTankSpecifications() throws {
+        let schneider = TankModel.schneider.spec, chamond = TankModel.saintChamond.spec
+        XCTAssertEqual([schneider.closeDice] + schneider.rangedDice, [3, 3, 2, 1])
+        XCTAssertEqual([chamond.closeDice] + chamond.rangedDice, [4, 3, 2, 1, 1])
+        for spec in [schneider, chamond] {
+            XCTAssertEqual(spec.tokens, 1)
+            XCTAssertTrue(spec.bogEveryHex)
+            XCTAssertEqual(spec.recoveryDice, 0)
+            XCTAssertTrue(spec.female, "may join a Machine Gun Barrage")
+        }
+        XCTAssertEqual(schneider.deadlyReach, 1, "no Deadly hits at range")
+        XCTAssertEqual(chamond.deadlyReach, 3)
         XCTAssertFalse(TankModel.schneider.isRhomboid)
+
+        // A Saint-Chamond reaches 5 hexes; Deadly sides count at 2 and 3 only.
+        var s = game(miniScenario([.tank(.saintChamond, side: .british, col: 5, row: 9), inf(.german, 5, 4), inf(.german, 7, 7), inf(.german, 0, 0)]))
+        try play(&s)
+        let tank = try XCTUnwrap(s.unit(1))
+        XCTAssertEqual(tank.reach, 5)
+        let far = try XCTUnwrap(GameEngine.preview(attacker: tank, target: try XCTUnwrap(s.unit(2)), in: s))
+        XCTAssertEqual(far.dice, 1)
+        XCTAssertFalse(far.deadlyHits)
+        let near = try XCTUnwrap(GameEngine.preview(attacker: tank, target: try XCTUnwrap(s.unit(3)), in: s))
+        XCTAssertEqual(near.dice, 2)
+        XCTAssertTrue(near.deadlyHits)
     }
 
     // MARK: Engineer, Spotter and Forward Observer

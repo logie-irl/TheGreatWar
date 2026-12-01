@@ -40,7 +40,7 @@ extension GameEngine {
         guard let t = s.unit(tid), t.side != u.side else { throw RuleError.illegalTarget }
         let raid = s.trenchRaid?.unitID == uid
         let range = u.position.distance(to: t.position)
-        guard range >= 1, range <= u.kind.def.range, !(isFury || raid) || range == 1 else { throw RuleError.illegalTarget }
+        guard range >= 1, range <= u.reach, !(isFury || raid) || range == 1 else { throw RuleError.illegalTarget }
         if again && !isFury && u.kind == .mortar && range == 1 { throw RuleError.illegalTarget }
         // A male tank's bonus combat must be a close combat.
         if tankBonus && range > 1 && u.tank?.model.spec.female != true { throw RuleError.illegalTarget }
@@ -79,7 +79,7 @@ extension GameEngine {
         guard again || !s.attacked.contains(u.id) else { return .alreadyAttacked }
         guard again || (s.moved[u.id] ?? 0) <= moveAndFireLimit(u, in: s) else { return .movedTooFar }
         let range = u.position.distance(to: t.position)
-        guard range >= 2, range <= u.kind.def.range else { return .illegalTarget }
+        guard range >= 2, range <= u.reach else { return .illegalTarget }
         guard adjacentEnemies(of: u, in: s).isEmpty else { return .mustCloseCombat }
         guard preview(attacker: u, target: t, in: s) != nil else { return .noLineOfSight }
         return nil

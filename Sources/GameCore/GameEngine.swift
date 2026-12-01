@@ -293,12 +293,16 @@ public enum GameEngine {
                                modifiers m: AttackModifiers = AttackModifiers()) -> AttackPreview? {
         let def = attacker.kind.def
         let range = attacker.position.distance(to: target.position)
-        guard target.side != attacker.side, range >= 1, range <= def.range,
+        guard target.side != attacker.side, range >= 1, range <= attacker.reach,
               range == 1 || !def.needsLOS || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
         let close = range == 1
         // Special personnel can change the unit's dice (Light Machine Gun, Heavy Weapons Loader).
-        var base = attacker.specialist?.dice(for: attacker.kind, range: range) ?? def.diceByRange[range - 1]
-        if close, let model = attacker.tank?.model { base = model.spec.closeDice }
+        var base: Int
+        if let spec = attacker.tank?.model.spec {
+            base = close ? spec.closeDice : spec.rangedDice[range - 2]
+        } else {
+            base = attacker.specialist?.dice(for: attacker.kind, range: range) ?? def.diceByRange[range - 1]
+        }
         let here = s.map.rules(at: attacker.position)
         // A soldier unit standing in a ford may not battle.
         if s.map.terrain(at: attacker.position) == .waterway && attacker.kind.isSoldierUnit { return nil }
@@ -354,7 +358,7 @@ public enum GameEngine {
         if s.map.hasWire(attacker.position) { notes.append("Battling from wire: −1 die.") }
         if let tank = attacker.tank {
             if tank.condition == .boggedDown { notes.append("Bogged down: −1 die.") }
-            if tank.model.spec.male && range == 2 { deadly = true; notes.append("Tank cannon: Deadly sides also hit at range 2.") }
+            if range >= 2 && range <= tank.model.spec.deadlyReach { deadly = true; notes.append("Tank cannon: Deadly sides also hit at this range.") }
         }
         if attacker.kind == .fieldArtillery, range == 2 || range == 3,
            lineOfSight(from: attacker.position, to: target.position, in: s) {

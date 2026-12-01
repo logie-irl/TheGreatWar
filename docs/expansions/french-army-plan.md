@@ -17,7 +17,7 @@ Scenario book (2026-12-01, written without a compiler, first build still to come
 
 - Terrain: church (`C`: a building whose garrison may ignore 2 Flags), bunker (`k`: 2 Soldiers at range, 1 in close combat, every Flag, blocks sight), stream (`S`: ford and stop, no cover, but the unit may still battle).
 - `MedalObjective.Kind.perUnit`: a medal for each of the side's units on the group's hexes, counted at the start of its turn and lost as each unit leaves (`GameState.objectiveCounts`, `GameState.objectiveMedals`).
-- `TankModel.schneider` and `.saintChamond`. ⚠ The rulebook deploys them in scenarios 55 to 58 but prints no figures, so they use the Mark IV male's numbers.
+- `TankModel.schneider` ([3]-3-2-1) and `.saintChamond` ([4]-3-2-1-1, Deadly sides at 2 and 3 hexes): both 1 token, a bog die on every hex, no free recovery die, may join a Machine Gun Barrage. The rulebook deploys them without printing figures; these are the published unit specifications the owner supplied on 2026-12-01.
 - Scenarios 41 and 43 to 58 transcribed into `LocalContent/Scenarios/` by `~/scen/gen_french.py` (cloud workspace, not in the repo). The French maps have no text layer: units and terrain were both read by eye from 200 dpi images.
 - `Tests/GameCoreTests/FrenchScenarioTests.swift`: 4 tests.
 
