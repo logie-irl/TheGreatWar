@@ -49,6 +49,13 @@ public enum SimpleAI {
             return .exitBattlefield(unitID: u.id)
         }
 
+        // Tanks: a bogged tank is ordered to recover (buying a die when HQ is plentiful); one that
+        // has just failed and cannot usefully fire stays as it is rather than being ditched.
+        if let t = s.units.first(where: { $0.side == me && GameEngine.canRecoverTank($0.id, in: s) }) {
+            let spare = s.hqCount(me) - s.orderPlan.hqPerUnit
+            return .recoverTank(unitID: t.id, hqDice: spare >= 4 ? 1 : 0)
+        }
+
         // All movement precedes all battle, so moves are chosen first; attacks are
         // only issued once no worthwhile move remains.
         var best: (value: Double, command: Command)?
@@ -61,7 +68,8 @@ public enum SimpleAI {
 
         let payPerOrder = s.orderPlan.hqPerUnit
         for u in s.units where u.side == me && GameEngine.canAct(u, in: s)
-            && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id) || GameEngine.barrageSecondAttack(u, in: s)) {
+            && (!s.attacked.contains(u.id) || s.battleFury.contains(u.id) || GameEngine.barrageSecondAttack(u, in: s)
+                || GameEngine.hasTankBonus(u.id, in: s)) {
             // Direct From HQ: keep one HQ back rather than order a marginal unit.
             if payPerOrder > 0 && !s.ordered.contains(u.id) && s.hqCount(me) <= payPerOrder { continue }
             let baseExposure = exposure(of: u, at: u.position, in: s)
@@ -69,7 +77,8 @@ public enum SimpleAI {
             if let target, fireHere > w.minAttack {
                 consider(fireHere, .attack(unitID: u.id, targetID: target))
             }
-            guard s.moved[u.id] == nil, !s.attacked.contains(u.id) else { continue }
+            // A tank moves a hex at a time, so it may still have a step left after its first.
+            guard s.moved[u.id] == nil || (u.kind == .tank && !s.battleStarted), !s.attacked.contains(u.id) else { continue }
 
             let limit = GameEngine.moveAndFireLimit(u, in: s)
             let nearest = enemies.map { $0.position.distance(to: u.position) }.min() ?? 0
@@ -86,6 +95,10 @@ public enum SimpleAI {
                 }
                 v += Double(s.map.rules(at: hex).ignoreSoldiersRanged) * 0.1
                 v += objectiveValue(of: u, at: hex, in: s) - objectiveValue(of: u, at: u.position, in: s)
+                if u.kind == .tank {
+                    // Each bog die is a 1-in-6 chance of losing the tank's mobility.
+                    v -= 0.3 * Double(GameEngine.tankBogDice(step: cost, entering: hex, takingGround: false, side: me, in: s))
+                }
                 if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
             }
         }

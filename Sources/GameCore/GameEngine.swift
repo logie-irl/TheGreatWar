@@ -82,6 +82,16 @@ public enum GameEngine {
         var units: [BattleUnit] = []
         let map = scenario.makeMap()
         for (i, p) in scenario.units.enumerated() where map.contains(HexCoord(p.col, p.row)) {
+            if p.kind == .tank {
+                // A tank's strength is its tokens plus the model itself.
+                let model = p.tank ?? .markIVMale
+                let full = model.spec.tokens + 1
+                var unit = BattleUnit(id: i + 1, side: p.side, kind: .tank, position: HexCoord(p.col, p.row),
+                                      strength: min(p.strength ?? full, full), fullStrength: full)
+                unit.tank = TankState(model: model)
+                units.append(unit)
+                continue
+            }
             units.append(BattleUnit(id: i + 1, side: p.side, kind: p.kind,
                                     position: HexCoord(p.col, p.row),
                                     strength: p.strength ?? p.kind.def.maxStrength,
@@ -217,6 +227,7 @@ public enum GameEngine {
     /// Reachable hexes and their movement cost.
     public static func legalMoves(for unitID: Int, in s: GameState) -> [HexCoord: Int] {
         guard let u = s.unit(unitID), canAct(u, in: s), s.pendingReaction == nil, s.attackInProgress == nil else { return [:] }
+        if u.kind == .tank { return tankMoves(u, in: s) }
         // Advance Over the Top: the bonus hexes straight after the unit's normal move.
         if let x = s.pendingExtraMove, x.unitID == u.id {
             guard !s.map.rules(at: u.position).stopsMovement else { return [:] }
@@ -277,6 +288,14 @@ public enum GameEngine {
         var penalty = (s.moved[attacker.id] ?? 0) > 0 && !raider ? here.attackerPenalty : 0
         // A unit battling from a hex with wire rolls 1 die fewer.
         if s.map.hasWire(attacker.position) { penalty += 1 }
+        // Tanks: a ditched tank cannot battle; a bogged one only after a failed recovery this turn, at 1 die fewer.
+        if let tank = attacker.tank {
+            if tank.condition == .ditched { return nil }
+            if tank.condition == .boggedDown {
+                if ownTurn && !tank.recoveryFailed { return nil }
+                penalty += 1
+            }
+        }
         guard base - penalty > 0 else { return nil }
         // Combat card and special personnel bonuses.
         var notes = m.notes
@@ -294,6 +313,10 @@ public enum GameEngine {
             if range == 2 { deadly = true; notes.append("Bomber: Deadly sides also hit at range 2.") }
         }
         if s.map.hasWire(attacker.position) { notes.append("Battling from wire: −1 die.") }
+        if let tank = attacker.tank {
+            if tank.condition == .boggedDown { notes.append("Bogged down: −1 die.") }
+            if tank.model.spec.male && range == 2 { deadly = true; notes.append("Tank cannon: Deadly sides also hit at range 2.") }
+        }
         let dice = base - penalty + bonus
         let t = s.map.rules(at: target.position)
         var ignoreS = close ? t.ignoreSoldiersClose : t.ignoreSoldiersRanged
@@ -311,7 +334,25 @@ public enum GameEngine {
             notes.append("Hold at All Costs: the target ignores every Flag.")
         }
         if m.flagsCannotBeIgnored { ignoreF = 0 }
-        let (eh, rc, ec) = Dice.odds(dice: dice, close: deadly, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, strength: target.strength)
+        // Tankschreck: a soldier unit attacked in close combat by a tank may not ignore Flags,
+        // unless it stands in a building.
+        if close, attacker.kind == .tank, target.kind.isSoldierUnit {
+            let ground = s.map.terrain(at: target.position)
+            if ground != .building && ground != .fortifiedBuilding && s.holdAtAllCosts != target.side {
+                ignoreF = 0
+                notes.append("Tank in close combat: the target may not ignore Flags.")
+            }
+        }
+        var (eh, rc, ec) = Dice.odds(dice: dice, close: deadly, ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, strength: target.strength)
+        if target.kind == .tank {
+            // A tank gets nothing from terrain, ignores its first Flag and never retreats; only
+            // Bursts (and Deadly where it hits) count, and they must be confirmed by a second roll.
+            ignoreS = 0
+            ignoreF = s.holdAtAllCosts == target.side ? 99 : 1
+            (eh, rc, ec) = tankOdds(dice: dice, deadlyHits: deadly, strength: target.strength)
+            let counted = deadly ? "Bursts and Deadly" : "Bursts"
+            notes.append("Target is a tank: Soldiers do no harm; \(counted) are rolled again and only Bursts then count. It never retreats.")
+        }
         var p = AttackPreview(attackerID: attacker.id, targetID: target.id, target: target.position, range: range,
                               isClose: close, baseDice: base, attackerPenalty: penalty, dice: dice,
                               ignoreSoldiers: ignoreS, ignoreFlags: ignoreF, targetStrength: target.strength,
@@ -342,7 +383,7 @@ public enum GameEngine {
     public static func mayBattle(_ u: BattleUnit, in s: GameState) -> Bool {
         guard s.pendingAdvance == nil, nothingPending(s), canAct(u, in: s), !s.noBattle.contains(u.id),
               s.orderPlan.mode != .rushAndRotation else { return false }
-        if s.battleFury.contains(u.id) || barrageSecondAttack(u, in: s) { return true }
+        if s.battleFury.contains(u.id) || barrageSecondAttack(u, in: s) || hasTankBonus(u.id, in: s) { return true }
         guard !s.attacked.contains(u.id) else { return false }
         return (s.moved[u.id] ?? 0) <= moveAndFireLimit(u, in: s)
     }
@@ -359,6 +400,8 @@ public enum GameEngine {
         var m = modifiers
         if fury { m.extraCloseDice += 1; m.notes.append("Battle Fury: +1 die.") }
         var options = candidates.compactMap { preview(attacker: u, target: $0, in: s, modifiers: m) }
+        // A tank's bonus combat: close combat only, unless it is a female tank.
+        if hasTankBonus(u.id, in: s), u.tank?.model.spec.female != true { options = options.filter(\.isClose) }
         // Mortar Barrage's second attack must be ranged.
         if again && u.kind == .mortar { options = options.filter { !$0.isClose } }
         return options
@@ -468,7 +511,7 @@ public enum GameEngine {
     /// chance to answer that Command card (Hold at All Costs, Lost Messenger).
     static func opensCommandWindow(_ c: Command) -> Bool {
         switch c {
-        case .playCombatCard, .playCombatCardWith, .attackWithCard, .move, .attack, .crossFire, .artillery,
+        case .playCombatCard, .playCombatCardWith, .attackWithCard, .move, .attack, .crossFire, .recoverTank, .artillery,
              .clearWire, .shellWire, .exitBattlefield: return true
         default: return false
         }
@@ -542,6 +585,13 @@ public enum GameEngine {
 
         case .crossFire(let ids, let tid):
             try performCrossFire(ids, tid, &s, &events)
+
+        case .recoverTank(let uid, let hqDice):
+            guard nothingPending(s) else { throw RuleError.reactionPending }
+            try recoverTank(uid, hqDice: hqDice, &s, &events)
+
+        case .ditchTank(let uid):
+            try ditchTank(uid, &s, &events)
 
         case .attackWithCard(let uid, let tid, let cardID):
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)
@@ -655,7 +705,7 @@ public enum GameEngine {
             s.units.removeAll { $0.id == uid }
             s.exitedUnits.append(uid)
             s.moved[uid] = (s.moved[uid] ?? 0) + 1
-            s.medals[u.side, default: 0] += 1
+            s.medals[u.side, default: 0] += u.kind == .tank ? 2 : 1      // a tank that breaks through earns 2
             events.append(.unitExited(id: uid, side: u.side))
             events.append(.medalAwarded(side: u.side, reason: "breakthrough off the enemy baseline"))
             checkWin(&s, &events)
@@ -736,6 +786,10 @@ public enum GameEngine {
     static func performMove(_ uid: Int, _ to: HexCoord, _ s: inout GameState, _ e: inout [GameEvent]) throws {
         let u = try actingUnit(uid, in: s)
         guard nothingPending(s) else { throw RuleError.reactionPending }
+        if u.kind == .tank {
+            try performTankMove(u, to, &s, &e)
+            return
+        }
         if let x = s.pendingExtraMove, x.unitID == uid {
             guard legalMoves(for: uid, in: s)[to] != nil else { throw RuleError.illegalMove }
             s.pendingExtraMove = nil
@@ -885,7 +939,9 @@ public enum GameEngine {
         s.fallen = roll
         // The medal goes to the victim's opponent (artillery can hit friendly units).
         let gainer = victim.side.opponent
-        s.medals[gainer, default: 0] += 1
+        // A tank is worth 2 Victory Medals, or 1 once ditched.
+        s.medals[gainer, default: 0] += victim.tank?.medalValue ?? 1
+        s.tankBonus?.remove(victim.id)
         e.append(.unitDestroyed(id: id, by: gainer))
         if !s.units.contains(where: { $0.side == victim.side }) && s.winner == nil {
             s.winner = gainer
@@ -903,6 +959,7 @@ public enum GameEngine {
         s.orderPlan = OrderPlan()
         s.pendingAdvance = nil
         s.battleFury = []
+        resetTanks(&s)
         s.furyAttacks = [:]
         s.moved = [:]
         s.attacked = []

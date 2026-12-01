@@ -17,6 +17,7 @@ public struct UnitPlacement: Codable, Sendable {
     public var row: Int
     public var strength: Int?
     public var bomber: Bool? = nil     // infantry unit with a Special Personnel Bomber figure
+    public var tank: TankModel? = nil  // Tanks Expansion: which tank this is (kind must be .tank)
 
     public init(side: Side, kind: UnitKind, col: Int, row: Int, strength: Int? = nil, bomber: Bool? = nil) {
         self.side = side
@@ -25,6 +26,13 @@ public struct UnitPlacement: Codable, Sendable {
         self.row = row
         self.strength = strength
         self.bomber = bomber
+    }
+
+    /// A tank of the given model with its full set of tokens.
+    public static func tank(_ model: TankModel, side: Side, col: Int, row: Int) -> UnitPlacement {
+        var p = UnitPlacement(side: side, kind: .tank, col: col, row: row)
+        p.tank = model
+        return p
     }
 }
 

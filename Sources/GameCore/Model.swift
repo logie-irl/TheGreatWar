@@ -68,9 +68,10 @@ public enum Side: String, Codable, CaseIterable, Sendable {
 
 public enum UnitKind: String, Codable, CaseIterable, Sendable {
     case infantry, machineGun, mortar
+    case tank                      // Tanks Expansion; the model and its state are in `BattleUnit.tank`
 
-    /// Infantry, machine-gun and mortar teams are all "soldier units" (tanks will not be).
-    public var isSoldierUnit: Bool { true }
+    /// Infantry, machine-gun and mortar teams are all "soldier units"; a tank is not.
+    public var isSoldierUnit: Bool { self != .tank }
 
     /// Machine Gun Cross Fire: only machine gun units may combine their fire on one target.
     public var canCrossFire: Bool { self == .machineGun }
@@ -101,6 +102,11 @@ public extension UnitKind {
         case .mortar:
             return UnitTypeDef(name: "Mortar", maxStrength: 4, moveAllowance: 1, moveAndFire: 0,
                                range: 6, diceByRange: [3, 2, 2, 2, 1, 1], needsLOS: false, canGainGround: false)
+        case .tank:
+            // Mark IV and A7V (Tanks rulebook pp. 12-13). Strength is tokens + 1 and is set per model;
+            // a tank takes ground through its own rule, not the infantry one.
+            return UnitTypeDef(name: "Tank", maxStrength: 2, moveAllowance: 2, moveAndFire: 2,
+                               range: 4, diceByRange: [4, 3, 2, 1], needsLOS: true, canGainGround: false)
         }
     }
 }
@@ -135,6 +141,8 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     public var fullStrength: Int
     /// The unit's own name, e.g. "B Company, 36th (Ulster) Division" (see `UnitNames`).
     public var title: String? = nil
+    /// Tanks Expansion: the model and condition of a tank (nil for every other unit).
+    public var tank: TankState? = nil
 
     public init(id: Int, side: Side, kind: UnitKind, position: HexCoord, strength: Int, bomber: Bool = false,
                 fullStrength: Int? = nil) {
@@ -147,7 +155,7 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         self.fullStrength = fullStrength ?? max(strength, kind.def.maxStrength)
     }
 
-    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength, title }
+    enum CodingKeys: String, CodingKey { case id, side, kind, position, strength, bomber, fullStrength, title, tank }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -158,6 +166,7 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
         bomber = try c.decodeIfPresent(Bool.self, forKey: .bomber) ?? false
         fullStrength = try c.decodeIfPresent(Int.self, forKey: .fullStrength) ?? kind.def.maxStrength
         title = try c.decodeIfPresent(String.self, forKey: .title)
+        tank = try c.decodeIfPresent(TankState.self, forKey: .tank)
     }
 
     /// Figures lost and not yet restored.
@@ -166,7 +175,11 @@ public struct BattleUnit: Codable, Identifiable, Sendable {
     /// Its own name when it has one, otherwise the short label.
     public var name: String { title ?? label }
     /// Short label used in the log, where the number matches the messages: "Br Infantry #3".
-    public var label: String { "\(side == .british ? "Br" : "Ge") \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)" }
+    public var label: String {
+        let who = side == .british ? "Br" : "Ge"
+        if let t = tank { return who + " " + t.model.spec.name + (t.captured ? " (captured)" : "") + " #" + String(id) }
+        return "\(who) \(kind.def.name)\(bomber ? " + Bomber" : "") #\(id)"
+    }
 }
 
 // MARK: - Commands, events, errors
@@ -178,6 +191,8 @@ public enum Command: Codable, Sendable, Equatable {
     case attack(unitID: Int, targetID: Int)
     case attackWithCard(unitID: Int, targetID: Int, cardID: String)   // Hand Grenade / Lice
     case crossFire(unitIDs: [Int], targetID: Int)                     // two or more machine guns, one target, one roll
+    case recoverTank(unitID: Int, hqDice: Int)                        // Tanks: order a bogged tank to try to recover
+    case ditchTank(unitID: Int)                                       // Tanks: abandon a tank after a failed recovery
     case playCombatCard(cardID: String, targetID: Int?)               // a combat card played on your own turn
     case playCombatCardWith(cardID: String, choice: CardChoice)       // ... with a section, amount or discard pick
     case react(cardID: String)                                        // answer a reaction window with a card
@@ -251,9 +266,23 @@ public enum GameEvent: Codable, Sendable, Equatable {
     case flagsIgnoredForTurn(side: Side)
     case soldierHitsCancelled(id: Int)
     case crossFire(attackers: [Int], target: Int, dice: [Int])        // dice[i] = dice contributed by attackers[i]
+    case tankBogRolled(id: Int, faces: [Int], bogged: Bool)
+    case tankConfirmRolled(id: Int, faces: [Int], hits: Int)
+    case tankRecoverRolled(id: Int, faces: [Int], recovered: Bool)
+    case tankDitched(id: Int)
 
     public var description: String {
         switch self {
+        case .tankBogRolled(let id, let f, let bogged):
+            let roll = f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
+            return "Tank #\(id) rolls to bog: \(roll). " + (bogged ? "It bogs down." : "It keeps going.")
+        case .tankConfirmRolled(let id, let f, let hits):
+            let roll = f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
+            return "Hits on tank #\(id) are rolled again: \(roll). " + (hits == 0 ? "No damage." : "\(hits) confirmed.")
+        case .tankRecoverRolled(let id, let f, let ok):
+            let roll = f.map { DieFace(roll: $0).symbol }.joined(separator: " ")
+            return "Tank #\(id) tries to recover: \(roll). " + (ok ? "It is free." : "It stays bogged.")
+        case .tankDitched(let id): return "Tank #\(id) is ditched by its crew."
         case .crossFire(let a, let t, let d):
             let guns = a.map { "#" + String($0) }.joined(separator: ", ")
             let dice = d.map { String($0) }.joined(separator: " + ")
@@ -320,6 +349,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
     case notInHand, notEnoughHQ, wrongTiming, combatCardAlreadyPlayed, invalidTarget, reactionPending, noReaction, handFull
     case noArtillery, artilleryAlreadyFired, notInSection, noWire, notOnBaseline, choicePending, setupPending
     case cannotBattle, nothingToCopy
+    case tankCannotRecover
 
     public var errorDescription: String? {
         switch self {
@@ -355,6 +385,7 @@ public enum RuleError: Error, LocalizedError, Equatable {
         case .setupPending: return "Finish placing the Bombers first."
         case .cannotBattle: return "That unit may not battle this turn."
         case .nothingToCopy: return "Your opponent has not played a Command card to copy yet."
+        case .tankCannotRecover: return "That tank cannot do that now."
         }
     }
 }

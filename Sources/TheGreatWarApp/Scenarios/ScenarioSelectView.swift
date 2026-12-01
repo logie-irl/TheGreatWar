@@ -273,6 +273,7 @@ struct ScenarioMapPreview: View {
                 case .infantry: tag = (u.bomber ?? false) ? "B" : "R"
                 case .machineGun: tag = "MG"
                 case .mortar: tag = "MT"
+                case .tank: tag = "T"
                 }
                 ctx.draw(Text(tag).font(.system(size: r * 0.5, weight: .heavy)).foregroundColor(.white), at: p)
             }

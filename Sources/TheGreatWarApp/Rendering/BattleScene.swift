@@ -570,6 +570,9 @@ final class BattleScene: SKScene {
                 sfx(.whistle, at: b, volume: 0.5, delay: 0.1 / k)
                 sfx(.explosion, at: b, volume: 0.75, delay: 0.75 / k)
             }
+        case .tank:
+            sfx(.machineGun, at: a)
+            sfx(.distantBoom, at: a, volume: 0.7, delay: 0.05 / k)
         }
     }
 
@@ -596,6 +599,32 @@ final class BattleScene: SKScene {
                         if GraphicsOptions.effects { Effects.powderSmoke(at: gn.position, in: fxLayer, speed: speed) }
                     }
                 }
+            case .tankBogRolled(let id, let rolls, let bogged):
+                // Bog dice tumble beside the tank; mud flies if it sticks.
+                guard let n = unitNodes[id] else { continue }
+                if speed > 0 {
+                    sfx(.diceRattle, at: n.position, volume: 0.6)
+                    DiceArt.roll(rolls, from: CGPoint(x: n.position.x, y: n.position.y + 70), to: n.position, close: true, in: fxLayer, speed: speed)
+                    if bogged { Effects.dust(at: n.position, in: fxLayer, speed: speed, amount: 10) }
+                    holdUntil = max(holdUntil, CACurrentMediaTime() + DiceArt.settleTime(speed: speed) * 0.6)
+                }
+            case .tankConfirmRolled(let id, let rolls, let hits):
+                guard let n = unitNodes[id] else { continue }
+                let p = n.position, layer = fxLayer
+                let wait = settle
+                fxLayer.run(.sequence([.wait(forDuration: wait), .run { [weak self] in
+                    if speed > 0 {
+                        DiceArt.roll(rolls, from: CGPoint(x: p.x, y: p.y + 90), to: p, close: false, in: layer, speed: speed)
+                        if hits > 0 { Effects.explosion(at: p, in: layer, speed: speed, scale: 0.7) }
+                    }
+                    self?.sfx(hits > 0 ? .explosion : .impact, at: p, volume: hits > 0 ? 0.8 : 0.5)
+                }]))
+                settle = wait + (speed > 0 ? DiceArt.settleTime(speed: speed) : 0)
+                holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
+            case .tankRecoverRolled(let id, let rolls, _):
+                guard let n = unitNodes[id], speed > 0 else { continue }
+                sfx(.diceRattle, at: n.position, volume: 0.6)
+                DiceArt.roll(rolls, from: CGPoint(x: n.position.x, y: n.position.y + 70), to: n.position, close: false, in: fxLayer, speed: speed)
             case .diceRolled(let a, let t, let rolls):
                 guard let an = unitNodes[a], let tn = unitNodes[t] else { continue }
                 lastShooter = an.position

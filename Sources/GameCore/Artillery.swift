@@ -104,6 +104,12 @@ extension GameEngine {
             s.hq[side, default: 0] += o.hq
             e.append(.hqGained(side: side, amount: o.hq))
         }
+        if v.kind == .tank {
+            // Artillery adds a confirmation die. ⚠ The three-of-a-kind override of the tank's free Flag is not modelled.
+            resolveAgainstTank(v.id, faces: faces, deadlyHits: onTarget || box, ignoreFlags: s.holdAtAllCosts == v.side ? 99 : 1,
+                               attacker: nil, artillery: true, by: side, &s, &e)
+            return
+        }
         if o.hits > 0, inflict(v.id, o.hits, by: side, &s, &e) { return }
         applyRetreats(v.id, flags: o.flags, by: side, &s, &e)
     }

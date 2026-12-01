@@ -347,6 +347,9 @@ enum SoldierArt {
             arc.lineWidth = 1.4
             n.addChild(arc)
             n.addChild(ellipse(CGRect(x: 2.6, y: -4.4, width: 2.6, height: 2.6), ink, line: 0))
+        case .tank:       // a tracked lozenge
+            n.addChild(rect(CGRect(x: -4.6, y: -2.6, width: 9.2, height: 5.2), ink, corner: 2.4, line: 0))
+            n.addChild(stroke(CGPoint(x: -2.4, y: 0), CGPoint(x: 2.4, y: 0), SKColor(white: 0.08, alpha: 1), width: 1.3))
         }
         return n
     }

@@ -73,6 +73,8 @@ public struct GameState: Codable, Sendable {
     public var repositioned: Set<Int> = []          // Reposition: units that made their move after battling
     /// Units wiped out so far, in order, for the roll of honour (optional so older saves load).
     public var fallen: [FallenUnit]? = nil
+    /// Tanks Expansion: tanks entitled to their one bonus combat after taking ground (optional so older saves load).
+    public var tankBonus: Set<Int>? = nil
     public var noBattle: Set<Int> = []              // units that may not battle this turn
     public var furyAttacks: [Int: Int] = [:]        // Battle Fury bonus attacks made this turn
     public var bonusCombatCardID: String? = nil     // Counter Intelligence: may still be played this turn

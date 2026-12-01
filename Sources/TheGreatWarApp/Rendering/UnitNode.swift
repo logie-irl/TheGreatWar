@@ -15,6 +15,8 @@ final class UnitNode: SKNode {
     /// Where fallen figures are left lying (the battlefield's corpse layer).
     weak var corpseLayer: SKNode?
     private var flagStaff: SKNode?
+    /// Tanks Expansion: the model and condition last drawn.
+    private var tankState: TankState?
     private var bomberFigure: SKNode?
 
     /// Formation slots (index 0 is the weapon for weapon teams).
@@ -81,6 +83,7 @@ final class UnitNode: SKNode {
         orderedMark.isHidden = true
         addChild(orderedMark)
 
+        tankState = unit.tank
         buildFigures(count: unit.strength)
         strength = unit.strength
         setBomber(unit.bomber)
@@ -95,6 +98,22 @@ final class UnitNode: SKNode {
         figuresLayer.removeAllChildren()
         figures = []
         restAngle = [:]
+        if kind == .tank {
+            // The model itself, and one disc for each tank token still on it.
+            let hull = TankArt.hull(side, state: tankState ?? TankState(model: .markIVMale))
+            hull.zRotation = side == .british ? 0 : .pi
+            hull.position = CGPoint(x: 0, y: 2)
+            figuresLayer.addChild(hull)
+            figures.append(hull)
+            for i in 0..<max(0, count - 1) {
+                let token = TankArt.token()
+                token.position = CGPoint(x: 22, y: -12 + CGFloat(i) * 9)
+                token.zPosition = 1
+                figuresLayer.addChild(token)
+                figures.append(token)
+            }
+            return
+        }
         defer { if hadBomber { setBomber(true) } }
         let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
         // Weapons face the enemy: British fire up the board, Germans down.
@@ -166,6 +185,18 @@ final class UnitNode: SKNode {
 
     func update(unit: BattleUnit, ordered: Bool, eligible: Bool) {
         setMarks(ordered: ordered, eligible: eligible)
+        if kind == .tank {
+            guard unit.strength != strength || unit.tank != tankState else { return }
+            let hit = unit.strength < strength
+            tankState = unit.tank
+            strength = unit.strength
+            buildFigures(count: unit.strength)
+            if hit {
+                run(.sequence([.moveBy(x: 3, y: 0, duration: 0.04), .moveBy(x: -6, y: 0, duration: 0.06),
+                               .moveBy(x: 3, y: 0, duration: 0.04)]))
+            }
+            return
+        }
         setBomber(unit.bomber)
         guard unit.strength != strength else { return }
         if unit.strength < strength {
@@ -188,7 +219,7 @@ final class UnitNode: SKNode {
     /// The sway is to fixed angles and never restarts mid-stride, so however often the unit is
     /// redrawn during a move the figures end exactly as they began.
     func march(duration: TimeInterval) {
-        guard GraphicsOptions.figures, duration > 0.1 else { return }
+        guard GraphicsOptions.figures, duration > 0.1, kind != .tank else { return }
         let steps = max(2, Int(duration / 0.14))
         let d = duration / Double(steps)
         for (i, f) in figures.enumerated() {
@@ -207,6 +238,22 @@ final class UnitNode: SKNode {
 
     /// Every remaining figure falls (the unit was wiped out).
     func fallAll() {
+        if kind == .tank {
+            // A knocked-out tank stays on the field as a wreck.
+            figuresLayer.removeAllChildren()
+            figures.removeAll()
+            if let layer = corpseLayer {
+                let wreck = TankArt.wreck()
+                wreck.position = position
+                wreck.zRotation = (side == .british ? 0 : .pi) + 0.15
+                layer.addChild(wreck)
+            }
+            strength = 0
+            ring.isHidden = true
+            orderedMark.isHidden = true
+            flagStaff?.run(.fadeAlpha(to: 0, duration: 0.8))
+            return
+        }
         if let b = bomberFigure { topple(b); bomberFigure = nil }
         for f in figures { topple(f) }
         figures.removeAll()

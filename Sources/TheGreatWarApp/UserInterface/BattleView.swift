@@ -26,6 +26,7 @@ struct BattleView: View {
     @State private var physicianAmount = 1
     @State private var showInPlay = false
     @State private var showRoll = false
+    @State private var recoveryDice = 0
     @FocusState private var focusedCombat: String?
     private static let space = "battleScreen"
 
@@ -603,6 +604,7 @@ struct BattleView: View {
                     statRow("Range", "\(def.range) hexes")
                     statRow("Dice", def.diceByRange.map(String.init).joined(separator: " / "))
                     statRow("Orders", vm.state.ordered.contains(u.id) ? "Ordered" : "Eligible")
+                    if let tank = u.tank { tankRows(u, tank) }
                     sectionTitle("Actions")
                     Text(vm.moves.isEmpty ? "No moves available" : "\(vm.moves.count) hexes reachable (green)")
                         .font(Palette.body(12)).foregroundStyle(Palette.dim)
@@ -664,6 +666,32 @@ struct BattleView: View {
                     }
                 }
             }
+    }
+
+    /// Tanks Expansion: tokens, condition, and the Recover and Ditch controls.
+    @ViewBuilder
+    private func tankRows(_ u: BattleUnit, _ tank: TankState) -> some View {
+        statRow("Tank tokens", "\(u.tankTokens) (the next confirmed hit \(u.tankTokens == 0 ? "destroys it" : "removes one"))")
+        statRow("Condition", tank.condition == .operational ? "Operational" : (tank.condition == .boggedDown ? "Bogged down" : "Ditched"))
+        statRow("Worth", "\(tank.medalValue) medal\(tank.medalValue == 1 ? "" : "s")")
+        if tank.condition == .operational {
+            Text("Moves one hex at a time, up to 2. A bog die is rolled for the second hex and for rough ground; a Deadly bogs it.")
+                .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+        }
+        if GameEngine.canRecoverTank(u.id, in: vm.state) {
+            let most = min(GameEngine.maxBoughtRecoveryDice, vm.state.hqCount(u.side))
+            Stepper("Extra recovery dice: \(min(recoveryDice, most)) (1 HQ each)", value: $recoveryDice, in: 0...max(0, most))
+                .font(Palette.body(12))
+            Button { vm.recoverTank(hqDice: min(recoveryDice, most)) } label: {
+                Label("Recover: roll \(tank.model.spec.recoveryDice + min(recoveryDice, most)) dice, an HQ frees it", systemImage: "wrench.and.screwdriver")
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        if GameEngine.canDitchTank(u.id, in: vm.state) {
+            Text("Recovery failed. The tank may battle at 1 die fewer, or be ditched (it then cannot move, battle or recover, and is worth 1 medal).")
+                .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+            Button(role: .destructive) { vm.ditchTank() } label: { Label("Ditch the tank", systemImage: "xmark.octagon").frame(maxWidth: .infinity) }
+        }
     }
 
     private func attackCard(_ p: AttackPreview) -> some View {

@@ -33,7 +33,8 @@ extension GameEngine {
         guard nothingPending(s) else { throw RuleError.reactionPending }
         guard !s.noBattle.contains(uid), s.orderPlan.mode != .rushAndRotation else { throw RuleError.cannotBattle }
         let isFury = s.battleFury.contains(uid)
-        let again = barrageSecondAttack(u, in: s)
+        let tankBonus = hasTankBonus(uid, in: s)
+        let again = barrageSecondAttack(u, in: s) || tankBonus
         guard isFury || again || !s.attacked.contains(uid) else { throw RuleError.alreadyAttacked }
         guard isFury || again || (s.moved[uid] ?? 0) <= moveAndFireLimit(u, in: s) else { throw RuleError.movedTooFar }
         guard let t = s.unit(tid), t.side != u.side else { throw RuleError.illegalTarget }
@@ -41,6 +42,8 @@ extension GameEngine {
         let range = u.position.distance(to: t.position)
         guard range >= 1, range <= u.kind.def.range, !(isFury || raid) || range == 1 else { throw RuleError.illegalTarget }
         if again && !isFury && u.kind == .mortar && range == 1 { throw RuleError.illegalTarget }
+        // A male tank's bonus combat must be a close combat.
+        if tankBonus && range > 1 && u.tank?.model.spec.female != true { throw RuleError.illegalTarget }
         if range > 1 && !adjacentEnemies(of: u, in: s).isEmpty { throw RuleError.mustCloseCombat }
         var mods = AttackModifiers.forCard(card?.effect)
         if isFury { mods.extraCloseDice += 1; mods.notes.append("Battle Fury: +1 die.") }
@@ -48,6 +51,7 @@ extension GameEngine {
         order(uid, &s, &events)
         s.attacked.insert(uid)
         s.attackCount[uid, default: 0] += 1
+        if tankBonus { useTankBonus(uid, &s) }
         if isFury {
             s.battleFury.remove(uid)
             s.furyAttacks[uid, default: 0] += 1
@@ -212,6 +216,11 @@ extension GameEngine {
         guard s.winner == nil else { return }
         // Gaining Ground: after a close combat that empties the defender's hex, the attacker may advance.
         let raid = s.trenchRaid?.unitID == uid
+        // A tank must take the ground it has cleared (and may then bog, or earn a bonus combat).
+        if p.isClose, let a = s.unit(uid), a.kind == .tank, s.unit(at: p.target) == nil {
+            tankTakesGround(uid, to: p.target, &s, &e)
+            guard s.winner == nil else { return }
+        }
         if p.isClose, let a = s.unit(uid), a.kind.def.canGainGround, s.unit(at: p.target) == nil,
            raid || !((s.moved[uid] ?? 0) > 0 && s.map.rules(at: a.position).stopsMovement) {
             let continues = atk.isFury && (s.furyAttacks[uid] ?? 0) < 2
@@ -240,6 +249,11 @@ extension GameEngine {
         if o.hq > 0 && !(side == s.activeSide && s.orderPlan.noHQFromRolls) {
             s.hq[side, default: 0] += o.hq
             e.append(.hqGained(side: side, amount: o.hq))
+        }
+        if s.unit(p.targetID)?.kind == .tank {
+            resolveAgainstTank(p.targetID, faces: faces, deadlyHits: p.deadlyHits, ignoreFlags: p.ignoreFlags,
+                               attacker: s.unit(p.attackerID), artillery: false, by: side, &s, &e)
+            return
         }
         if o.hits > 0, inflict(p.targetID, o.hits, by: side, &s, &e) { return }
         applyRetreats(p.targetID, flags: o.flags, by: side, &s, &e)

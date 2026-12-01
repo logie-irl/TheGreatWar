@@ -113,6 +113,18 @@ final class GameViewModel: ObservableObject {
         refresh()
     }
 
+    // MARK: Tanks
+
+    func recoverTank(hqDice: Int) {
+        guard let id = selectedUnitID else { return }
+        send(.recoverTank(unitID: id, hqDice: hqDice))
+    }
+
+    func ditchTank() {
+        guard let id = selectedUnitID else { return }
+        send(.ditchTank(unitID: id))
+    }
+
     // MARK: Machine Gun Cross Fire
 
     /// Guns added to the selected machine gun's fire (the selected gun leads).
@@ -777,6 +789,13 @@ final class GameViewModel: ObservableObject {
         var parts: [String] = []
         for e in events {
             switch e {
+            case .tankBogRolled(let id, let f, let bogged):
+                parts.append("Tank #\(id) bog roll: " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + (bogged ? ". Bogged down." : ". Clear."))
+            case .tankConfirmRolled(let id, let f, let hits):
+                parts.append("Tank #\(id), hits rolled again: " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + (hits > 0 ? ". \(hits) confirmed." : ". No damage."))
+            case .tankRecoverRolled(let id, let f, let ok):
+                parts.append("Tank #\(id) recovery: " + f.map { DieFace(roll: $0).symbol }.joined(separator: ", ") + (ok ? ". Free." : ". Still bogged."))
+            case .tankDitched(let id): parts.append("Tank #\(id) ditched.")
             case .crossFire(let guns, let t, let d):
                 parts.append("Cross fire on #\(t): \(guns.count) machine guns, \(d.reduce(0, +)) dice in one roll.")
             case .diceRolled(let a, let t, let f):

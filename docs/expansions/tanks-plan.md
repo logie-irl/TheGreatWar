@@ -2,6 +2,27 @@
 
 Branch `expansion/tanks`, created from `main` at `13afad8` (release 1.1). Planning only: no gameplay code is on this branch yet.
 
+## Status (2026-12-01)
+
+First slice written on this branch, **not yet compiled or run** (no Swift toolchain in the session, and the Mac was locked). It is the engine core of milestones T1 and T2, without the scenarios.
+
+Done in code:
+
+- `Sources/GameCore/Tanks.swift`: `TankModel` (Mark IV male, Mark IV female, A7V), `TankSpec`, `TankState`, bog dice, step movement, hit confirmation, taking ground and the bonus combat, recovery and ditching.
+- `UnitKind.tank`, `BattleUnit.tank`, `UnitPlacement.tank` (scenario files can place tanks), `GameState.tankBonus`.
+- Hooks: `legalMoves`/`performMove` (one hex per command, wire crushed, buildings stop it battling), `preview` (tank dice, male cannon at range 2, Tankschreck, tank as a target), `applyOutcome` and reserve artillery (confirmation roll), `finishAttack` (mandatory taking of ground), `inflict` and breakthrough (2 medals, 1 when ditched), turn reset.
+- Commands `recoverTank`, `ditchTank`; events `tankBogRolled`, `tankConfirmRolled`, `tankRecoverRolled`, `tankDitched`.
+- App: `TankArt.swift` (Mark IV and A7V hulls, tokens, bogged and ditched looks, wreck), unit panel rows with Recover and Ditch, dice and messages for the new rolls, AI recovery and bog-risk weighting.
+- `Tests/GameCoreTests/TankTests.swift`: 10 tests.
+
+Not done yet:
+
+- T0 shared prep (scenario `requires`, tolerant saves, fortified position, waterway, objective fields).
+- Scenario 19 and 20 layouts (to be transcribed into `LocalContent/Scenarios/`), and the "tank beyond the trench line" objective.
+- Female tanks in Machine Gun Barrage; the card audit (T3).
+- Simplifications to revisit, each marked ⚠ in the code: every trench on a tank's own half of the board counts as its friendly trench line; Flags alone start no confirmation roll; the reserve artillery three-of-a-kind does not override the free Flag; a tank may exit for a breakthrough without having started its turn on the baseline; stop terrain ends a tank's move as it does for infantry.
+- Mark I, Whippet, captured tanks, field artillery, bridges (T4 to T6).
+
 ## 1. Sources
 
 | Source | Edition | Used for |

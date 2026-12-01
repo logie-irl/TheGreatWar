@@ -36,6 +36,16 @@ public enum UnitNames {
             var count: [String: Int] = [:]      // "division|kind" -> how many named so far
             var slot = 0
             for i in units.indices where units[i].side == side && units[i].title == nil {
+                if let tank = units[i].tank {
+                    // Tanks belonged to their own corps, not to an infantry division.
+                    let key = "tanks|" + side.rawValue
+                    let n = count[key, default: 0]
+                    count[key] = n + 1
+                    units[i].title = side == .british
+                        ? "\(tank.model.spec.name) No. \(n + 1), Tank Corps"
+                        : "\(tank.model.spec.name) Nr. \(n + 1), Sturm-Panzerkraftwagen-Abteilung"
+                    continue
+                }
                 let division = pool[(slot / unitsPerDivision) % pool.count]
                 slot += 1
                 let key = division + "|" + units[i].kind.rawValue
@@ -62,6 +72,10 @@ public enum UnitNames {
             return n == 0 ? "MG-Kompanie" : "\(n + 1). MG-Kompanie"
         case (.german, .mortar):
             return n == 0 ? "Minenwerfer-Kompanie" : "\(n + 1). Minenwerfer-Kompanie"
+        case (.british, .tank):
+            return "Tank No. \(n + 1)"
+        case (.german, .tank):
+            return "Panzer Nr. \(n + 1)"
         }
     }
 }
