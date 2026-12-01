@@ -68,6 +68,8 @@ enum Palette {
         case .mineCrater: return SKColor(red: 0.38, green: 0.31, blue: 0.21, alpha: 1)
         case .sunkenLane: return SKColor(red: 0.36, green: 0.31, blue: 0.21, alpha: 1)
         case .fortifiedBuilding: return SKColor(red: 0.36, green: 0.32, blue: 0.27, alpha: 1)
+        case .waterway, .bridge, .footbridge: return SKColor(red: 0.24, green: 0.33, blue: 0.36, alpha: 1)
+        case .river: return SKColor(red: 0.17, green: 0.27, blue: 0.33, alpha: 1)
         }
     }
 

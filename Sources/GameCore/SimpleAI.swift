@@ -53,7 +53,8 @@ public enum SimpleAI {
         // has just failed and cannot usefully fire stays as it is rather than being ditched.
         if let t = s.units.first(where: { $0.side == me && GameEngine.canRecoverTank($0.id, in: s) }) {
             let spare = s.hqCount(me) - s.orderPlan.hqPerUnit
-            return .recoverTank(unitID: t.id, hqDice: spare >= 4 ? 1 : 0)
+            let free = t.tank?.model.spec.recoveryDice ?? 1
+            return .recoverTank(unitID: t.id, hqDice: (spare >= 4 || free == 0) ? 1 : 0)
         }
 
         // All movement precedes all battle, so moves are chosen first; attacks are

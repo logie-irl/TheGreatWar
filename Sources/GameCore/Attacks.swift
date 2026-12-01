@@ -54,6 +54,7 @@ extension GameEngine {
         order(uid, &s, &events)
         s.attacked.insert(uid)
         s.attackCount[uid, default: 0] += 1
+        if u.kind == .tank && s.scenarioRules.concealedTanks == u.side { s.tanksRevealed = true }
         if tankBonus { useTankBonus(uid, &s) }
         if isFury {
             s.battleFury.remove(uid)

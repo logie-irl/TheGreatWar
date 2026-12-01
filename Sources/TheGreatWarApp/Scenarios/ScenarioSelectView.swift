@@ -277,6 +277,7 @@ struct ScenarioMapPreview: View {
                 case .machineGun: tag = "MG"
                 case .mortar: tag = "MT"
                 case .tank: tag = "T"
+                case .fieldArtillery: tag = "FA"
                 }
                 ctx.draw(Text(tag).font(.system(size: r * 0.5, weight: .heavy)).foregroundColor(.white), at: p)
             }

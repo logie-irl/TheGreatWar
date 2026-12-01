@@ -7,6 +7,7 @@ import Foundation
 /// tokens plus one: each confirmed hit removes a token, and the hit after the last token removes the model.
 public enum TankModel: String, Codable, CaseIterable, Sendable {
     case markIVMale, markIVFemale, a7v
+    case markIMale, markIFemale, whippet
 
     public var spec: TankSpec {
         switch self {
@@ -16,6 +17,22 @@ public enum TankModel: String, Codable, CaseIterable, Sendable {
             return TankSpec(name: "Mark IV (female)", tokens: 1, male: false, female: true, recoveryDice: 1)
         case .a7v:
             return TankSpec(name: "A7V", tokens: 2, male: true, female: true, recoveryDice: 1)
+        // Tanks rulebook p.14: the 1916 machines bog on every hex and get no free recovery die.
+        case .markIMale:
+            return TankSpec(name: "Mark I (male)", tokens: 1, male: true, female: false, recoveryDice: 0, bogEveryHex: true)
+        case .markIFemale:
+            return TankSpec(name: "Mark I (female)", tokens: 1, male: false, female: true, recoveryDice: 0, bogEveryHex: true)
+        // p.15: the Whippet is faster, machine guns only, and frees itself more easily.
+        case .whippet:
+            return TankSpec(name: "Whippet", tokens: 1, male: false, female: true, recoveryDice: 2, moveAllowance: 3, closeDice: 3)
+        }
+    }
+
+    /// Mark I and Mark IV share a hull shape.
+    public var isRhomboid: Bool {
+        switch self {
+        case .markIVMale, .markIVFemale, .markIMale, .markIFemale: return true
+        case .a7v, .whippet: return false
         }
     }
 }
@@ -30,6 +47,24 @@ public struct TankSpec: Sendable {
     public let female: Bool
     /// Recovery dice gained when the bogged tank is ordered.
     public let recoveryDice: Int
+    /// A bog die for every hex moved, the first included (Mark I).
+    public let bogEveryHex: Bool
+    /// Hexes it may move in a turn.
+    public let moveAllowance: Int
+    /// Dice in close combat.
+    public let closeDice: Int
+
+    public init(name: String, tokens: Int, male: Bool, female: Bool, recoveryDice: Int,
+                bogEveryHex: Bool = false, moveAllowance: Int = 2, closeDice: Int = 4) {
+        self.name = name
+        self.tokens = tokens
+        self.male = male
+        self.female = female
+        self.recoveryDice = recoveryDice
+        self.bogEveryHex = bogEveryHex
+        self.moveAllowance = moveAllowance
+        self.closeDice = closeDice
+    }
 }
 
 public enum TankCondition: String, Codable, Sendable {
@@ -45,6 +80,11 @@ public struct TankState: Codable, Sendable, Equatable {
     public var recoveryFailed = false
     /// This turn: the one bonus combat after taking ground has been used.
     public var bonusUsed = false
+    /// Scenario rules (optional so older saves load): stuck for the whole battle; ordered every
+    /// turn on top of the command card; each token lost is a medal to the opponent.
+    public var immobile: Bool? = nil
+    public var alwaysOrdered: Bool? = nil
+    public var tokenMedals: Bool? = nil
 
     public init(model: TankModel) { self.model = model }
 
@@ -88,9 +128,10 @@ extension GameEngine {
     /// Bog dice for one step. `step` is the number of hexes moved this turn including this one.
     /// The dice are cumulative: one for each hex after the first, one for difficult ground,
     /// one for taking ground after a close combat.
-    public static func tankBogDice(step: Int, entering h: HexCoord, takingGround: Bool, side: Side, in s: GameState) -> Int {
+    public static func tankBogDice(step: Int, entering h: HexCoord, takingGround: Bool, side: Side, in s: GameState,
+                                   everyHex: Bool = false) -> Int {
         var dice = 0
-        if step >= 2 { dice += 1 }
+        if step >= 2 || everyHex { dice += 1 }
         if isBogTerrain(h, in: s) && !isFriendlyTrench(h, for: side, in: s) { dice += 1 }
         if takingGround { dice += 1 }
         return dice
@@ -112,14 +153,15 @@ extension GameEngine {
 
     /// A tank moves one hex at a time (each step makes its own bog roll), up to its allowance.
     static func tankMoves(_ u: BattleUnit, in s: GameState) -> [HexCoord: Int] {
-        guard let t = u.tank, t.condition == .operational, !s.battleStarted,
+        guard let t = u.tank, t.condition == .operational, t.immobile != true, !s.battleStarted,
               s.orderPlan.mode == .normal || s.orderPlan.mode == .infantryAssault else { return [:] }
         let steps = s.moved[u.id] ?? 0
-        guard steps < tankMoveAllowance else { return [:] }
+        guard steps < t.model.spec.moveAllowance else { return [:] }
         // Terrain that ends movement ends the tank's move too (wire does not: the tank crushes it).
         if steps > 0 && s.map.rules(at: u.position).stopsMovement { return [:] }
         var out: [HexCoord: Int] = [:]
-        for n in u.position.neighbors() where s.map.contains(n) && s.unit(at: n) == nil {
+        for n in u.position.neighbors() where s.map.contains(n) && s.unit(at: n) == nil
+            && !s.map.terrain(at: n).isImpassable(for: .tank) {
             out[n] = steps + 1
         }
         return out
@@ -143,7 +185,8 @@ extension GameEngine {
         if s.map.hasWire(to) { removeWire(at: to, &s, &e) }
         let terrain = s.map.terrain(at: to)
         if terrain == .building || terrain == .fortifiedBuilding { s.noBattle.insert(uid) }
-        let dice = tankBogDice(step: step, entering: to, takingGround: takingGround, side: u.side, in: s)
+        let dice = tankBogDice(step: step, entering: to, takingGround: takingGround, side: u.side, in: s,
+                               everyHex: u.tank?.model.spec.bogEveryHex ?? false)
         if rollBog(uid, dice: dice, &s, &e) {
             // Bogged while moving: no more movement and no battle this turn.
             s.moved[uid] = 99
@@ -201,7 +244,8 @@ extension GameEngine {
     /// After a close combat that empties the hex, a tank must take the ground, rolls to bog there,
     /// and, if it did not bog, may make one bonus combat this turn.
     static func tankTakesGround(_ uid: Int, to: HexCoord, _ s: inout GameState, _ e: inout [GameEvent]) {
-        guard let u = s.unit(uid), let t = u.tank, t.condition == .operational, s.unit(at: to) == nil else { return }
+        guard let u = s.unit(uid), let t = u.tank, t.condition == .operational, t.immobile != true,
+              s.unit(at: to) == nil, !s.map.terrain(at: to).isImpassable(for: .tank) else { return }
         // A tank that entered terrain this turn that stops movement stays where it is.
         if (s.moved[uid] ?? 0) > 0 && s.map.rules(at: u.position).stopsMovement { return }
         relocate(uid, to: to, &s)
@@ -226,9 +270,14 @@ extension GameEngine {
 
     /// A bogged tank that could be ordered to try to recover now.
     public static func canRecoverTank(_ unitID: Int, in s: GameState) -> Bool {
-        guard let u = s.unit(unitID), let t = u.tank, t.condition == .boggedDown, !t.recoveryFailed,
+        guard let u = s.unit(unitID), let t = u.tank, t.condition == .boggedDown, !t.recoveryFailed, t.immobile != true,
               canAct(u, in: s), nothingPending(s), s.pendingAdvance == nil,
               s.moved[u.id] == nil, !s.attacked.contains(u.id) else { return false }
+        // A Mark I gets no free recovery die: it needs an HQ token to buy one.
+        if t.model.spec.recoveryDice == 0 {
+            let orderCost = s.ordered.contains(u.id) ? 0 : s.orderPlan.hqPerUnit
+            if s.hqCount(u.side) - orderCost < 1 { return false }
+        }
         return true
     }
 

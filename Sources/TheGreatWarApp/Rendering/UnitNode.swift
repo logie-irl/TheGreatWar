@@ -21,6 +21,7 @@ final class UnitNode: SKNode {
 
     /// Formation slots (index 0 is the weapon for weapon teams).
     private static let infantrySlots: [CGPoint] = [CGPoint(x: -11, y: 7), CGPoint(x: 10, y: 8), CGPoint(x: -9, y: -9), CGPoint(x: 12, y: -8)]
+    private static let gunCrewSlots: [CGPoint] = [CGPoint(x: -16, y: -3), CGPoint(x: 16, y: -3), CGPoint(x: -8, y: -15), CGPoint(x: 8, y: -15)]
     private static let teamSlots: [CGPoint] = [CGPoint(x: 0, y: 2), CGPoint(x: -15, y: -6), CGPoint(x: 15, y: -6), CGPoint(x: 0, y: -14)]
 
     init(unit: BattleUnit) {
@@ -124,9 +125,16 @@ final class UnitNode: SKNode {
         let had = specialistShown
         specialistShown = nil
         defer { if hadBomber { setSpecialist(had) } }
-        let slots = kind == .infantry ? Self.infantrySlots : Self.teamSlots
+        let slots = kind == .infantry ? Self.infantrySlots : (kind == .fieldArtillery ? Self.gunCrewSlots : Self.teamSlots)
         // Weapons face the enemy: British fire up the board, Germans down.
         let weaponFacing: CGFloat = side == .british ? 0 : .pi
+        if kind == .fieldArtillery {
+            // The gun stays while any crew are left; each hit takes a crewman.
+            let gun = SoldierArt.fieldGun(side)
+            gun.zRotation = weaponFacing
+            gun.position = CGPoint(x: 0, y: 5)
+            figuresLayer.addChild(gun)
+        }
         for i in 0..<min(max(count, 0), slots.count) {
             let f: SKNode
             switch (kind, i) {

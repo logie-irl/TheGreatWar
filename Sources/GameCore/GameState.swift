@@ -77,6 +77,8 @@ public struct GameState: Codable, Sendable {
     public var tankBonus: Set<Int>? = nil
     /// Units whose bonus close combat comes from their Officer, not from a Battle Fury card.
     public var officerFury: Set<Int>? = nil
+    /// Tanks Expansion: concealed tanks have shown themselves by battling (optional so older saves load).
+    public var tanksRevealed: Bool? = nil
     public var noBattle: Set<Int> = []              // units that may not battle this turn
     public var furyAttacks: [Int: Int] = [:]        // Battle Fury bonus attacks made this turn
     public var bonusCombatCardID: String? = nil     // Counter Intelligence: may still be played this turn

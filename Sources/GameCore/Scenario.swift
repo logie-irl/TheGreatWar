@@ -19,6 +19,11 @@ public struct UnitPlacement: Codable, Sendable {
     public var bomber: Bool? = nil     // infantry unit with a Special Personnel Bomber figure
     public var tank: TankModel? = nil  // Tanks Expansion: which tank this is (kind must be .tank)
     public var specialist: Specialist? = nil   // special personnel assigned on the scenario map
+    public var tokens: Int? = nil              // tanks: tank tokens at set-up, when the scenario changes them
+    public var captured: Bool? = nil           // tanks: a captured tank fighting for the other side
+    public var immobile: Bool? = nil           // tanks: bogged for the whole battle (may not move or recover)
+    public var alwaysOrdered: Bool? = nil      // tanks: ordered every turn on top of the command card
+    public var tokenMedals: Bool? = nil        // tanks: each token knocked off gives the opponent a medal
 
     public init(side: Side, kind: UnitKind, col: Int, row: Int, strength: Int? = nil, bomber: Bool? = nil) {
         self.side = side
@@ -78,6 +83,8 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var fortified: [HexCoord]? = nil
     /// Which army sits in each seat (default: British at the bottom, Germans at the top).
     public var nations: [String: Nation]? = nil
+    /// Tanks of this side cannot be targeted until one of them has battled or an enemy stands next to one.
+    public var concealedTanks: Side? = nil
     public var britishName: String? = nil        // e.g. "Canadian"
     public var specialRules: [String]? = nil
     public var labels: [MapLabel]? = nil         // place names printed on the map
@@ -85,7 +92,8 @@ public struct ScenarioDefinition: Codable, Sendable {
     public static let legend: [Character: Terrain] = [
         ".": .open, "t": .trench, "c": .communicationTrench, "w": .wire, "o": .crater,
         "f": .woods, "h": .hills, "b": .building, "r": .ruins, "k": .bunker, "=": .road,
-        "m": .mineCrater, "s": .sunkenLane, "B": .fortifiedBuilding
+        "m": .mineCrater, "s": .sunkenLane, "B": .fortifiedBuilding,
+        "~": .waterway, "R": .river, "+": .bridge, "x": .footbridge
     ]
 
     public func assets(_ side: Side) -> SideAssets {

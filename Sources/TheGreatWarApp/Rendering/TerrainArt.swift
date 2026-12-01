@@ -154,6 +154,46 @@ enum TerrainArt {
                     tile.addChild(rubble)
                 }
             }
+        case .waterway, .river, .bridge, .footbridge:
+            // Water across the whole hex, with a few ripples; a ford shows its stony bed.
+            for i in 0..<4 {
+                let y = -size * 0.5 + CGFloat(i) * size * 0.33 + r(3)
+                let ripple = CGMutablePath()
+                ripple.move(to: CGPoint(x: -size * 0.55, y: y))
+                ripple.addQuadCurve(to: CGPoint(x: 0, y: y), control: CGPoint(x: -size * 0.28, y: y + 4))
+                ripple.addQuadCurve(to: CGPoint(x: size * 0.55, y: y), control: CGPoint(x: size * 0.28, y: y - 4))
+                let wave = SKShapeNode(path: ripple)
+                wave.strokeColor = SKColor(white: 0.85, alpha: terrain == .river ? 0.22 : 0.14)
+                wave.lineWidth = 1
+                tile.addChild(wave)
+            }
+            if terrain == .waterway {
+                for _ in 0..<6 {
+                    let stone = SKShapeNode(ellipseOf: CGSize(width: 5, height: 3.4))
+                    stone.position = CGPoint(x: r(size * 0.5), y: r(size * 0.4))
+                    stone.fillColor = SKColor(red: 0.50, green: 0.48, blue: 0.42, alpha: 0.7)
+                    stone.strokeColor = .clear
+                    tile.addChild(stone)
+                }
+            }
+            if terrain == .bridge || terrain == .footbridge {
+                // Deck running up the board (the way the armies face), planked, with a parapet each side.
+                let w: CGFloat = terrain == .bridge ? 22 : 9
+                let deck = SKShapeNode(rectOf: CGSize(width: w, height: size * 1.9))
+                deck.fillColor = terrain == .bridge ? SKColor(red: 0.52, green: 0.48, blue: 0.40, alpha: 1)
+                                                    : SKColor(red: 0.45, green: 0.33, blue: 0.20, alpha: 1)
+                deck.strokeColor = SKColor(white: 0.08, alpha: 0.8)
+                tile.addChild(deck)
+                var y = -size * 0.85
+                while y < size * 0.85 {
+                    let plank = SKShapeNode(rectOf: CGSize(width: w - 2, height: 0.8))
+                    plank.position = CGPoint(x: 0, y: y)
+                    plank.fillColor = SKColor(white: 0, alpha: 0.25)
+                    plank.strokeColor = .clear
+                    tile.addChild(plank)
+                    y += 6
+                }
+            }
         case .road:
             let road = SKShapeNode(rectOf: CGSize(width: 14, height: size * 2))
             road.fillColor = SKColor(red: 0.58, green: 0.53, blue: 0.40, alpha: 0.8)

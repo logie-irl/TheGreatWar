@@ -85,10 +85,18 @@ public enum GameEngine {
             if p.kind == .tank {
                 // A tank's strength is its tokens plus the model itself.
                 let model = p.tank ?? .markIVMale
-                let full = model.spec.tokens + 1
+                let full = max(0, p.tokens ?? model.spec.tokens) + 1
                 var unit = BattleUnit(id: i + 1, side: p.side, kind: .tank, position: HexCoord(p.col, p.row),
                                       strength: min(p.strength ?? full, full), fullStrength: full)
-                unit.tank = TankState(model: model)
+                var tank = TankState(model: model)
+                tank.captured = p.captured ?? false
+                tank.tokenMedals = p.tokenMedals
+                tank.alwaysOrdered = p.alwaysOrdered
+                if p.immobile == true {
+                    tank.immobile = true
+                    tank.condition = .boggedDown
+                }
+                unit.tank = tank
                 units.append(unit)
                 continue
             }
@@ -106,7 +114,7 @@ public enum GameEngine {
         var hands: [Side: [CommandCard]] = [:]
         var sizes: [Side: Int] = [:]
         for side in [scenario.firstSide, scenario.firstSide.opponent] {
-            let n = min(scenario.assets(side).commandCards, deck.count)
+            let n = min(scenario.assets(side).openingHand ?? scenario.assets(side).commandCards, deck.count)
             sizes[side] = scenario.assets(side).commandCards
             hands[side] = Array(deck.prefix(n))
             deck.removeFirst(n)
@@ -136,6 +144,7 @@ public enum GameEngine {
         sr.artillery = [.british: scenario.assets(.british).artillery, .german: scenario.assets(.german).artillery]
         sr.breakthroughSide = scenario.breakthroughSide
         sr.timePressureSide = scenario.timePressureSide
+        sr.concealedTanks = scenario.concealedTanks
         sr.nations = scenario.nations
         sr.observation = scenario.observation
         if let n = scenario.britishName { sr.sideNames[.british] = n }
@@ -186,6 +195,8 @@ public enum GameEngine {
         guard s.winner == nil, s.phase == .act, u.side == s.activeSide, s.activeCard != nil,
               s.pendingReconDraw.isEmpty, s.pendingChoice == nil, s.pendingReplacements == nil else { return false }
         if s.ordered.contains(u.id) { return true }
+        // A tank a scenario orders every turn acts on top of the command card (see `order`).
+        if u.tank?.alwaysOrdered == true { return s.orderPlan.mode == .normal || s.orderPlan.mode == .infantryAssault }
         return canOrder(id: u.id, at: u.position, kind: u.kind, in: s)
     }
 
@@ -208,6 +219,7 @@ public enum GameEngine {
             for n in p.neighbors() where s.map.contains(n) {
                 let occupant = s.unit(at: n)
                 if let o = occupant, o.id != u.id, !(throughFriends && o.side == u.side) { continue }
+                if s.map.terrain(at: n).isImpassable(for: u.kind) { continue }
                 let nc = cost + s.map.rules(at: n).moveCost
                 guard nc <= allowance else { continue }
                 if let b = cheapest[n], b <= nc { continue }
@@ -285,8 +297,19 @@ public enum GameEngine {
               range == 1 || !def.needsLOS || lineOfSight(from: attacker.position, to: target.position, in: s) else { return nil }
         let close = range == 1
         // Special personnel can change the unit's dice (Light Machine Gun, Heavy Weapons Loader).
-        let base = attacker.specialist?.dice(for: attacker.kind, range: range) ?? def.diceByRange[range - 1]
+        var base = attacker.specialist?.dice(for: attacker.kind, range: range) ?? def.diceByRange[range - 1]
+        if close, let model = attacker.tank?.model { base = model.spec.closeDice }
         let here = s.map.rules(at: attacker.position)
+        // A soldier unit standing in a ford may not battle.
+        if s.map.terrain(at: attacker.position) == .waterway && attacker.kind.isSoldierUnit { return nil }
+        // Concealed tanks (scenario rule) cannot be picked out until one has battled or an enemy is beside one.
+        if target.kind == .tank, s.scenarioRules.concealedTanks == target.side, s.tanksRevealed != true {
+            let spotted = s.units.contains { t in
+                t.kind == .tank && t.side == target.side
+                    && s.units.contains { $0.side != target.side && $0.position.distance(to: t.position) == 1 }
+            }
+            if !spotted { return nil }
+        }
         let ownTurn = attacker.side == s.activeSide
         let raider = ownTurn && s.trenchRaid?.unitID == attacker.id
         var penalty = (s.moved[attacker.id] ?? 0) > 0 && !raider ? here.attackerPenalty : 0
@@ -296,7 +319,7 @@ public enum GameEngine {
         if let tank = attacker.tank {
             if tank.condition == .ditched { return nil }
             if tank.condition == .boggedDown {
-                if ownTurn && !tank.recoveryFailed { return nil }
+                if ownTurn && !tank.recoveryFailed && tank.immobile != true { return nil }
                 penalty += 1
             }
         }
@@ -328,6 +351,11 @@ public enum GameEngine {
             if tank.condition == .boggedDown { notes.append("Bogged down: −1 die.") }
             if tank.model.spec.male && range == 2 { deadly = true; notes.append("Tank cannon: Deadly sides also hit at range 2.") }
         }
+        if attacker.kind == .fieldArtillery, range == 2 || range == 3,
+           lineOfSight(from: attacker.position, to: target.position, in: s) {
+            deadly = true
+            notes.append("Field gun firing over open sights: Deadly sides also hit.")
+        }
         let dice = base - penalty + bonus
         let t = s.map.rules(at: target.position)
         var ignoreS = close ? t.ignoreSoldiersClose : t.ignoreSoldiersRanged
@@ -347,7 +375,7 @@ public enum GameEngine {
         if m.flagsCannotBeIgnored { ignoreF = 0 }
         // Tankschreck: a soldier unit attacked in close combat by a tank may not ignore Flags,
         // unless it stands in a building.
-        if close, attacker.kind == .tank, target.kind.isSoldierUnit {
+        if close, attacker.kind == .tank, target.kind.isSoldierUnit, target.kind != .fieldArtillery {
             let ground = s.map.terrain(at: target.position)
             if ground != .building && ground != .fortifiedBuilding && s.holdAtAllCosts != target.side {
                 ignoreF = 0
@@ -393,6 +421,7 @@ public enum GameEngine {
         if let raid = s.trenchRaid, raid.unitID == u.id { return 4 }
         if s.orderPlan.mode == .infantryAssault && u.kind == .infantry { return 2 }
         if u.specialist == .elite && u.kind == .infantry { return 2 }      // Elite: 2 hexes and still battle
+        if let model = u.tank?.model { return model.spec.moveAllowance }    // a tank battles after its full move
         return u.kind.def.moveAndFire
     }
 
@@ -445,7 +474,8 @@ public enum GameEngine {
     public static func canExit(_ unitID: Int, in s: GameState) -> Bool {
         guard let u = s.unit(unitID), s.scenarioRules.breakthroughSide == u.side, canAct(u, in: s), nothingPending(s),
               s.orderPlan.mode != .rushAndRotation, s.orderPlan.mode != .stormOfFire,
-              !s.battleStarted, u.kind.def.moveAllowance > (s.moved[u.id] ?? 0) else { return false }
+              !s.battleStarted, (u.tank?.model.spec.moveAllowance ?? u.kind.def.moveAllowance) > (s.moved[u.id] ?? 0),
+              u.tank?.immobile != true, u.tank == nil || u.tank?.condition == .operational else { return false }
         let enemyBaseline = u.side.baselineAtTop ? s.map.height - 1 : 0
         guard u.position.row == enemyBaseline else { return false }
         // A unit that entered terrain that ends movement this turn may go no further.
@@ -856,6 +886,7 @@ public enum GameEngine {
             let step = t.side.retreatRowStep
             let options = t.position.neighbors().filter {
                 $0.row - t.position.row == step && s.map.contains($0) && s.unit(at: $0) == nil
+                    && !s.map.terrain(at: $0).isImpassable(for: t.kind)
             }
             if let dest = options.max(by: {
                 (s.map.rules(at: $0).ignoreSoldiersRanged, -$0.col) < (s.map.rules(at: $1).ignoreSoldiersRanged, -$1.col)
@@ -914,11 +945,17 @@ public enum GameEngine {
         // Some objectives count one kind of unit only (a tank beyond the enemy line).
         func counts(_ h: HexCoord, _ who: Side) -> Bool {
             guard let u = s.unit(at: h), u.side == who else { return false }
+            if o.soldiersOnly == true && !u.kind.isSoldierUnit { return false }
             return o.unitKind == nil || u.kind == o.unitKind
         }
         let mine = o.hexes.filter { counts($0, side) }.count
         let theirs = o.hexes.filter { counts($0, side.opponent) }.count
-        let held = o.kind == .majority ? mine > theirs : mine > 0
+        let held: Bool
+        switch o.kind {
+        case .majority: held = mine > theirs
+        case .vacant: held = !o.hexes.contains { s.unit(at: $0)?.side == side.opponent }
+        case .temporary, .permanent, .retained: held = mine > 0
+        }
         guard held else { return false }
         if let r = o.requires, let j = s.objectives.firstIndex(where: { $0.name == r }) {
             return s.objectiveHolders[j] == side
@@ -930,6 +967,10 @@ public enum GameEngine {
         s.objectiveHolders[i] = side
         s.medals[side, default: 0] += s.objectives[i].value
         e.append(.objectiveTaken(name: s.objectives[i].name, side: side))
+        if s.objectives[i].suddenDeath == true && s.winner == nil {
+            s.winner = side
+            e.append(.gameWon(side: side))
+        }
     }
 
     private static func release(_ i: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
@@ -950,7 +991,10 @@ public enum GameEngine {
             for i in s.objectives.indices {
                 let o = s.objectives[i]
                 if let h = s.objectiveHolders[i] {
-                    if o.kind != .permanent && !qualifies(o, h, in: s) { release(i, &s, &e); changed = true }
+                    // A retained medal stays after the unit leaves; only an enemy moving in takes it away.
+                    let lost = o.kind == .retained ? o.hexes.contains { s.unit(at: $0)?.side == h.opponent }
+                                                   : !qualifies(o, h, in: s)
+                    if o.kind != .permanent && lost { release(i, &s, &e); changed = true }
                     continue
                 }
                 guard o.timing == .immediate else { continue }
@@ -984,8 +1028,18 @@ public enum GameEngine {
     @discardableResult
     static func inflict(_ id: Int, _ hits: Int, by side: Side, _ s: inout GameState, _ e: inout [GameEvent]) -> Bool {
         guard let i = s.units.firstIndex(where: { $0.id == id }) else { return true }
+        let before = s.units[i].strength
         s.units[i].strength -= hits
         let remaining = max(0, s.units[i].strength)
+        // Scenario rule: each tank token knocked off this tank is a medal to the other side.
+        if s.units[i].tank?.tokenMedals == true {
+            let tokens = max(0, before - 1) - max(0, remaining - 1)
+            if tokens > 0 {
+                let gainer = s.units[i].side.opponent
+                s.medals[gainer, default: 0] += tokens
+                e.append(.medalAwarded(side: gainer, reason: "a tank token knocked off"))
+            }
+        }
         e.append(.unitHit(id: id, hits: hits, remaining: remaining))
         guard remaining == 0 else {
             casualtyCheck(id, &s, &e)

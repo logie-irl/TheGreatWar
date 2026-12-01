@@ -96,6 +96,12 @@ public enum UnitNames {
             return n == 0 ? "Compagnie de mitrailleuses" : "\(n + 1)e Compagnie de mitrailleuses"
         case (.french, .mortar):
             return n == 0 ? "Batterie de mortiers de tranchée" : "\(n + 1)e Batterie de mortiers de tranchée"
+        case (.british, .fieldArtillery):
+            return n == 0 ? "Field Battery, Royal Field Artillery" : "No. \(n + 1) Field Battery"
+        case (.german, .fieldArtillery):
+            return "\(n + 1). Batterie, Feldartillerie"
+        case (.french, .fieldArtillery):
+            return n == 0 ? "1re Batterie de 75" : "\(n + 1)e Batterie de 75"
         case (.british, .tank):
             return "Tank No. \(n + 1)"
         case (.german, .tank):

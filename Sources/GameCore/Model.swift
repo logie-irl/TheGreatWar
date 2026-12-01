@@ -69,6 +69,7 @@ public enum Side: String, Codable, CaseIterable, Sendable {
 public enum UnitKind: String, Codable, CaseIterable, Sendable {
     case infantry, machineGun, mortar
     case tank                      // Tanks Expansion; the model and its state are in `BattleUnit.tank`
+    case fieldArtillery            // Tanks Expansion: a gun and four crew on the battlefield
 
     /// Infantry, machine-gun and mortar teams are all "soldier units"; a tank is not.
     public var isSoldierUnit: Bool { self != .tank }
@@ -102,6 +103,10 @@ public extension UnitKind {
         case .mortar:
             return UnitTypeDef(name: "Mortar", maxStrength: 4, moveAllowance: 1, moveAndFire: 0,
                                range: 6, diceByRange: [3, 2, 2, 2, 1, 1], needsLOS: false, canGainGround: false)
+        case .fieldArtillery:
+            // Tanks rulebook p.16: moves 1 and may not then battle; needs no line of sight.
+            return UnitTypeDef(name: "Field Artillery", maxStrength: 4, moveAllowance: 1, moveAndFire: 0,
+                               range: 7, diceByRange: [3, 2, 2, 2, 1, 1, 1], needsLOS: false, canGainGround: false)
         case .tank:
             // Mark IV and A7V (Tanks rulebook pp. 12-13). Strength is tokens + 1 and is set per model;
             // a tank takes ground through its own rule, not the infantry one.

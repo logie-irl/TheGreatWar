@@ -15,6 +15,9 @@ enum Effects {
         case .infantry: rifleVolley(from: a, to: b, in: layer, speed: speed)
         case .machineGun: machineGunBurst(from: a, to: b, in: layer, speed: speed)
         case .mortar: mortarRound(from: a, to: b, in: layer, speed: speed)
+        case .fieldArtillery:
+            muzzleFlash(at: a, delay: 0, size: 40, in: layer, speed: speed)
+            mortarRound(from: a, to: b, in: layer, speed: speed)
         case .tank:
             // Hull machine guns, and the flash of a cannon.
             machineGunBurst(from: a, to: b, in: layer, speed: speed)

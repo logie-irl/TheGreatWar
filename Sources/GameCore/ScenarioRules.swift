@@ -7,6 +7,8 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         case temporary   // held while a unit of the side occupies any hex of the group
         case permanent   // kept for good once taken
         case majority    // held by the side occupying more of the group's hexes than the opponent
+        case vacant      // held while no enemy unit stands on any hex of the group
+        case retained    // taken by occupying; kept after leaving, until an enemy unit occupies a hex of the group
     }
     public enum Timing: String, Codable, Sendable {
         case immediate    // taken the moment the condition is met
@@ -23,6 +25,10 @@ public struct MedalObjective: Codable, Sendable, Equatable {
     public var initialHolder: Side?     // already controlled at the start of the scenario
     /// Only units of this kind count towards it (Tanks: "a tank beyond the enemy front line").
     public var unitKind: UnitKind? = nil
+    /// Only soldier units count towards it (not tanks).
+    public var soldiersOnly: Bool? = nil
+    /// Taking it wins the battle outright.
+    public var suddenDeath: Bool? = nil
 
     public init(name: String, hexes: [HexCoord], side: Side? = nil, kind: Kind = .temporary, timing: Timing = .immediate,
                 value: Int = 1, requires: String? = nil, initialHolder: Side? = nil) {
@@ -36,7 +42,7 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         self.initialHolder = initialHolder
     }
 
-    enum CodingKeys: String, CodingKey { case name, hexes, side, kind, timing, value, requires, initialHolder, unitKind }
+    enum CodingKeys: String, CodingKey { case name, hexes, side, kind, timing, value, requires, initialHolder, unitKind, soldiersOnly, suddenDeath }
 
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -49,6 +55,8 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         requires = try c.decodeIfPresent(String.self, forKey: .requires)
         initialHolder = try c.decodeIfPresent(Side.self, forKey: .initialHolder)
         unitKind = try c.decodeIfPresent(UnitKind.self, forKey: .unitKind)
+        soldiersOnly = try c.decodeIfPresent(Bool.self, forKey: .soldiersOnly)
+        suddenDeath = try c.decodeIfPresent(Bool.self, forKey: .suddenDeath)
     }
 
     public var coord: HexCoord { hexes.first ?? HexCoord(0, 0) }
@@ -64,6 +72,10 @@ public struct MedalObjective: Codable, Sendable, Equatable {
         case .temporary: return "\(name)\(group): \(who) gain \(worth) while occupying it\(when); lost as soon as it is vacated."
         case .permanent: return "\(name)\(group): \(who) gain \(worth) for good by occupying it\(when)."
         case .majority: return "\(name)\(group): \(worth) to the side holding more of these hexes\(when); lost as soon as the majority is lost."
+        case .vacant:
+            let prize = suddenDeath == true ? "win the battle" : "gain \(worth)"
+            return "\(name)\(group): \(who) \(prize)\(when) while no enemy unit stands there."
+        case .retained: return "\(name)\(group): \(who) gain \(worth) by occupying it\(when); kept until the enemy moves back in."
         }
     }
 }
@@ -73,6 +85,8 @@ public struct SideAssets: Codable, Sendable, Equatable {
     public var combatCards: Int
     public var hq: Int
     public var artillery: Int
+    /// Command cards dealt at the start when that is fewer than the hand the side builds up to.
+    public var openingHand: Int? = nil
     public init(commandCards: Int, combatCards: Int, hq: Int, artillery: Int) {
         self.commandCards = commandCards
         self.combatCards = combatCards
@@ -111,6 +125,7 @@ public struct ScenarioRules: Codable, Sendable, Equatable {
     /// Which army sits in each seat, keyed by the side's raw value (nil = British and German).
     public var nations: [String: Nation]? = nil
     public var timePressureSide: Side? = nil          // may take a medal instead of drawing 2 after a Recon card
+    public var concealedTanks: Side? = nil            // this side's tanks cannot be targeted until revealed
     public var observation: ObservationRule? = nil
     public var sideNames: [Side: String] = [:]        // e.g. "Canadian" for the British army at Vimy
     public var specialRules: [String] = []

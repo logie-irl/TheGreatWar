@@ -367,6 +367,26 @@ enum SoldierArt {
         return n
     }
 
+    /// A field gun seen from above: barrel, shield, two spoked wheels and a split trail.
+    static func fieldGun(_ side: Side) -> SKNode {
+        let n = SKNode()
+        n.addChild(shadow(width: 30, y: -6))
+        n.addChild(stroke(CGPoint(x: 0, y: -1), CGPoint(x: -5, y: -13), wood, width: 1.8))     // trail
+        n.addChild(stroke(CGPoint(x: 0, y: -1), CGPoint(x: 5, y: -13), wood, width: 1.8))
+        for x in [-10.0, 10.0] as [CGFloat] {                                                // wheels
+            n.addChild(rect(CGRect(x: x - 1.6, y: -6, width: 3.2, height: 12), wood, corner: 1.4))
+            n.addChild(stroke(CGPoint(x: x - 1.6, y: 0), CGPoint(x: x + 1.6, y: 0), steel, width: 0.8))
+        }
+        n.addChild(stroke(CGPoint(x: -9, y: 0), CGPoint(x: 9, y: 0), steel, width: 1.4))       // axle
+        n.addChild(rect(CGRect(x: -1.7, y: -3, width: 3.4, height: 19), SKColor(red: 0.30, green: 0.31, blue: 0.29, alpha: 1), corner: 1.4))  // barrel
+        n.addChild(rect(CGRect(x: -7.5, y: 1.5, width: 15, height: 2.6), SKColor(red: 0.36, green: 0.38, blue: 0.34, alpha: 1), corner: 0.6))  // shield
+        // Shells stacked by the trail.
+        for i in 0..<3 {
+            n.addChild(ellipse(CGRect(x: 8 + CGFloat(i) * 2.2, y: -13, width: 1.8, height: 4.4), brass, line: 0.4))
+        }
+        return n
+    }
+
     // MARK: Type badges (shown on the unit's base so types read at a glance)
 
     static func badge(_ kind: UnitKind, side: Side) -> SKNode {
@@ -392,6 +412,10 @@ enum SoldierArt {
             arc.lineWidth = 1.4
             n.addChild(arc)
             n.addChild(ellipse(CGRect(x: 2.6, y: -4.4, width: 2.6, height: 2.6), ink, line: 0))
+        case .fieldArtillery:   // a gun on its wheel
+            n.addChild(ellipse(CGRect(x: -4.6, y: -4.2, width: 5.6, height: 5.6), .clear, line: 1.2))
+            n.addChild(stroke(CGPoint(x: -2.4, y: -0.6), CGPoint(x: 4.8, y: 3.4), ink, width: 1.7))
+            n.addChild(stroke(CGPoint(x: -2.0, y: -1.6), CGPoint(x: -5.0, y: -4.2), ink, width: 1.1))
         case .tank:       // a tracked lozenge
             // A tank from the side: the rhomboid track run, wheels inside it, a sponson gun.
             let run = CGMutablePath()

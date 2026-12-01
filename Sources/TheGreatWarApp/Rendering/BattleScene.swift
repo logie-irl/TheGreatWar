@@ -589,6 +589,9 @@ final class BattleScene: SKScene {
                 sfx(.whistle, at: b, volume: 0.5, delay: 0.1 / k)
                 sfx(.explosion, at: b, volume: 0.75, delay: 0.75 / k)
             }
+        case .fieldArtillery:
+            sfx(.distantBoom, at: a)
+            if speed > 0 { sfx(.explosion, at: b, volume: 0.85, delay: 0.35 / k) }
         case .tank:
             sfx(.machineGun, at: a)
             sfx(.distantBoom, at: a, volume: 0.7, delay: 0.05 / k)
@@ -640,7 +643,7 @@ final class BattleScene: SKScene {
                 switch n.kind {
                 case .tank: found.append((1, n, .tankFire))
                 case .machineGun: found.append((1, n, .mgAfter))
-                case .mortar: found.append((1, n, .mortarAfter))
+                case .mortar, .fieldArtillery: found.append((1, n, .mortarAfter))
                 case .infantry: found.append((1, n, .fire))
                 }
             case .unitHit(let id, _, let remaining):

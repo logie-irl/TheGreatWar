@@ -18,6 +18,7 @@ public struct TerrainRules: Sendable, Equatable {
 public enum Terrain: String, Codable, CaseIterable, Sendable {
     case open, trench, communicationTrench, wire, crater, woods, hills, building, ruins, bunker, road
     case mineCrater, sunkenLane, fortifiedBuilding
+    case waterway, river, bridge, footbridge      // Tanks Expansion: fordable water, impassable water, crossings
 
     public var displayName: String {
         switch self {
@@ -35,6 +36,10 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
         case .mineCrater: return "Mine crater"
         case .sunkenLane: return "Sunken lane"
         case .fortifiedBuilding: return "Fortified buildings"
+        case .waterway: return "Waterway (fordable)"
+        case .river: return "Waterway (impassable)"
+        case .bridge: return "Bridge"
+        case .footbridge: return "Footbridge"
         }
     }
 
@@ -62,6 +67,10 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
         // Scenario terrain (rulebook scenario notes).
         case .sunkenLane:          return r(false, 0, 1, 1, 1, 1, false)                // Hawthorn Ridge
         case .fortifiedBuilding:   return r(true, 1, 2, 2, 2, 2, true)                 // La Boisselle, Mametz
+        // Tanks rulebook pp. 18-19. A soldier unit that fords must stop and may not battle from the water.
+        case .waterway:            return r(true, 0, 0, 0, 0, 0, false)
+        case .river:               return r(true, 0, 0, 0, 0, 0, false)
+        case .bridge, .footbridge: return r(false, 0, 0, 0, 0, 0, false)
         }
     }
 
@@ -69,7 +78,20 @@ public enum Terrain: String, Codable, CaseIterable, Sendable {
     public var takesShellCrater: Bool {
         switch self {
         case .ruins, .mineCrater, .crater, .building, .fortifiedBuilding: return false
+        case .waterway, .river, .bridge, .footbridge: return false
         default: return true
+        }
+    }
+}
+
+public extension Terrain {
+    /// Ground this kind of unit can never enter. Nobody crosses impassable water; tanks and field
+    /// guns cannot ford and are too heavy for a footbridge.
+    func isImpassable(for kind: UnitKind) -> Bool {
+        switch self {
+        case .river: return true
+        case .waterway, .footbridge: return kind == .tank || kind == .fieldArtillery
+        default: return false
         }
     }
 }

@@ -37,7 +37,7 @@ enum TankArt {
 
         let body = SKNode()
         switch state.model {
-        case .markIVMale, .markIVFemale:
+        case .markIVMale, .markIVFemale, .markIMale, .markIFemale:
             // Rhomboid: the tracks run right round the hull, with a sponson on each side.
             for x in [-13.0, 7.0] as [CGFloat] {
                 body.addChild(box(CGRect(x: x, y: -20, width: 6, height: 40), track, corner: 2.5))
@@ -49,7 +49,7 @@ enum TankArt {
             body.addChild(box(CGRect(x: -8, y: -17, width: 16, height: 34), c.hull, corner: 2))
             body.addChild(box(CGRect(x: -6, y: 2, width: 12, height: 9), c.light, corner: 1.2, line: 0.6))       // cab roof
             body.addChild(box(CGRect(x: -2.2, y: -12, width: 4.4, height: 9), c.dark, corner: 0.8, line: 0.5))   // engine louvres
-            let male = state.model == .markIVMale
+            let male = state.model.spec.male
             for dir in [-1.0, 1.0] as [CGFloat] {
                 body.addChild(box(CGRect(x: dir > 0 ? 12 : -18, y: -3, width: 6, height: male ? 12 : 9), c.hull, corner: 1.5))
                 let mount = CGPoint(x: dir * 15, y: male ? 6 : 3.5)
@@ -67,6 +67,29 @@ enum TankArt {
                 }
             } else {
                 body.addChild(cross(at: CGPoint(x: 0, y: 14), size: 5))
+            }
+        case .whippet:
+            // Low twin tracks with the engine forward and a fixed cab at the back, bristling with machine guns.
+            for x in [-12.0, 7.0] as [CGFloat] {
+                body.addChild(box(CGRect(x: x, y: -18, width: 5, height: 36), track, corner: 2.2))
+                for i in 0..<8 {
+                    body.addChild(SoldierArt.stroke(CGPoint(x: x + 0.7, y: -16 + CGFloat(i) * 4.5), CGPoint(x: x + 4.3, y: -16 + CGFloat(i) * 4.5),
+                                                    SKColor(white: 0.36, alpha: 0.8), width: 0.7))
+                }
+            }
+            body.addChild(box(CGRect(x: -7, y: -4, width: 14, height: 20), c.hull, corner: 1.5))             // engine deck
+            body.addChild(box(CGRect(x: -2, y: 2, width: 4, height: 11), c.dark, corner: 0.8, line: 0.5))    // louvres
+            body.addChild(box(CGRect(x: -8, y: -16, width: 16, height: 13), c.light, corner: 1.5, line: 0.7))  // cab
+            for (from, to) in [(CGPoint(x: -8, y: -9), CGPoint(x: -13.5, y: -8)), (CGPoint(x: 8, y: -9), CGPoint(x: 13.5, y: -8)),
+                               (CGPoint(x: 0, y: -3), CGPoint(x: 0, y: 1.5)), (CGPoint(x: 0, y: -16), CGPoint(x: 0, y: -20))] {
+                body.addChild(SoldierArt.stroke(from, to, SoldierArt.steel, width: 1.1))
+            }
+            if side == .british {
+                for (i, colour) in [SKColor.white, SKColor(red: 0.72, green: 0.12, blue: 0.10, alpha: 1), SKColor.white].enumerated() {
+                    body.addChild(box(CGRect(x: -6 + CGFloat(i) * 4, y: 12, width: 4, height: 3.2), colour, corner: 0, line: 0.3))
+                }
+            } else {
+                body.addChild(cross(at: CGPoint(x: 0, y: 9), size: 4.5))
             }
         case .a7v:
             // A tall armoured box on a hidden running gear, cannon in the nose, machine guns all round.

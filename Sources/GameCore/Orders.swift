@@ -156,6 +156,12 @@ extension GameEngine {
     /// Record an order (for a unit, at its current hex). Direct From HQ charges its HQ here.
     static func order(_ id: Int, _ s: inout GameState, _ e: inout [GameEvent]) {
         guard !s.ordered.contains(id), let u = s.unit(id) else { return }
+        // A tank the scenario orders every turn does not use up one of the card's orders.
+        if u.tank?.alwaysOrdered == true {
+            s.ordered.insert(id)
+            e.append(.unitOrdered(id: id))
+            return
+        }
         s.orderEntries.append(OrderEntry(id: id, hex: u.position, kind: u.kind))
         s.ordered.insert(id)
         if s.orderPlan.hqPerUnit > 0 {

@@ -702,7 +702,9 @@ struct BattleView: View {
         statRow("Next confirmed hit", u.tankTokens == 0 ? "Destroys it" : "Removes a token")
         statRow("Worth", "\(tank.medalValue) medal\(tank.medalValue == 1 ? "" : "s")")
         if tank.condition == .operational {
-            Text("Moves one hex at a time, up to 2. A bog die is rolled for the second hex and for rough ground; a Deadly bogs it.")
+            Text(tank.model.spec.bogEveryHex
+                 ? "Moves one hex at a time, up to \(tank.model.spec.moveAllowance). A bog die is rolled for every hex, and another for rough ground; a Deadly bogs it."
+                 : "Moves one hex at a time, up to \(tank.model.spec.moveAllowance). A bog die is rolled for each hex after the first and for rough ground; a Deadly bogs it.")
                 .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
         }
         if GameEngine.canRecoverTank(u.id, in: vm.state) {
@@ -716,6 +718,11 @@ struct BattleView: View {
                 Label("Recover: roll \(rolled) \(rolled == 1 ? "die" : "dice"), an HQ face frees it", systemImage: "wrench.and.screwdriver")
                     .frame(maxWidth: .infinity)
             }
+            .disabled(tank.model.spec.recoveryDice + min(recoveryDice, most) == 0)
+        }
+        if tank.immobile == true {
+            Text("Stuck fast for the whole battle: it cannot move or be recovered, but it is ordered every turn and may battle at 1 die fewer.")
+                .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
         }
         if GameEngine.canDitchTank(u.id, in: vm.state) {
             Text("Recovery failed. The tank may battle at 1 die fewer, or be ditched (it then cannot move, battle or recover, and is worth 1 medal).")
