@@ -27,6 +27,8 @@ struct BattleView: View {
     @State private var physicianAmount = 1
     @State private var showInPlay = false
     @State private var showRoll = false
+    /// After the battle: the result panel is put away so the field can be looked over.
+    @State private var surveying = false
     @State private var recoveryDice = 0
     @FocusState private var focusedCombat: String?
     private static let space = "battleScreen"
@@ -144,7 +146,9 @@ struct BattleView: View {
                     }
                     if showInPlay, let c = vm.state.activeCard { inPlayOverlay(c) }
                     if vm.endTurnChoiceOpen { endTurnChoice }
-                    if let w = vm.state.winner { victoryBanner(w) }
+                    if let w = vm.state.winner {
+                        if surveying { surveyBar(w) } else { victoryBanner(w) }
+                    }
                     if showRoll, let w = vm.state.winner {
                         RollOfHonourView(fallen: vm.state.fallen ?? [], winner: w,
                                          nations: [.british: vm.state.nation(of: .british), .german: vm.state.nation(of: .german)],
@@ -154,11 +158,9 @@ struct BattleView: View {
                     }
                 }
                 .onChange(of: vm.state.winner) { _, w in
-                    // Let the victory sink in, then roll the names.
-                    guard w != nil else { showRoll = false; return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                        if vm.state.winner != nil { withAnimation(.easeIn(duration: 1.2)) { showRoll = true } }
-                    }
+                    // The result panel waits for the player: survey the field, read the roll, or leave.
+                    showRoll = false
+                    surveying = false
                 }
                 .clipped()
                 .background(GeometryReader { g in
@@ -1247,14 +1249,43 @@ struct BattleView: View {
             SideEmblem(side: w, height: 40)
             Text("VICTORY").font(Palette.title(44)).foregroundStyle(Palette.accent)
             Text("The \(vm.sideName(w)) carry the field.").font(Palette.body(16)).foregroundStyle(Palette.text)
+            Text("\(vm.state.medalCount(w)) medals to \(vm.state.medalCount(w.opponent)) in \(vm.state.turn) turn\(vm.state.turn == 1 ? "" : "s")")
+                .font(Palette.body(13)).foregroundStyle(Palette.dim)
             HStack(spacing: 12) {
+                Button("Battle Survey") { withAnimation(.easeInOut(duration: 0.3)) { surveying = true } }
+                    .buttonStyle(.bordered)
+                    .help("Put this panel away and look over the battlefield as it stands.")
                 Button("Roll of Honour") { withAnimation(.easeIn(duration: 0.6)) { showRoll = true } }
                     .buttonStyle(.bordered)
-                Button("Return to menu", action: onExit).buttonStyle(.borderedProminent)
+                Button(leaveLabel, action: onExit).buttonStyle(.borderedProminent)
+                    .tint(Color(red: 0.45, green: 0.38, blue: 0.2))
             }
+            .padding(.top, 6)
         }
         .padding(30)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.75)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Where leaving a finished battle takes the player.
+    private var leaveLabel: String { vm.campaign != nil && vm.mode != .replay ? "Campaign Map" : "Main Menu" }
+
+    /// While surveying the field: a slim bar with the result and the same three ways on.
+    private func surveyBar(_ w: Side) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 12) {
+                SideEmblem(side: w, height: 16)
+                Text("\(vm.sideName(w).uppercased()) VICTORY").font(Palette.title(14)).tracking(1.5).foregroundStyle(Palette.accent)
+                Button("Result") { withAnimation(.easeInOut(duration: 0.3)) { surveying = false } }.buttonStyle(.bordered)
+                Button("Roll of Honour") { withAnimation(.easeIn(duration: 0.6)) { showRoll = true } }.buttonStyle(.bordered)
+                Button(leaveLabel, action: onExit).buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            }
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            .background(Capsule().fill(Color.black.opacity(0.8)))
+            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.4), lineWidth: 1))
+            .padding(.bottom, 18)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

@@ -59,6 +59,10 @@ struct RollOfHonourView: View {
                 VStack {
                     Spacer()
                     if finished {
+                      HStack(spacing: 22) {
+                        Button("Back to the battlefield", action: onDone)
+                            .buttonStyle(.plain)
+                            .font(Palette.body(14)).foregroundStyle(Palette.text)
                         // Drawn in the game's own brass and parchment, not the system's blue.
                         Button(action: onExit) {
                             Text("MAIN MENU").font(Palette.title(17)).tracking(3)
@@ -75,13 +79,17 @@ struct RollOfHonourView: View {
                         }
                         .buttonStyle(.plain)
                         .keyboardShortcut(.defaultAction)
+                      }
                         .transition(.opacity)
                         .padding(.bottom, 36)
                     } else {
-                        Button("Skip to the end") { skip(height: geo.size.height) }
-                            .buttonStyle(.plain)
-                            .font(Palette.body(12)).foregroundStyle(Palette.dim)
-                            .padding(.bottom, 18)
+                        HStack(spacing: 22) {
+                            Button("Back to the battlefield", action: onDone)
+                            Button("Skip to the end") { skip(height: geo.size.height) }
+                        }
+                        .buttonStyle(.plain)
+                        .font(Palette.body(12)).foregroundStyle(Palette.dim)
+                        .padding(.bottom, 18)
                     }
                 }
             }
