@@ -25,10 +25,6 @@ struct MainMenuView: View {
                     menuButton("Choose a Battle") { UserDefaults.standard.set(false, forKey: "select.mode"); onChooseBattle() }
                     menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
                     menuButton("Skirmish") { onSkirmish() }
-                    HStack(spacing: 10) {
-                        Text("COMPUTER OPPONENT").font(Palette.title(13)).foregroundStyle(Palette.dim).frame(minWidth: 320, alignment: .leading)
-                        DifficultyMenu().frame(width: 220)
-                    }
                     menuButton("Historical Campaign") { onCampaign() }
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }
