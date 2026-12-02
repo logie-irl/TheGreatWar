@@ -181,43 +181,81 @@ struct ScenarioSelectView: View {
         }
     }
 
+    /// The choices and To Battle. On one line when the window is wide enough; otherwise on two, so
+    /// nothing is ever pushed off the edge.
     private func controls(_ s: ScenarioDefinition) -> some View {
-        HStack(spacing: 14) {
-            Picker("Players", selection: $hotseat) {
-                Text("Against the computer").tag(false)
-                Text("Two players").tag(true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                playersChoice
+                commandChoice(s)
+                battleOptions(s)
+                Spacer(minLength: 8)
+                toBattle(s)
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 270)
-            if !hotseat {
-                Text("Command").font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
-                Picker("Command", selection: $playGerman) {
-                    Text(sideName(s, .british)).tag(false)
-                    Text("German").tag(true)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    playersChoice
+                    commandChoice(s)
+                    Spacer(minLength: 0)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
-                DifficultyMenu().frame(width: 200)
+                HStack(spacing: 14) {
+                    battleOptions(s)
+                    Spacer(minLength: 8)
+                    toBattle(s)
+                }
             }
-            HouseCardsToggle()
-            if Palette.historicalYear(of: s) == nil {
-                YearMenu(year: $groundYear).frame(minWidth: 150, maxWidth: 200)
-                .help("This battle has no historical date: choose how worn the ground is.")
-            } else {
-                Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
-                    .font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1)
+            // Narrower still: one thing to a line.
+            VStack(alignment: .leading, spacing: 10) {
+                playersChoice
+                HStack(spacing: 14) { commandChoice(s) }
+                HStack(spacing: 14) { battleOptions(s) }
+                toBattle(s)
             }
-            Spacer(minLength: 8)
-            Button {
-                onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: s,
-                                      humanSide: playGerman && !hotseat ? .german : .british))
-            } label: {
-                Text("TO BATTLE").font(Palette.title(16)).lineLimit(1).fixedSize()
-                    .padding(.horizontal, 18).padding(.vertical, 6)
-            }
-            .fixedSize()
-            .layoutPriority(2)
-            .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
-            .keyboardShortcut(.return, modifiers: [])
         }
+    }
+
+    private var playersChoice: some View {
+        Picker("Players", selection: $hotseat) {
+            Text("Against the computer").tag(false)
+            Text("Two players").tag(true)
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 270)
+    }
+
+    @ViewBuilder private func commandChoice(_ s: ScenarioDefinition) -> some View {
+        if !hotseat {
+            Text("Command").font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
+            Picker("Command", selection: $playGerman) {
+                Text(sideName(s, .british)).tag(false)
+                Text("German").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+            DifficultyMenu().frame(width: 200)
+        }
+    }
+
+    @ViewBuilder private func battleOptions(_ s: ScenarioDefinition) -> some View {
+        HouseCardsToggle()
+        if Palette.historicalYear(of: s) == nil {
+            YearMenu(year: $groundYear).frame(width: 190)
+                .help("This battle has no historical date: choose how worn the ground is.")
+        } else {
+            Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
+                .font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
+        }
+    }
+
+    private func toBattle(_ s: ScenarioDefinition) -> some View {
+        Button {
+            onStart(GameViewModel(mode: hotseat ? .hotseat : .vsAI, scenario: s,
+                                  humanSide: playGerman && !hotseat ? .german : .british))
+        } label: {
+            Text("TO BATTLE").font(Palette.title(16)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 18).padding(.vertical, 6)
+        }
+        .fixedSize()
+        .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+        .keyboardShortcut(.return, modifiers: [])
     }
 }
 
