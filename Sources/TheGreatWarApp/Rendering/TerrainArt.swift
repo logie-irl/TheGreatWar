@@ -222,6 +222,7 @@ enum TerrainArt {
                 deck.fillColor = terrain == .bridge ? SKColor(red: 0.52, green: 0.48, blue: 0.40, alpha: 1)
                                                     : SKColor(red: 0.45, green: 0.33, blue: 0.20, alpha: 1)
                 deck.strokeColor = SKColor(white: 0.08, alpha: 0.8)
+                deck.name = "span"
                 tile.addChild(deck)
                 var y = -size * 0.85
                 while y < size * 0.85 {
@@ -229,6 +230,7 @@ enum TerrainArt {
                     plank.position = CGPoint(x: 0, y: y)
                     plank.fillColor = SKColor(white: 0, alpha: 0.25)
                     plank.strokeColor = .clear
+                    plank.name = "span"
                     tile.addChild(plank)
                     y += 6
                 }

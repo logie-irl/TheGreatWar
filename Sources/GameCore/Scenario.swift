@@ -99,6 +99,8 @@ public struct ScenarioDefinition: Codable, Sendable {
         ["british": nation(of: .british), "german": nation(of: .german)]
     }
     public var specialRules: [String]? = nil
+    /// Roads and bridges turned from the default direction (up the board). Appearance only.
+    public var turns: [HexTurn]? = nil
     public var labels: [MapLabel]? = nil         // place names printed on the map
 
     public static let legend: [Character: Terrain] = [
@@ -125,6 +127,9 @@ public struct ScenarioDefinition: Codable, Sendable {
         var map = BattleMap(width: width, height: height, cells: cells,
                             wire: Set(wire ?? []), craters: Set(craters ?? []))
         if let f = fortified, !f.isEmpty { map.fortified = Set(f) }
+        if let t = turns, !t.isEmpty {
+            map.rotations = Dictionary(t.map { (HexCoord($0.col, $0.row), (($0.steps % 6) + 6) % 6) }, uniquingKeysWith: { _, last in last })
+        }
         // Legacy "w"/"o" tiles become tokens on countryside.
         for c in map.allCoords {
             switch map.terrain(at: c) {
@@ -147,6 +152,14 @@ public struct ScenarioDefinition: Codable, Sendable {
             return o
         }
     }
+}
+
+/// A road or bridge turned from running up the board: `steps` of 30 degrees clockwise, 0 to 5.
+public struct HexTurn: Codable, Sendable, Equatable {
+    public var col: Int
+    public var row: Int
+    public var steps: Int
+    public init(col: Int, row: Int, steps: Int) { self.col = col; self.row = row; self.steps = steps }
 }
 
 /// A place name drawn on the map (e.g. "La Boisselle").
@@ -224,6 +237,25 @@ public extension ScenarioDefinition {
         while chars.count < width { chars.append(".") }
         chars[c.col] = code
         rows[c.row] = String(chars)
+        // A direction belongs to the road or bridge that was here; other ground has none.
+        if !canTurn(at: c), let all = turns {
+            let kept = all.filter { !($0.col == c.col && $0.row == c.row) }
+            turns = kept.isEmpty ? nil : kept
+        }
+    }
+
+    /// Whether the ground at a hex has a direction that can be turned (a road or a bridge).
+    func canTurn(at c: HexCoord) -> Bool { "=+x".contains(terrainCode(at: c)) }
+
+    func rotation(at c: HexCoord) -> Int { turns?.last(where: { $0.col == c.col && $0.row == c.row })?.steps ?? 0 }
+
+    /// Turn the road or bridge at a hex a further 30 degrees clockwise.
+    mutating func turn(at c: HexCoord) {
+        guard canTurn(at: c) else { return }
+        let next = (rotation(at: c) + 1) % 6
+        var all = (turns ?? []).filter { !($0.col == c.col && $0.row == c.row) }
+        if next != 0 { all.append(HexTurn(col: c.col, row: c.row, steps: next)) }
+        turns = all.isEmpty ? nil : all
     }
 
     /// Problems that would stop the scenario being played, in plain words. Empty when it is ready.

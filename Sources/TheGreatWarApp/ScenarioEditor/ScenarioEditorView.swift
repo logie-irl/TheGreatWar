@@ -43,7 +43,7 @@ struct ScenarioEditorView: View {
     var onBack: () -> Void
 
     enum Tool: Equatable {
-        case terrain(Character), wire, crater, fortified, unit, removeUnit, objective
+        case terrain(Character), turn, wire, crater, fortified, unit, removeUnit, objective
     }
 
     @State private var draft: ScenarioDefinition = EditorStore.loadDraft() ?? .blank(name: "My Scenario")
@@ -145,6 +145,11 @@ struct ScenarioEditorView: View {
                         }
                     }
                 }
+            }
+            group("DIRECTION") {
+                toolRow(.turn, "Turn a road or bridge") { Image(systemName: "arrow.clockwise").frame(width: 18) }
+                Text("Each click turns it 30°. Clicking a road or bridge again with its own ground tool does the same.")
+                    .font(Palette.body(11)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             }
             group("ON THE GROUND") {
                 toolRow(.wire, "Wire") { Image(systemName: "scribble").frame(width: 18) }
@@ -249,7 +254,11 @@ struct ScenarioEditorView: View {
         lastHex = c
         switch tool {
         case .terrain(let code):
-            draft.setTerrainCode(code, at: c)
+            // Clicking a road or bridge with its own tool turns it; dragging lays more of it.
+            if first, draft.terrainCode(at: c) == code, draft.canTurn(at: c) { draft.turn(at: c) }
+            else { draft.setTerrainCode(code, at: c) }
+        case .turn:
+            if draft.canTurn(at: c) { draft.turn(at: c) } else if first { message = "Only roads and bridges can be turned." }
         case .wire:
             if first { strokeAdds = !(draft.wire ?? []).contains(c) }
             draft.wire = toggled(draft.wire, c, add: strokeAdds)

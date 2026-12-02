@@ -341,6 +341,100 @@ struct ScenarioMapPreview: View {
         }
     }
 
+    /// A small picture of what stands on a hex, so each kind of ground can be told apart at a glance.
+    /// `turn` is the direction of a road or bridge, in steps of 30 degrees clockwise from up the board.
+    static func drawFeature(_ t: Terrain, at p: CGPoint, radius r: CGFloat, turn: Int, in ctx: inout GraphicsContext) {
+        func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+            CGRect(x: p.x + x * r, y: p.y + y * r, width: w * r, height: h * r)
+        }
+        func circle(_ x: CGFloat, _ y: CGFloat, _ d: CGFloat) -> Path { Path(ellipseIn: rect(x - d / 2, y - d / 2, d, d)) }
+        /// A band through the centre, turned to the hex's direction.
+        func band(width: CGFloat, _ colour: Color, planks: Bool = false) {
+            var g = ctx
+            g.translateBy(x: p.x, y: p.y)
+            g.rotate(by: .degrees(Double(turn) * 30))
+            g.fill(Path(CGRect(x: -width * r / 2, y: -r * 0.95, width: width * r, height: r * 1.9)), with: .color(colour))
+            if planks {
+                var y = -r * 0.8
+                while y < r * 0.85 {
+                    g.fill(Path(CGRect(x: -width * r / 2, y: y, width: width * r, height: max(0.6, r * 0.04))), with: .color(.black.opacity(0.35)))
+                    y += r * 0.22
+                }
+            }
+        }
+        func ripple(_ y: CGFloat, _ colour: Color) {
+            var w = Path()
+            w.move(to: CGPoint(x: p.x - r * 0.5, y: p.y + y * r))
+            w.addQuadCurve(to: CGPoint(x: p.x, y: p.y + y * r), control: CGPoint(x: p.x - r * 0.25, y: p.y + (y - 0.14) * r))
+            w.addQuadCurve(to: CGPoint(x: p.x + r * 0.5, y: p.y + y * r), control: CGPoint(x: p.x + r * 0.25, y: p.y + (y + 0.14) * r))
+            ctx.stroke(w, with: .color(colour), lineWidth: max(1, r * 0.06))
+        }
+        let ink = Color.black.opacity(0.75)
+        let stone = Color(red: 0.70, green: 0.67, blue: 0.60), roof = Color(red: 0.50, green: 0.24, blue: 0.18)
+        let water = Color(red: 0.62, green: 0.80, blue: 0.90).opacity(0.75)
+        switch t {
+        case .woods:
+            for (x, y, d) in [(-0.30, 0.12, 0.46), (0.26, 0.16, 0.42), (0.0, -0.24, 0.50)] as [(CGFloat, CGFloat, CGFloat)] {
+                ctx.fill(circle(x, y, d), with: .color(Color(red: 0.13, green: 0.30, blue: 0.14)))
+                ctx.stroke(circle(x, y, d), with: .color(ink), lineWidth: 0.6)
+            }
+        case .hills:
+            for (inset, shade) in [(0.0, 0.16), (0.2, 0.26)] as [(CGFloat, Double)] {
+                ctx.fill(Path(ellipseIn: rect(-0.6 + inset, -0.38 + inset * 0.7, 1.2 - inset * 2, 0.76 - inset * 1.4)), with: .color(.white.opacity(shade)))
+            }
+            ctx.stroke(Path(ellipseIn: rect(-0.6, -0.38, 1.2, 0.76)), with: .color(ink.opacity(0.6)), lineWidth: 0.8)
+        case .building, .fortifiedBuilding:
+            ctx.fill(Path(rect(-0.42, -0.30, 0.84, 0.60)), with: .color(roof))
+            ctx.stroke(Path(rect(-0.42, -0.30, 0.84, 0.60)), with: .color(ink), lineWidth: t == .fortifiedBuilding ? 2.2 : 0.8)
+            ctx.fill(Path(rect(-0.42, -0.03, 0.84, 0.06)), with: .color(.black.opacity(0.35)))
+        case .ruins:
+            for (x, y, w, h) in [(-0.42, -0.30, 0.34, 0.26), (0.10, -0.26, 0.30, 0.18), (-0.30, 0.08, 0.22, 0.22), (0.12, 0.10, 0.28, 0.16)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                ctx.fill(Path(rect(x, y, w, h)), with: .color(stone.opacity(0.85)))
+                ctx.stroke(Path(rect(x, y, w, h)), with: .color(ink), lineWidth: 0.6)
+            }
+        case .bunker:
+            let body = Path(roundedRect: rect(-0.46, -0.28, 0.92, 0.56), cornerRadius: r * 0.12)
+            ctx.fill(body, with: .color(Color(red: 0.62, green: 0.62, blue: 0.58)))
+            ctx.stroke(body, with: .color(ink), lineWidth: 1)
+            ctx.fill(Path(rect(-0.30, -0.05, 0.60, 0.10)), with: .color(.black.opacity(0.8)))
+        case .church:
+            ctx.fill(Path(rect(-0.50, -0.14, 1.0, 0.28)), with: .color(stone))
+            ctx.fill(Path(rect(-0.12, -0.42, 0.26, 0.84)), with: .color(stone))
+            ctx.stroke(Path(rect(-0.50, -0.14, 1.0, 0.28)), with: .color(ink), lineWidth: 0.6)
+            ctx.stroke(Path(rect(-0.12, -0.42, 0.26, 0.84)), with: .color(ink), lineWidth: 0.6)
+        case .road:
+            band(width: 0.34, Color(red: 0.78, green: 0.72, blue: 0.55))
+        case .sunkenLane:
+            ctx.fill(Path(rect(-0.8, -0.16, 1.6, 0.32)), with: .color(Color(red: 0.30, green: 0.24, blue: 0.16)))
+            ctx.fill(Path(rect(-0.8, -0.20, 1.6, 0.05)), with: .color(ink))
+            ctx.fill(Path(rect(-0.8, 0.15, 1.6, 0.05)), with: .color(ink))
+        case .mineCrater:
+            ctx.fill(Path(ellipseIn: rect(-0.62, -0.46, 1.24, 0.92)), with: .color(Color(red: 0.42, green: 0.34, blue: 0.24)))
+            ctx.fill(Path(ellipseIn: rect(-0.44, -0.30, 0.88, 0.60)), with: .color(Color(red: 0.16, green: 0.12, blue: 0.08)))
+        case .waterway:
+            ripple(-0.2, water); ripple(0.2, water)
+            for (x, y) in [(-0.3, 0.0), (0.1, -0.38), (0.34, 0.04), (-0.05, 0.4)] as [(CGFloat, CGFloat)] {
+                ctx.fill(circle(x, y, 0.12), with: .color(stone.opacity(0.8)))
+            }
+        case .river:
+            ripple(-0.32, water); ripple(0.0, water); ripple(0.32, water)
+        case .stream:
+            var w = Path()
+            w.move(to: CGPoint(x: p.x - r * 0.85, y: p.y))
+            w.addCurve(to: CGPoint(x: p.x + r * 0.85, y: p.y), control1: CGPoint(x: p.x - r * 0.3, y: p.y - r * 0.4),
+                       control2: CGPoint(x: p.x + r * 0.3, y: p.y + r * 0.4))
+            ctx.stroke(w, with: .color(Color(red: 0.35, green: 0.55, blue: 0.68)), lineWidth: max(2, r * 0.2))
+        case .bridge:
+            ripple(-0.3, water); ripple(0.3, water)
+            band(width: 0.52, Color(red: 0.66, green: 0.61, blue: 0.50), planks: true)
+        case .footbridge:
+            ripple(-0.3, water); ripple(0.3, water)
+            band(width: 0.22, Color(red: 0.55, green: 0.40, blue: 0.24), planks: true)
+        default:
+            break
+        }
+    }
+
     private var drawing: some View {
         Canvas { ctx, size in
             let map = scenario.makeMap()
@@ -366,6 +460,11 @@ struct ScenarioMapPreview: View {
                 if t == .trench || t == .communicationTrench {
                     ctx.fill(Path(ellipseIn: CGRect(x: p.x - r * 0.55, y: p.y - r * 0.15, width: r * 1.1, height: r * 0.3)),
                              with: .color(Color(red: 0.18, green: 0.13, blue: 0.08)))
+                }
+                Self.drawFeature(t, at: p, radius: r, turn: map.rotation(at: c), in: &ctx)
+                if map.isFortified(c) {
+                    ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r * 0.62, y: p.y - r * 0.62, width: r * 1.24, height: r * 1.24)),
+                               with: .color(Color(red: 0.85, green: 0.80, blue: 0.62).opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 }
                 if map.hasWire(c) {
                     var z = Path()

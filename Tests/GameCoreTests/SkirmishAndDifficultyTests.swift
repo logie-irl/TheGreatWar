@@ -215,3 +215,25 @@ final class ScenarioEditingTests: XCTestCase {
         }
     }
 }
+
+final class RoadDirectionTests: XCTestCase {
+    func testRoadsAndBridgesTurnInSixSteps() {
+        var sc = ScenarioDefinition.blank(name: "Roads")
+        let c = HexCoord(4, 5)
+        sc.turn(at: c)
+        XCTAssertEqual(sc.rotation(at: c), 0, "open ground has no direction")
+        sc.setTerrainCode("=", at: c)
+        for expected in [1, 2, 3, 4, 5, 0] {
+            sc.turn(at: c)
+            XCTAssertEqual(sc.rotation(at: c), expected)
+        }
+        XCTAssertNil(sc.turns, "back to the default leaves nothing stored")
+        sc.turn(at: c)
+        sc.turn(at: c)
+        XCTAssertEqual(sc.makeMap().rotation(at: c), 2)
+        let copy = try? JSONDecoder().decode(BattleMap.self, from: JSONEncoder().encode(sc.makeMap()))
+        XCTAssertEqual(copy?.rotation(at: c), 2, "the direction survives a saved game")
+        sc.setTerrainCode("f", at: c)
+        XCTAssertEqual(sc.rotation(at: c), 0, "woods painted over the road forget its direction")
+    }
+}

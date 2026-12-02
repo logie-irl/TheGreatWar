@@ -276,6 +276,11 @@ struct BattleView: View {
                 Button("Save & exit to menu") { vm.save(); onExit() }
             } label: { Image(systemName: "gearshape") }
                 .menuIndicator(.hidden).fixedSize()
+            if vm.fromEditor {
+                Button { onExit() } label: { Label("Back to Editor", systemImage: "square.and.pencil") }
+                    .buttonStyle(.borderedProminent).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+                    .help("Stop the playtest and return to the scenario editor.")
+            }
             Button("Toggle sound") { soundOn.toggle() }.keyboardShortcut("m", modifiers: [])
                 .opacity(0).frame(width: 1, height: 1).accessibilityHidden(true)
             Button("Toggle grid") { vm.showGrid.toggle() }.keyboardShortcut("g", modifiers: [])

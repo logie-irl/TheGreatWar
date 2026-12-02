@@ -114,6 +114,11 @@ public struct BattleMap: Codable, Sendable {
     public var craters: Set<HexCoord> = []
     /// Fortified position tokens (optional so older saves load). Their protection adds to the hex's own.
     public var fortified: Set<HexCoord>? = nil
+    /// How far a road or bridge is turned from running up the board, in steps of 30 degrees clockwise
+    /// (0 to 5). Appearance only; optional so older saves load.
+    public var rotations: [HexCoord: Int]? = nil
+
+    public func rotation(at c: HexCoord) -> Int { rotations?[c] ?? 0 }
 
     public func isFortified(_ c: HexCoord) -> Bool { fortified?.contains(c) ?? false }
 

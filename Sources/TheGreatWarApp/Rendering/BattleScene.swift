@@ -160,6 +160,17 @@ final class BattleScene: SKScene {
             tile.strokeColor = .clear
             terrainLayer.addChild(tile)
             TerrainArt.decorate(tile, terrain: t, rng: &rng, size: Self.hexSize)
+            // A road, or the deck of a bridge, turned from its usual run up the board.
+            let turn = map.rotation(at: c)
+            if turn != 0, t == .road || t == .bridge || t == .footbridge {
+                let holder = SKNode()
+                holder.zRotation = -CGFloat(turn) * .pi / 6
+                for child in tile.children where t == .road || child.name == "span" {
+                    child.removeFromParent()
+                    holder.addChild(child)
+                }
+                tile.addChild(holder)
+            }
 
             let g = SKShapeNode(path: Self.hexPath(radius: Self.hexSize))
             g.position = p
