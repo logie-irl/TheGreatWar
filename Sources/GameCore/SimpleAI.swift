@@ -18,6 +18,7 @@ public enum SimpleAI {
         public var reacts = true     // answers the opponent's plays with combat cards
         public var crossFires = true
         public var cardNoise = 0     // chance in 100 of playing a command card other than the best
+        public var fortifies = true  // Engineers dig in when they have nothing better to do
         public init() {}
     }
 
@@ -90,6 +91,14 @@ public enum SimpleAI {
                 // A unit already hurt is nearer to giving up its medal.
                 let hurt = s.unit(target).map { Double(max(0, $0.fullStrength - $0.strength)) / Double(max(1, $0.fullStrength)) } ?? 0
                 consider(fireHere + w.focus * hurt, .attack(unitID: u.id, targetID: target))
+            }
+            // An Engineer with nothing worth shooting at fortifies the hex it stands on, when the
+            // enemy can reach it and the tokens can be spared.
+            if w.fortifies, u.specialist == .engineer, fireHere <= w.minAttack, baseExposure > 0.35,
+               s.hqCount(me) >= GameEngine.fortifyCost + payPerOrder + 3,
+               GameEngine.fortifyHexes(for: u.id, in: s).contains(u.position) {
+                let held = objectiveValue(of: u, at: u.position, in: s)
+                consider(0.25 + 0.4 * baseExposure + 0.5 * w.objective * held, .fortify(unitID: u.id, hex: u.position))
             }
             // A tank moves a hex at a time, so it may still have a step left after its first.
             guard s.moved[u.id] == nil || (u.kind == .tank && !s.battleStarted), !s.attacked.contains(u.id) else { continue }
@@ -546,13 +555,29 @@ public enum SimpleAI {
         p.expectedHits + p.retreatChance * 0.3 + p.eliminationChance * 2.0
     }
 
+    /// The same, knowing the target: a tank gives up two medals where a soldier unit gives one.
+    static func attackValue(_ p: AttackPreview, in s: GameState) -> Double {
+        let tank = s.unit(p.targetID)?.kind == .tank
+        return p.expectedHits + p.retreatChance * 0.3 + p.eliminationChance * (tank ? 4.0 : 2.0)
+    }
+
+    /// Dice a unit rolls at a range, from its own figures: each tank model has its own.
+    static func dice(of e: BattleUnit, atRange r: Int) -> Int {
+        if let spec = e.tank?.model.spec {
+            if r == 1 { return spec.closeDice }
+            return r - 2 < spec.rangedDice.count ? spec.rangedDice[r - 2] : 0
+        }
+        let table = e.kind.def.diceByRange
+        return r >= 1 && r - 1 < table.count ? table[r - 1] : 0
+    }
+
     /// Best attack value for `u` if it stood at `hex` (hypothetical; does not mutate the real state).
     static func bestAttack(for u: BattleUnit, at hex: HexCoord, movedCost: Int?, in s: GameState) -> (Double, Int?) {
         var h = s
         if let i = h.units.firstIndex(where: { $0.id == u.id }) { h.units[i].position = hex }
         if let c = movedCost { h.moved[u.id] = c }
-        let best = GameEngine.attackOptions(for: u.id, in: h).max { attackValue($0) < attackValue($1) }
-        return (best.map(attackValue) ?? 0, best?.targetID)
+        let best = GameEngine.attackOptions(for: u.id, in: h).max { attackValue($0, in: h) < attackValue($1, in: h) }
+        return (best.map { attackValue($0, in: h) } ?? 0, best?.targetID)
     }
 
     /// Expected hits enemies could inflict on `u` at `hex` next turn (assumes they may step 1 closer; ignores LOS).
@@ -560,12 +585,13 @@ public enum SimpleAI {
         let t = s.map.rules(at: hex)
         var total = 0.0
         for e in s.units where e.side != u.side {
-            let def = e.kind.def
             let d = e.position.distance(to: hex)
-            guard d >= 1, d <= def.range + 1 else { continue }
-            let r = max(1, d - 1)
+            // A bogged or ditched tank, or one fixed in place, cannot close the distance.
+            let step = (e.tank.map { $0.condition == .operational } ?? true) ? 1 : 0
+            guard d >= 1, d <= e.reach + step else { continue }
+            let r = max(1, d - step)
             let close = r == 1
-            total += Dice.odds(dice: def.diceByRange[r - 1], close: close,
+            total += Dice.odds(dice: dice(of: e, atRange: r), close: close,
                                ignoreSoldiers: close ? t.ignoreSoldiersClose : t.ignoreSoldiersRanged,
                                ignoreFlags: 0, strength: 99).0
         }

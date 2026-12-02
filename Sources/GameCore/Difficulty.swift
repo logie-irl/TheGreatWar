@@ -28,7 +28,7 @@ public enum AIDifficulty: String, Codable, CaseIterable, Sendable {
         switch self {
         case .recruit:
             w.risk = 0.15; w.push = 0.15; w.minAttack = 0.35; w.minMove = 0.4
-            w.usesCombatCards = false; w.reacts = false; w.crossFires = false; w.cardNoise = 45
+            w.usesCombatCards = false; w.reacts = false; w.crossFires = false; w.cardNoise = 45; w.fortifies = false
             w.objective = 0.5
         case .veteran:
             w.risk = 0.3; w.push = 0.22; w.minAttack = 0.2; w.minMove = 0.25

@@ -104,6 +104,7 @@ final class GameViewModel: ObservableObject {
         difficulty = file.difficulty ?? .commander
         state = GameEngine.newGame(scenario: file.scenario, seed: file.state.seed, cards: CardArt.shared.deck)
         replayCommands = file.state.history
+        replayFinal = file.state
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: false)
     }
@@ -111,6 +112,8 @@ final class GameViewModel: ObservableObject {
     // MARK: Replay
 
     private var replayCommands: [Command] = []
+    /// The position as it was saved, shown if the recording cannot be followed to its end.
+    private var replayFinal: GameState?
     @Published private(set) var replayIndex = 0
     @Published private(set) var replayPlaying = false
     @Published private(set) var replayError: String? = nil
@@ -128,8 +131,15 @@ final class GameViewModel: ObservableObject {
             replayIndex += 1
         } catch {
             // The recording no longer fits the rules (it was made by an older version of the game).
-            replayError = "The replay stops here: this battle was recorded by an earlier version of the game."
             replayPlaying = false
+            if let final = replayFinal {
+                // Show how the battle stood when it was saved, so the viewer still sees the outcome.
+                state = final
+                replayError = "This battle was recorded by an earlier version of the game and cannot be followed past move \(replayIndex). This is the position as it was saved."
+                replayIndex = replayCommands.count
+            } else {
+                replayError = "The replay stops here: this battle was recorded by an earlier version of the game."
+            }
         }
         refresh()
     }

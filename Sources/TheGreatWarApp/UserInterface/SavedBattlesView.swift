@@ -179,6 +179,12 @@ struct SkirmishView: View {
                     .font(Palette.body(13)).foregroundStyle(options.year >= 1916 ? Palette.text : Palette.dim)
                     .disabled(options.year < 1916)
                     .help("From 1916. The Germans bring field guns until their own tanks arrive in 1918.")
+                Toggle("Objectives in the middle ground", isOn: $options.objectives)
+                    .toggleStyle(.switch).tint(Self.brass).font(Palette.body(13)).foregroundStyle(Palette.text)
+                    .help("One to three hexes worth a medal each to whichever side stands on them.")
+                Toggle("Special personnel", isOn: $options.personnel)
+                    .toggleStyle(.switch).tint(Self.brass).font(Palette.body(13)).foregroundStyle(Palette.text)
+                    .help("Each side adds one to three figures of its choice before the battle: Officers, Bombers, Marksmen and the rest.")
             }
             Spacer(minLength: 0)
         }
@@ -278,7 +284,7 @@ struct SkirmishView: View {
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.6)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
-                .id("\(seed)-\(options.year)-\(options.ground.rawValue)-\(options.size.rawValue)-\(options.tanks)-\(options.french)-\(options.canadian)")
+                .id("\(seed)-\(options.year)-\(options.ground.rawValue)-\(options.size.rawValue)-\(options.tanks)-\(options.french)-\(options.canadian)-\(options.objectives)")
                 .accessibilityLabel("Preview of the battlefield")
             HStack(spacing: 12) {
                 Button { seed = UInt64.random(in: 1...999_999) } label: { Label("Different ground", systemImage: "arrow.triangle.2.circlepath") }

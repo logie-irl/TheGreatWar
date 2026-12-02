@@ -78,30 +78,106 @@ final class CanadianCorpsTests: XCTestCase {
 }
 
 final class CampaignProgressTests: XCTestCase {
-    func testAWinMovesTheFrontForwardAndALossMovesItBack() {
-        var c = CampaignProgress(name: "Test", side: .british, length: 3)
+    func testTheMapOpensFromTheStartLineAndFromHeldGround() {
+        // Six sectors: two lanes, three columns. 0 and 1 are the start line, 4 and 5 the objectives.
+        var c = CampaignProgress(name: "Test", side: .british, length: 6)
+        XCTAssertEqual(c.rows, 2)
+        XCTAssertEqual(c.columns, 3)
+        XCTAssertEqual(c.targets, [0, 1])
+        XCTAssertFalse(c.record(sector: 2, won: true, medalsFor: 5, medalsAgainst: 0, seed: 1), "not yet in reach")
         XCTAssertTrue(c.record(sector: 0, won: true, medalsFor: 6, medalsAgainst: 2, seed: 1))
-        XCTAssertEqual(c.front, 1)
-        XCTAssertTrue(c.record(sector: 1, won: false, medalsFor: 3, medalsAgainst: 6, seed: 2))
-        XCTAssertEqual(c.front, 0, "a loss gives up a sector")
-        XCTAssertEqual(c.furthest, 1)
-        XCTAssertFalse(c.isWon)
-        XCTAssertTrue(c.record(sector: 0, won: false, medalsFor: 1, medalsAgainst: 6, seed: 3))
-        XCTAssertEqual(c.front, 0, "the front never falls behind the start line")
-        XCTAssertEqual(c.defeats, 2)
-        XCTAssertEqual(c.medalsFor, 10)
+        XCTAssertEqual(c.targets, [1, 2], "the other start sector, and the one behind the sector taken")
+        XCTAssertFalse(c.record(sector: 0, won: true, medalsFor: 6, medalsAgainst: 2, seed: 2), "already held")
     }
 
-    func testABattleCountsOnceAndOnlyAtTheFront() {
-        var c = CampaignProgress(name: "Test", side: .german, length: 2)
-        XCTAssertFalse(c.record(sector: 1, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9), "not the sector at the front")
-        XCTAssertTrue(c.record(sector: 0, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9))
-        XCTAssertFalse(c.record(sector: 0, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9), "the same battle twice")
-        XCTAssertTrue(c.record(sector: 1, won: true, medalsFor: 5, medalsAgainst: 4, seed: 10))
+    func testALossMovesTheFrontBackButNeverEndsTheCampaign() {
+        var c = CampaignProgress(name: "Test", side: .british, length: 6)
+        XCTAssertTrue(c.record(sector: 0, won: true, medalsFor: 6, medalsAgainst: 2, seed: 1))
+        XCTAssertTrue(c.record(sector: 2, won: false, medalsFor: 3, medalsAgainst: 6, seed: 2))
+        XCTAssertEqual(c.held, [], "the counter-attack retakes the sector the attack came from")
+        XCTAssertEqual(c.results.last?.lost, 0)
+        XCTAssertEqual(c.targets, [0, 1], "back to the start line")
+        XCTAssertTrue(c.record(sector: 1, won: false, medalsFor: 1, medalsAgainst: 6, seed: 3))
+        XCTAssertNil(c.results.last?.lost, "nothing held, nothing to lose")
+        XCTAssertFalse(c.isWon)
+        XCTAssertEqual(c.defeats, 2)
+    }
+
+    func testReachingTheLastColumnWinsAndABattleCountsOnce() {
+        var c = CampaignProgress(name: "Test", side: .german, length: 6)
+        XCTAssertTrue(c.record(sector: 1, won: true, medalsFor: 5, medalsAgainst: 0, seed: 9))
+        XCTAssertTrue(c.record(sector: 3, won: true, medalsFor: 5, medalsAgainst: 1, seed: 10))
+        XCTAssertFalse(c.isWon)
+        XCTAssertTrue(c.record(sector: 5, won: true, medalsFor: 5, medalsAgainst: 4, seed: 11))
         XCTAssertTrue(c.isWon)
         XCTAssertEqual(c.verdict, "A flawless advance")
-        XCTAssertFalse(c.record(sector: 2, won: true, medalsFor: 5, medalsAgainst: 4, seed: 11), "nothing after the end")
+        XCTAssertEqual(c.battlesFought, 3, "half the map was enough")
+        XCTAssertFalse(c.record(sector: 0, won: true, medalsFor: 5, medalsAgainst: 4, seed: 12), "nothing after the end")
         let copy = try? JSONDecoder().decode(CampaignProgress.self, from: JSONEncoder().encode(c))
         XCTAssertEqual(copy, c)
+    }
+
+    func testMomentumAndSupportGiveHQTokens() {
+        var c = CampaignProgress(name: "Test", side: .british, length: 6)
+        XCTAssertEqual(c.hqBonus(for: 0), 0)
+        c.record(sector: 0, won: true, medalsFor: 6, medalsAgainst: 2, seed: 1)
+        XCTAssertEqual(c.hqBonus(for: 2), 2, "coming off a victory")
+        c.record(sector: 1, won: true, medalsFor: 6, medalsAgainst: 2, seed: 2)
+        c.record(sector: 2, won: true, medalsFor: 6, medalsAgainst: 2, seed: 3)
+        XCTAssertEqual(c.hqBonus(for: 3), 3, "momentum, and a second held sector beside it")
+        c.record(sector: 4, won: false, medalsFor: 0, medalsAgainst: 6, seed: 4)
+        XCTAssertEqual(c.results.last?.lost, 2)
+        XCTAssertEqual(c.hqBonus(for: 2), 0, "the run of victories is broken and only one sector supports")
+    }
+
+    func testEveryCampaignSizeHasAWayThrough() {
+        for length in 1...24 {
+            var c = CampaignProgress(name: "Test", side: .british, length: length)
+            var seed: UInt64 = 1
+            while !c.isWon {
+                guard let next = c.targets.last else { return XCTFail("no target at length \(length)") }
+                XCTAssertTrue(c.record(sector: next, won: true, medalsFor: 1, medalsAgainst: 0, seed: seed))
+                seed += 1
+                if seed > 40 { return XCTFail("no end at length \(length)") }
+            }
+        }
+    }
+}
+
+final class SkirmishExtrasTests: XCTestCase {
+    func testSkirmishObjectivesAndPersonnel() {
+        var o = SkirmishOptions()
+        o.size = .large
+        o.personnel = true
+        let sc = Skirmish.make(o, seed: 21)
+        XCTAssertEqual(sc.medalObjectives?.count, 3)
+        XCTAssertEqual(sc.bomberPlacement?.count, 2)
+        XCTAssertEqual(sc.bomberPlacement?.first?.count, 3)
+        var plain = o
+        plain.objectives = false
+        plain.personnel = false
+        let bare = Skirmish.make(plain, seed: 21)
+        XCTAssertNil(bare.medalObjectives)
+        XCTAssertEqual(bare.rows, sc.rows, "the ground is the same with or without objectives")
+        // The computer places its personnel and both sides can play the battle through set-up.
+        var s = GameEngine.newGame(scenario: sc, seed: 5)
+        var steps = 0
+        while s.winner == nil && steps < 600 {
+            guard let cmd = SimpleAI.nextCommand(in: s, difficulty: .commander) else { break }
+            XCTAssertNoThrow(try GameEngine.apply(cmd, to: &s), "\(cmd)")
+            steps += 1
+        }
+        XCTAssertNotEqual(s.phase, .setup)
+    }
+
+    func testTheComputerKnowsEachTanksOwnDice() {
+        let schneider = BattleUnit(id: 1, side: .british, kind: .tank, position: HexCoord(0, 0), strength: 2, bomber: false, fullStrength: 2)
+        var tank = schneider
+        tank.tank = TankState(model: .saintChamond)
+        XCTAssertEqual(SimpleAI.dice(of: tank, atRange: 1), 4)
+        XCTAssertEqual(SimpleAI.dice(of: tank, atRange: 5), 1)
+        XCTAssertEqual(SimpleAI.dice(of: tank, atRange: 6), 0)
+        tank.tank = TankState(model: .whippet)
+        XCTAssertEqual(SimpleAI.dice(of: tank, atRange: 1), 3)
     }
 }

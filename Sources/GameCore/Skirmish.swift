@@ -24,6 +24,8 @@ public struct SkirmishOptions: Codable, Sendable, Equatable {
     public var french = false          // the French hold the lower edge instead of the British
     public var canadian = false        // the Canadian Corps holds it (ignored when `french` is set)
     public var tanks = false
+    public var objectives = true       // ground in the middle worth a medal to whoever stands on it
+    public var personnel = false       // each side adds special personnel of its choice at set-up
     public init() {}
 }
 
@@ -132,7 +134,50 @@ public enum Skirmish {
             sc.shellingSide = .british
         }
         sc.objectives = ["First to \(sc.medalsToWin) Victory Medals wins.", "1 medal for each soldier unit eliminated; a tank is worth 2."]
-        sc.specialRules = ["Both sides roll for the first move."]
+        var special = ["Both sides roll for the first move."]
+
+        // Ground worth holding: one hex in each part of the middle, a feature where there is one.
+        // (Chosen last, so the same seed gives the same ground with or without objectives.)
+        if o.objectives {
+            let bands: [(String, ClosedRange<Int>)] = o.size == .small ? [("Centre", 4...7)]
+                : (o.size == .medium ? [("West", 1...4), ("East", 7...10)] : [("West", 0...3), ("Centre", 4...7), ("East", 8...10)])
+            var chosen: [MedalObjective] = []
+            for (where_, cols) in bands {
+                var features: [(HexCoord, Character)] = [], open: [(HexCoord, Character)] = []
+                for row in 4...6 {
+                    for col in cols where col < length(row) {
+                        let code = grid[row][col]
+                        if "bhfr".contains(code) { features.append((HexCoord(col, row), code)) }
+                        else if code == "." { open.append((HexCoord(col, row), code)) }
+                    }
+                }
+                let pool = features.isEmpty ? open : features
+                guard !pool.isEmpty else { continue }
+                let (hex, code) = pool[pick(pool.count)]
+                let noun: String
+                switch code {
+                case "b": noun = "Farm"
+                case "h": noun = "Knoll"
+                case "f": noun = "Copse"
+                case "r": noun = "Ruins"
+                default: noun = "Crossroads"
+                }
+                chosen.append(MedalObjective(name: "\(where_) \(noun)", hexes: [hex]))
+            }
+            if !chosen.isEmpty {
+                sc.medalObjectives = chosen
+                sc.objectives.append("1 medal for each of \(chosen.map(\.name).joined(separator: ", ")) while one of your units stands on it.")
+            }
+        }
+        // Special personnel: each side picks its own at set-up, from what its army has.
+        if o.personnel {
+            let count = o.size == .small ? 1 : (o.size == .medium ? 2 : 3)
+            sc.bomberPlacement = Side.allCases.map { side in
+                BomberPlacement(side: side, count: count, allowed: Specialist.available(to: sc.nation(of: side)))
+            }
+            special.append("Each side adds \(count) special personnel of its choice before the battle.")
+        }
+        sc.specialRules = special
         return sc
     }
 }

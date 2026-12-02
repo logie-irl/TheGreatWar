@@ -10,6 +10,20 @@ struct Campaign: Identifiable {
 
     func nation(of side: Side) -> Nation { sectors.first?.nation(of: side) ?? Nation.standard(for: side) }
 
+    /// The battle for a sector as it will be fought: the scenario, with any HQ tokens the campaign
+    /// has earned the attacker added to its starting assets.
+    func battle(for sector: Int, progress: CampaignProgress, carryOver: Bool) -> ScenarioDefinition {
+        var sc = sectors[sector]
+        let bonus = carryOver ? progress.hqBonus(for: sector) : 0
+        guard bonus > 0 else { return sc }
+        var assets = sc.assets(progress.side)
+        assets.hq = min(GameEngine.hqPool, assets.hq + bonus)
+        if progress.side == .british { sc.british = assets } else { sc.german = assets }
+        let who = sc.nation(of: progress.side).adjective
+        sc.specialRules = (sc.specialRules ?? []) + ["Campaign: the \(who) side starts with \(bonus) extra HQ token\(bonus == 1 ? "" : "s"), earned on the campaign map."]
+        return sc
+    }
+
     /// A short name for a sector on the map: the place in brackets if the title has one, otherwise
     /// the title up to its date.
     static func shortName(_ scenario: ScenarioDefinition) -> String {
@@ -71,7 +85,7 @@ enum CampaignCatalogue {
 
 /// Campaign progress, kept beside the saved battles.
 enum CampaignStore {
-    private static var url: URL { SaveStore.base.appendingPathComponent("campaigns.json") }
+    private static var url: URL { SaveStore.base.appendingPathComponent("campaigns-v2.json") }
 
     static func all() -> [String: CampaignProgress] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
