@@ -140,7 +140,12 @@ public struct ScenarioDefinition: Codable, Sendable {
     public var allMedalObjectives: [MedalObjective] {
         (objectiveHexes ?? []).map {
             MedalObjective(name: $0.name, hexes: [$0.coord], side: $0.side, kind: $0.permanent ? .permanent : .temporary)
-        } + (medalObjectives ?? [])
+        } + (medalObjectives ?? []).map { objective in
+            // Leave out any hex that is not on the board (the half-hex ending each offset row).
+            var o = objective
+            o.hexes = o.hexes.filter { $0.row >= 0 && $0.row < height && $0.col >= 0 && $0.col < (($0.row & 1) == 1 ? width - 1 : width) }
+            return o
+        }
     }
 }
 

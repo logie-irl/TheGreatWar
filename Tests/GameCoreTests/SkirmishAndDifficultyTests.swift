@@ -182,3 +182,11 @@ final class SkirmishExtrasTests: XCTestCase {
         XCTAssertEqual(SimpleAI.dice(of: tank, atRange: 1), 3)
     }
 }
+
+final class ObjectiveBoundsTests: XCTestCase {
+    func testObjectiveHexesOffTheBoardAreLeftOut() {
+        var sc = Skirmish.make(SkirmishOptions(), seed: 3)
+        sc.medalObjectives = [MedalObjective(name: "Rear area", hexes: [HexCoord(10, 7), HexCoord(11, 7), HexCoord(11, 8), HexCoord(12, 8)])]
+        XCTAssertEqual(sc.allMedalObjectives.last?.hexes, [HexCoord(10, 7), HexCoord(11, 8)], "an offset row has one hex fewer")
+    }
+}
