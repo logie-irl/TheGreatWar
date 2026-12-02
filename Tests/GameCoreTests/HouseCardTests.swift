@@ -26,8 +26,8 @@ final class HouseCardTests: XCTestCase {
         var rows = Array(repeating: String(repeating: ".", count: 12), count: 11)
         rows[5] = String(repeating: "f", count: 12)
         var s = GameEngine.newGame(scenario: miniScenario([UnitPlacement(side: .british, kind: .infantry, col: 5, row: 10),
-                                                           UnitPlacement(side: .german, kind: .infantry, col: 5, row: 0)], rows: rows),
-                                   seed: 3, cards: allSectorsCard, combatCards: [])
+                                                           UnitPlacement(side: .german, kind: .infantry, col: 5, row: 2)], rows: rows),
+                                   seed: 3, cards: allSectorsCard, combatCards: [])   // off its baseline: a Flag is a retreat, not a loss
         s.combatHands[.british] = [strafing()]
         s.hq[.british] = 2
         try GameEngine.apply(.playCard(s.hand(.british)[0].id), to: &s)
