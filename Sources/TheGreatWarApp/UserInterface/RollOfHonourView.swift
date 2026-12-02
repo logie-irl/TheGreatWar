@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import GameCore
 
 /// After the battle: the names of every unit wiped out, both sides, rolling slowly up the screen
@@ -15,6 +16,10 @@ struct RollOfHonourView: View {
 
     @State private var started = Date()
     @State private var finished = false
+    /// Once the roll has come to rest, how far the reader has scrolled back up it.
+    @State private var scrollBack: CGFloat = 0
+    @State private var viewHeight: CGFloat = 800
+    @State private var scrollMonitor: Any?
     private let speed: Double = 38          // points per second
     private let lineHeight: CGFloat = 58
 
@@ -36,7 +41,7 @@ struct RollOfHonourView: View {
                                startPoint: .top, endPoint: .bottom)
                 TimelineView(.animation) { timeline in
                     let t = timeline.date.timeIntervalSince(started)
-                    let travel = min(CGFloat(t * speed), fullTravel(geo.size.height))
+                    let travel = min(CGFloat(t * speed), fullTravel(geo.size.height)) - (finished ? scrollBack : 0)
                     // The roll is far taller than the window. It is laid over a window-sized base so its
                     // height cannot stretch the screen and push the controls out of sight.
                     Color.clear.overlay(alignment: .top) {
@@ -81,7 +86,9 @@ struct RollOfHonourView: View {
                         .keyboardShortcut(.defaultAction)
                       }
                         .transition(.opacity)
-                        .padding(.bottom, 36)
+                        .padding(.bottom, 8)
+                        Text("Scroll to read the roll again").font(Palette.body(11)).foregroundStyle(Palette.dim)
+                            .padding(.bottom, 20)
                     } else {
                         HStack(spacing: 22) {
                             Button("Back to the battlefield", action: onDone)
@@ -96,6 +103,7 @@ struct RollOfHonourView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             // When the last line has come to rest, offer the way back to the main menu.
             .task(id: geo.size.height) {
+                viewHeight = geo.size.height
                 let seconds = Double(fullTravel(geo.size.height)) / speed + 1
                 let left = seconds - Date().timeIntervalSince(started)
                 if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
@@ -107,8 +115,21 @@ struct RollOfHonourView: View {
             started = Date()
             SoundFX.shared.stopAmbience()
             SoundFX.shared.startMusic(.lament)
+            // The roll is drawn, not a scroll view, so the wheel and trackpad are read directly.
+            scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+                if finished {
+                    let step = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 12)
+                    let limit = max(0, fullTravel(viewHeight) - viewHeight * 0.45)
+                    scrollBack = min(limit, max(0, scrollBack + step))
+                }
+                return event
+            }
         }
-        .onDisappear { SoundFX.shared.stopMusic() }
+        .onDisappear {
+            SoundFX.shared.stopMusic()
+            if let m = scrollMonitor { NSEvent.removeMonitor(m) }
+            scrollMonitor = nil
+        }
         .accessibilityLabel("Roll of honour: \(fallen.count) units lost")
     }
 
