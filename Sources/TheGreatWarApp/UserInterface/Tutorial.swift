@@ -7,15 +7,16 @@ struct TutorialStep {
     let title: String
     let text: String
     /// True once the player has done what the step asks.
-    let done: ((GameViewModel) -> Bool)?
+    let done: (@MainActor (GameViewModel) -> Bool)?
 
-    init(_ title: String, _ text: String, done: ((GameViewModel) -> Bool)? = nil) {
+    init(_ title: String, _ text: String, done: (@MainActor (GameViewModel) -> Bool)? = nil) {
         self.title = title
         self.text = text
         self.done = done
     }
 }
 
+@MainActor
 enum Tutorial {
     /// A small battle on ground made by the game: a short trench line each, open country between,
     /// and one objective in the middle.
