@@ -223,19 +223,113 @@ struct ScenarioSelectView: View {
 /// A small top-down drawing of a scenario map: terrain, wire, craters, objectives and units.
 struct ScenarioMapPreview: View {
     let scenario: ScenarioDefinition
+    /// The hex under the pointer, and where the pointer is, for the description shown beside it.
+    @State private var hovered: HexCoord?
+    @State private var pointer = CGPoint.zero
 
-    var body: some View {
-        Canvas { ctx, size in
-            let map = scenario.makeMap()
+    /// Where the hexes fall in a drawing of a given size.
+    private struct Layout {
+        let w: CGFloat, r: CGFloat, ox: CGFloat, oy: CGFloat
+        init(map: BattleMap, size: CGSize) {
             let cols = CGFloat(map.width) + 0.5
             let rows = CGFloat(map.height - 1) * 0.75 + 1
-            let w = min(size.width / cols, size.height / (rows * 2 / sqrt(3)))   // hex width
-            let r = w / sqrt(3)                                                   // hex radius
-            let ox = (size.width - cols * w) / 2 + w / 2
-            let oy = (size.height - rows * 2 * r) / 2 + r
-            func centre(_ c: HexCoord) -> CGPoint {
-                CGPoint(x: ox + w * (CGFloat(c.col) + (c.row & 1 == 1 ? 0.5 : 0)), y: oy + r * 1.5 * CGFloat(c.row))
+            w = min(size.width / cols, size.height / (rows * 2 / sqrt(3)))   // hex width
+            r = w / sqrt(3)                                                   // hex radius
+            ox = (size.width - cols * w) / 2 + w / 2
+            oy = (size.height - rows * 2 * r) / 2 + r
+        }
+        func centre(_ c: HexCoord) -> CGPoint {
+            CGPoint(x: ox + w * (CGFloat(c.col) + (c.row & 1 == 1 ? 0.5 : 0)), y: oy + r * 1.5 * CGFloat(c.row))
+        }
+        /// The hex whose centre is nearest a point, if the point is on the board.
+        func hex(at p: CGPoint, in map: BattleMap) -> HexCoord? {
+            var best: (HexCoord, CGFloat)?
+            for c in map.allCoords {
+                let q = centre(c)
+                let d = hypot(q.x - p.x, q.y - p.y)
+                if d <= r, best == nil || d < best!.1 { best = (c, d) }
             }
+            return best?.0
+        }
+    }
+
+    /// What is on a hex: the ground and its effect, any unit, and any medal it carries.
+    private func describe(_ c: HexCoord, map: BattleMap) -> [String] {
+        var lines = [map.describe(c).prefix(1).uppercased() + map.describe(c).dropFirst()]
+        let rules = map.rules(at: c)
+        var effects: [String] = []
+        if rules.ignoreSoldiersRanged > 0 || rules.ignoreSoldiersClose > 0 {
+            effects.append(rules.ignoreSoldiersRanged == rules.ignoreSoldiersClose
+                ? "ignores \(rules.ignoreSoldiersRanged) Soldier"
+                : "ignores \(rules.ignoreSoldiersRanged) Soldier at range, \(rules.ignoreSoldiersClose) in close combat")
+        }
+        if rules.ignoreFlagsRanged > 0 || rules.ignoreFlagsClose > 0 {
+            effects.append(rules.ignoreFlagsRanged == rules.ignoreFlagsClose
+                ? "ignores \(rules.ignoreFlagsRanged) Flag"
+                : "ignores \(rules.ignoreFlagsRanged) Flag at range, \(rules.ignoreFlagsClose) in close combat")
+        }
+        if rules.stopsMovement { effects.append("entering ends the move") }
+        if rules.attackerPenalty > 0 { effects.append("−\(rules.attackerPenalty) die on the turn it is entered") }
+        if rules.blocksLOS { effects.append("blocks line of sight") }
+        lines.append(effects.isEmpty ? "No effect on movement or combat." : "A unit here: " + effects.joined(separator: "; ") + ".")
+        for u in scenario.units where u.col == c.col && u.row == c.row {
+            let army = scenario.nation(of: u.side).adjective
+            var what: String
+            if let tank = u.tank { what = tank.spec.name + " tank" } else { what = u.kind.def.name.lowercased() }
+            if let sp = u.specialist { what += " with " + sp.displayName } else if u.bomber == true { what += " with Bomber" }
+            let strength = u.strength ?? (u.tank.map { $0.spec.tokens + 1 } ?? u.kind.def.maxStrength)
+            let captured = u.captured == true ? "captured " : ""
+            lines.append("\(army) \(captured)\(what), strength \(strength).")
+        }
+        for o in scenario.allMedalObjectives where o.hexes.contains(c) {
+            let who = o.side.map { scenario.nation(of: $0).adjective + " only" } ?? "either side"
+            lines.append("Objective: \(o.name) (\(o.value) medal\(o.value == 1 ? "" : "s"), \(who)).")
+        }
+        return lines
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let map = scenario.makeMap()
+            drawing
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let p):
+                        pointer = p
+                        hovered = Layout(map: map, size: geo.size).hex(at: p, in: map)
+                    case .ended:
+                        hovered = nil
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if let c = hovered {
+                        let lines = describe(c, map: map)
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(lines.indices, id: \.self) { i in
+                                Text(lines[i]).font(i == 0 ? Palette.title(12) : Palette.body(11))
+                                    .foregroundStyle(i == 0 ? Palette.accent : Palette.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(8)
+                        .frame(width: 230, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.88)))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1))
+                        // Beside the pointer, flipped to stay inside the drawing.
+                        .offset(x: pointer.x > geo.size.width - 250 ? pointer.x - 244 : pointer.x + 14,
+                                y: pointer.y > geo.size.height - 130 ? max(0, pointer.y - 120) : pointer.y + 14)
+                        .allowsHitTesting(false)
+                    }
+                }
+        }
+    }
+
+    private var drawing: some View {
+        Canvas { ctx, size in
+            let map = scenario.makeMap()
+            let layout = Layout(map: map, size: size)
+            let r = layout.r
+            func centre(_ c: HexCoord) -> CGPoint { layout.centre(c) }
             func hex(_ p: CGPoint, _ rad: CGFloat) -> Path {
                 var path = Path()
                 for i in 0..<6 {
@@ -272,6 +366,9 @@ struct ScenarioMapPreview: View {
                 for h in o.hexes {
                     ctx.stroke(hex(centre(h), r * 0.82), with: .color(Color(red: 0.95, green: 0.82, blue: 0.4).opacity(0.85)), lineWidth: 1.2)
                 }
+            }
+            if let h = hovered, map.contains(h) {
+                ctx.stroke(hex(centre(h), r * 0.95), with: .color(.white.opacity(0.9)), lineWidth: 2)
             }
             // Units.
             for u in scenario.units {
