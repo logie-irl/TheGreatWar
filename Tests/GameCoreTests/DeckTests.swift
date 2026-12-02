@@ -97,7 +97,7 @@ final class DeckTests: XCTestCase {
         XCTAssertEqual(Set(deck.map(\.id)).count, 40)
         XCTAssertEqual(CombatLibrary.standard.count, 29)
         XCTAssertEqual(Dictionary(grouping: deck, by: \.name).mapValues(\.count), expected)
-        XCTAssertEqual(Set(CombatLibrary.standard.map(\.effect)), Set(CombatEffect.allCases), "one title per effect")
+        XCTAssertEqual(Set(CombatLibrary.standard.map(\.effect)), Set(CombatEffect.allCases).subtracting(CombatLibrary.house.map(\.effect)), "one title per effect; house cards are outside the published deck")
         for d in CombatLibrary.standard {
             if let cost = costs[d.name] { XCTAssertEqual(d.hqCost, cost, d.name) }
             XCTAssertNotEqual(d.hqCostVerified, false, d.name)
