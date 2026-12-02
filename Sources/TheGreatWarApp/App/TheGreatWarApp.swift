@@ -27,7 +27,7 @@ struct GreatWarMain: App {
 }
 
 struct RootView: View {
-    enum Screen { case menu, battles, saves, skirmish, campaign }
+    enum Screen { case menu, battles, saves, skirmish, campaign, editor }
     @State private var game: GameViewModel?
     @State private var screen = Screen.menu
     @AppStorage(Palette.textScaleKey) private var textScale = 1.0
@@ -56,19 +56,23 @@ struct RootView: View {
                     CampaignStore.record(link, state: game.state, humanSide: game.humanSide)
                     screen = .campaign
                 }
+                // A playtest goes back to the editor it came from.
+                if game.fromEditor { screen = .editor }
                 self.game = nil
             }
         } else {
             switch screen {
             case .menu:
                 MainMenuView(onStart: { self.game = $0 }, onChooseBattle: { screen = .battles },
-                             onSaves: { screen = .saves }, onSkirmish: { screen = .skirmish }, onCampaign: { screen = .campaign })
+                             onSaves: { screen = .saves }, onSkirmish: { screen = .skirmish }, onCampaign: { screen = .campaign }, onEditor: { screen = .editor })
             case .battles:
                 ScenarioSelectView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .saves:
                 SavedBattlesView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .campaign:
                 CampaignView(onStart: { self.game = $0 }, onBack: { screen = .menu })
+            case .editor:
+                ScenarioEditorView(onPlaytest: { self.game = $0 }, onBack: { screen = .menu })
             case .skirmish:
                 SkirmishView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             }

@@ -58,6 +58,8 @@ Rules are enforced by the game: legal moves and targets are highlighted, and the
 
 ## Ways to play
 - **Choose a Battle:** every scenario found on this Mac, with a map preview, briefing, starting assets and victory conditions. Play either side against the computer, or two players on one Mac with the hand hidden at each hand-over.
+- **Tutorial:** a small guided battle against a Recruit, with a coach panel that follows what you do.
+- **Scenario Editor:** paint ground, wire and craters, place units with special personnel, set objectives and each side's assets, then save, export or playtest. Saved scenarios appear under "My Scenarios" in Choose a Battle.
 - **Historical Campaign:** battles linked on a map of sectors. Attack any sector on the start line or beside one you hold. A win takes it; a loss brings a counter-attack that pushes the front back a sector, and never ends the campaign. Reach the far side of the map to win. With carry-over switched on, a victory and support from neighbouring sectors give you extra HQ tokens for the next attack. There is a built-in campaign from 1914 to 1918, and one for each group of battles in your scenario library. The campaign framework is this game's own and is not part of the board game.
 - **Skirmish:** a battlefield generated from your choice of year, ground, size and armies, shown live as you choose, with optional objectives in the middle ground and special personnel picked at set-up.
 - **Saved Battles and Replays:** the game saves after every turn (*Continue Battle*); you can also save by hand from the gear menu, and watch any saved battle again from its first move.
@@ -91,7 +93,7 @@ Everything is made in code: terrain, soldiers, tanks, flags, dice, card faces an
 Optional: to show your own photos of your Command cards, save each picture as `<card-id>.png` in `~/Library/Application Support/TheGreatWar/CardArt/`. Pictures stay on your Mac and are never committed.
 
 ## Not built yet
-A guided tutorial, the scenario editor, accessibility options with scalable text, and online multiplayer. See `ROADMAP.md`.
+Online multiplayer, and the rest of accessibility beyond text size (VoiceOver on the map, full keyboard play). See `ROADMAP.md`.
 
 ## Layout
 ```

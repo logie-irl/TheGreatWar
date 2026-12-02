@@ -8,6 +8,7 @@ struct MainMenuView: View {
     var onSaves: () -> Void = {}
     var onSkirmish: () -> Void = {}
     var onCampaign: () -> Void = {}
+    var onEditor: () -> Void = {}
     @State private var showHowTo = false
 
     var body: some View {
@@ -26,7 +27,12 @@ struct MainMenuView: View {
                     menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
                     menuButton("Skirmish") { onSkirmish() }
                     menuButton("Historical Campaign") { onCampaign() }
-                    menuButton("Scenario Editor", enabled: false) {}
+                    menuButton("Scenario Editor") { onEditor() }
+                    menuButton("Tutorial") {
+                        let vm = GameViewModel(mode: .vsAI, scenario: Tutorial.scenario, humanSide: .british, seed: 1915, difficulty: .recruit)
+                        vm.tutorialStep = 0
+                        onStart(vm)
+                    }
                     menuButton("How to Play") { showHowTo = true }
                     HStack(spacing: 10) {
                         Text("TEXT SIZE").font(Palette.title(13)).foregroundStyle(Palette.dim)

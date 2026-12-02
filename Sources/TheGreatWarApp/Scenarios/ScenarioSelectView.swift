@@ -228,7 +228,7 @@ struct ScenarioMapPreview: View {
     @State private var pointer = CGPoint.zero
 
     /// Where the hexes fall in a drawing of a given size.
-    private struct Layout {
+    struct Layout {
         let w: CGFloat, r: CGFloat, ox: CGFloat, oy: CGFloat
         init(map: BattleMap, size: CGSize) {
             let cols = CGFloat(map.width) + 0.5
@@ -253,9 +253,29 @@ struct ScenarioMapPreview: View {
         }
     }
 
-    /// What is on a hex: the ground and its effect, any unit, and any medal it carries.
+    /// What is on a hex. A unit comes first, with what it can do; then the ground and its effect,
+    /// and any medal the hex carries.
     private func describe(_ c: HexCoord, map: BattleMap) -> [String] {
-        var lines = [map.describe(c).prefix(1).uppercased() + map.describe(c).dropFirst()]
+        var lines: [String] = []
+        for u in scenario.units where u.col == c.col && u.row == c.row {
+            let army = scenario.nation(of: u.side).adjective
+            var what: String
+            if let tank = u.tank { what = tank.spec.name + " tank" } else { what = u.kind.def.name }
+            if let sp = u.specialist { what += " with " + sp.displayName } else if u.bomber == true { what += " with Bomber" }
+            let captured = u.captured == true ? "captured " : ""
+            lines.append("\(army) \(captured)\(what)")
+            let strength = u.strength ?? (u.tank.map { $0.spec.tokens + 1 } ?? u.kind.def.maxStrength)
+            if let spec = u.tank?.spec {
+                let dice = ([spec.closeDice] + spec.rangedDice).map(String.init).joined(separator: "-")
+                lines.append("Strength \(strength). Moves \(spec.moveAllowance). Dice by range \(dice).")
+            } else {
+                let def = u.kind.def
+                lines.append("Strength \(strength). Moves \(def.moveAllowance)\(def.moveAndFire > 0 && def.moveAndFire < def.moveAllowance ? " (\(def.moveAndFire) and still battle)" : ""). Dice by range \(def.diceByRange.map(String.init).joined(separator: "-")).")
+            }
+            if let sp = u.specialist { lines.append(sp.displayName + ": " + sp.summary) }
+        }
+        let ground = map.describe(c)
+        let groundLine = ground.prefix(1).uppercased() + ground.dropFirst()
         let rules = map.rules(at: c)
         var effects: [String] = []
         if rules.ignoreSoldiersRanged > 0 || rules.ignoreSoldiersClose > 0 {
@@ -271,15 +291,12 @@ struct ScenarioMapPreview: View {
         if rules.stopsMovement { effects.append("entering ends the move") }
         if rules.attackerPenalty > 0 { effects.append("−\(rules.attackerPenalty) die on the turn it is entered") }
         if rules.blocksLOS { effects.append("blocks line of sight") }
-        lines.append(effects.isEmpty ? "No effect on movement or combat." : "A unit here: " + effects.joined(separator: "; ") + ".")
-        for u in scenario.units where u.col == c.col && u.row == c.row {
-            let army = scenario.nation(of: u.side).adjective
-            var what: String
-            if let tank = u.tank { what = tank.spec.name + " tank" } else { what = u.kind.def.name.lowercased() }
-            if let sp = u.specialist { what += " with " + sp.displayName } else if u.bomber == true { what += " with Bomber" }
-            let strength = u.strength ?? (u.tank.map { $0.spec.tokens + 1 } ?? u.kind.def.maxStrength)
-            let captured = u.captured == true ? "captured " : ""
-            lines.append("\(army) \(captured)\(what), strength \(strength).")
+        let effectLine = effects.isEmpty ? "no effect on movement or combat." : "a unit here " + effects.joined(separator: "; ") + "."
+        if lines.isEmpty {
+            lines.append(groundLine)
+            lines.append(effectLine.prefix(1).uppercased() + effectLine.dropFirst())
+        } else {
+            lines.append("On \(ground): \(effectLine)")
         }
         for o in scenario.allMedalObjectives where o.hexes.contains(c) {
             let who = o.side.map { scenario.nation(of: $0).adjective + " only" } ?? "either side"

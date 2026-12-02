@@ -196,3 +196,52 @@ public enum Scenarios {
             ])
     }()
 }
+
+public extension ScenarioDefinition {
+    /// An empty standard battlefield for the scenario editor: open ground, no units, even assets.
+    static func blank(name: String) -> ScenarioDefinition {
+        var s = ScenarioDefinition(name: name, introduction: "", objectives: [], width: 12, height: 11,
+                                   rows: Array(repeating: String(repeating: ".", count: 12), count: 11), units: [],
+                                   handSize: 5, medalsToWin: 5, firstSide: .british)
+        let assets = SideAssets(commandCards: 5, combatCards: 2, hq: 6, artillery: 2)
+        s.british = assets
+        s.german = assets
+        return s
+    }
+
+    /// The terrain code at a hex, and a copy of the rows with one hex changed. Rows are padded to
+    /// the full width so a short row in an old file cannot be indexed past its end.
+    func terrainCode(at c: HexCoord) -> Character {
+        guard c.row >= 0, c.row < rows.count else { return "." }
+        let chars = Array(rows[c.row])
+        return c.col >= 0 && c.col < chars.count ? chars[c.col] : "."
+    }
+
+    mutating func setTerrainCode(_ code: Character, at c: HexCoord) {
+        guard c.row >= 0, c.row < height, c.col >= 0, c.col < width else { return }
+        while rows.count < height { rows.append(String(repeating: ".", count: width)) }
+        var chars = Array(rows[c.row])
+        while chars.count < width { chars.append(".") }
+        chars[c.col] = code
+        rows[c.row] = String(chars)
+    }
+
+    /// Problems that would stop the scenario being played, in plain words. Empty when it is ready.
+    var problems: [String] {
+        var out: [String] = []
+        let map = makeMap()
+        for side in Side.allCases where !units.contains(where: { $0.side == side }) {
+            out.append("The \(nation(of: side).adjective) side has no units.")
+        }
+        var seen = Set<HexCoord>()
+        for u in units {
+            let c = HexCoord(u.col, u.row)
+            if !map.contains(c) { out.append("A unit stands off the board at column \(u.col + 1), row \(u.row + 1).") }
+            else if map.terrain(at: c).isImpassable(for: u.kind) { out.append("A \(u.kind.def.name.lowercased()) stands on \(map.terrain(at: c).displayName.lowercased()), which it cannot enter.") }
+            if !seen.insert(c).inserted { out.append("Two units share the hex at column \(u.col + 1), row \(u.row + 1).") }
+        }
+        if medalsToWin < 1 { out.append("Medals to win must be at least 1.") }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { out.append("The scenario needs a name.") }
+        return out
+    }
+}

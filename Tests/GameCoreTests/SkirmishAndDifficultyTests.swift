@@ -190,3 +190,28 @@ final class ObjectiveBoundsTests: XCTestCase {
         XCTAssertEqual(sc.allMedalObjectives.last?.hexes, [HexCoord(10, 7), HexCoord(11, 8)], "an offset row has one hex fewer")
     }
 }
+
+final class ScenarioEditingTests: XCTestCase {
+    func testABlankScenarioCanBeBuiltUpAndPlayed() {
+        var sc = ScenarioDefinition.blank(name: "Test field")
+        XCTAssertEqual(sc.problems.count, 2, "no units on either side yet")
+        sc.setTerrainCode("t", at: HexCoord(3, 9))
+        XCTAssertEqual(sc.terrainCode(at: HexCoord(3, 9)), "t")
+        XCTAssertEqual(sc.makeMap().terrain(at: HexCoord(3, 9)), .trench)
+        sc.units = [UnitPlacement(side: .british, kind: .infantry, col: 3, row: 9), UnitPlacement(side: .german, kind: .infantry, col: 3, row: 1)]
+        XCTAssertTrue(sc.problems.isEmpty, sc.problems.joined(separator: " "))
+        sc.units.append(UnitPlacement(side: .german, kind: .machineGun, col: 3, row: 1))
+        XCTAssertEqual(sc.problems.count, 1, "two units on one hex")
+        sc.units.removeLast()
+        // It survives a save and plays.
+        let copy = try? JSONDecoder().decode(ScenarioDefinition.self, from: JSONEncoder().encode(sc))
+        XCTAssertEqual(copy?.rows, sc.rows)
+        var s = GameEngine.newGame(scenario: sc, seed: 2)
+        var steps = 0
+        while s.winner == nil && steps < 1500 {
+            guard let cmd = SimpleAI.nextCommand(in: s, difficulty: .commander) else { break }
+            XCTAssertNoThrow(try GameEngine.apply(cmd, to: &s))
+            steps += 1
+        }
+    }
+}

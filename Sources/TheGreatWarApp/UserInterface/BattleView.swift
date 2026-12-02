@@ -146,6 +146,10 @@ struct BattleView: View {
                     }
                     if showInPlay, let c = vm.state.activeCard { inPlayOverlay(c) }
                     if vm.endTurnChoiceOpen { endTurnChoice }
+                    if vm.tutorialStep != nil && vm.state.winner == nil {
+                        VStack { HStack { Spacer(); TutorialPanel(vm: vm).padding(16) }; Spacer() }
+                            .padding(.top, 44)
+                    }
                     if let w = vm.state.winner {
                         if surveying { surveyBar(w) } else { victoryBanner(w) }
                     }

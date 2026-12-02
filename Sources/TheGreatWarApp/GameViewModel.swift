@@ -62,6 +62,25 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var artilleryMode = false
     @Published var artilleryDice = 1
 
+    /// The guided first battle: the step the coach is on, or nil when no tutorial is running.
+    @Published var tutorialStep: Int?
+    /// The scenario editor started this battle as a playtest.
+    var fromEditor = false
+
+    /// Move the coach on by hand (Continue, or skipping a step).
+    func tutorialNext() {
+        guard let i = tutorialStep else { return }
+        tutorialStep = i + 1 < Tutorial.steps.count ? i + 1 : nil
+        tutorialCheck()
+    }
+
+    /// Move the coach on when the player has done what the current step asks.
+    private func tutorialCheck() {
+        while let i = tutorialStep, Tutorial.steps.indices.contains(i), let done = Tutorial.steps[i].done, done(self) {
+            tutorialStep = i + 1 < Tutorial.steps.count ? i + 1 : nil
+        }
+    }
+
     /// The campaign this battle is fought for, if any.
     var campaign: CampaignLink?
 
@@ -1073,6 +1092,7 @@ final class GameViewModel: ObservableObject {
     }
 
     private func refresh() {
+        if tutorialStep != nil { tutorialCheck() }
         outOfOrders = computeOutOfOrders()
         let planSectors = state.activeCard == nil ? [] : state.orderPlan.highlightSectors
         if let pc = choicePrompt, pc.kind == .shortSupply {
