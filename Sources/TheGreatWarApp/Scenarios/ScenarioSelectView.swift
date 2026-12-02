@@ -22,12 +22,21 @@ struct ScenarioSelectView: View {
                 .background(Color.black.opacity(0.55))
             Rectangle().fill(Color.black.opacity(0.6)).frame(width: 1)
             if let s = current {
-                ScrollView { detail(s).padding(24) }
+                // The briefing scrolls; the choices and To Battle stay in view beneath it.
+                VStack(spacing: 0) {
+                    ScrollView { detail(s).padding(24).frame(maxWidth: .infinity, alignment: .leading) }
+                    Rectangle().fill(Palette.accent.opacity(0.3)).frame(height: 1)
+                    controls(s)
+                        .padding(.horizontal, 24).padding(.vertical, 14)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.black.opacity(0.45))
+                }
             } else {
                 Spacer()
             }
         }
-        .background(Color(red: 0.07, green: 0.08, blue: 0.07))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.07, green: 0.08, blue: 0.07).ignoresSafeArea())
         .onExitCommand { onBack() }
     }
 
@@ -136,10 +145,8 @@ struct ScenarioSelectView: View {
             if let src = s.source {
                 Text(src).font(Palette.body(10)).foregroundStyle(Palette.dim)
             }
-            Divider().overlay(Palette.accent.opacity(0.3))
-            controls(s)
         }
-        .frame(maxWidth: 900, alignment: .leading)
+        .frame(maxWidth: 1100, alignment: .leading)
     }
 
     private func sideName(_ s: ScenarioDefinition, _ side: Side) -> String {
@@ -175,26 +182,27 @@ struct ScenarioSelectView: View {
     }
 
     private func controls(_ s: ScenarioDefinition) -> some View {
-        HStack(spacing: 16) {
-            Picker("", selection: $hotseat) {
+        HStack(spacing: 14) {
+            Picker("Players", selection: $hotseat) {
                 Text("Against the computer").tag(false)
-                Text("Two players (hotseat)").tag(true)
+                Text("Two players").tag(true)
             }
-            .pickerStyle(.segmented).frame(width: 300)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 270)
             if !hotseat {
+                Text("Command").font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
                 Picker("Command", selection: $playGerman) {
                     Text(sideName(s, .british)).tag(false)
                     Text("German").tag(true)
                 }
-                .pickerStyle(.segmented).frame(width: 200)
-                DifficultyMenu().frame(width: 210)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                DifficultyMenu().frame(width: 200)
             }
             if Palette.historicalYear(of: s) == nil {
-                YearMenu(year: $groundYear).frame(minWidth: 170, maxWidth: 220)
+                YearMenu(year: $groundYear).frame(minWidth: 150, maxWidth: 200)
                 .help("This battle has no historical date: choose how worn the ground is.")
             } else {
                 Text("Ground: \(Palette.groundLabel(Palette.historicalYear(of: s) ?? 1916))")
-                    .font(Palette.body(12)).foregroundStyle(Palette.dim)
+                    .font(Palette.body(12)).foregroundStyle(Palette.dim).lineLimit(1)
             }
             Spacer(minLength: 8)
             Button {
