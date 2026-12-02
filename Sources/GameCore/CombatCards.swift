@@ -55,13 +55,15 @@ public enum CombatEffect: String, Codable, Sendable, CaseIterable {
     case messengerPigeons, mortarBarrage, physician, reposition, returnFire
     case shellShortage, shortSupply, stretcherBearer, surpriseAmbush, tactician
     case threeOnAMatch, trenchFoot, trenchRaid, wireCutters
+    // House cards: this game's own additions, in the deck only when the players switch them on.
+    case strafingRun
 
     /// What the player must pick when playing the card.
     public enum Target: Sendable { case none, unit, sector, discardCard, unitAndAmount }
 
     public var target: Target {
         switch self {
-        case .threeOnAMatch, .shortSupply, .stretcherBearer, .trenchRaid: return .unit
+        case .threeOnAMatch, .shortSupply, .stretcherBearer, .trenchRaid, .strafingRun: return .unit
         case .physician: return .unitAndAmount
         case .tactician: return .sector
         case .counterIntelligence: return .discardCard
@@ -154,6 +156,23 @@ public enum CombatLibrary {
      {"id":"wire_cutters","name":"Wire Cutters","text":"After movement: your ordered infantry standing in wire remove it and may still battle.","hqCost":1,"copies":1,"timing":"afterMovement","effect":"wireCutters"}
     ]
     """#
+
+    /// House cards: not part of the published game. Added to the Combat deck only when the players
+    /// switch "House cards" on before a battle.
+    static let houseJSON = #"""
+    [
+     {"id":"strafing_run","name":"Strafing Run","text":"Before orders: an aircraft attacks any one enemy soldier unit on the battlefield. Roll 4 dice as ranged fire. No line of sight is needed; terrain protects as usual.","hqCost":2,"copies":3,"timing":"withCommand","effect":"strafingRun"}
+    ]
+    """#
+
+    public static var house: [CombatCardDefinition] {
+        guard let data = houseJSON.data(using: .utf8),
+              let defs = try? JSONDecoder().decode([CombatCardDefinition].self, from: data) else { return [] }
+        return defs
+    }
+
+    /// Dice an aircraft rolls on a strafing run.
+    public static let strafingDice = 4
 
     public static var standard: [CombatCardDefinition] {
         guard let data = json.data(using: .utf8),

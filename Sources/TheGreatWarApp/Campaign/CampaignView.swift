@@ -113,6 +113,7 @@ struct CampaignView: View {
                     Text("Medals \(p.medalsFor) for, \(p.medalsAgainst) against").font(Palette.body(12)).foregroundStyle(Palette.dim)
                 }
                 DifficultyMenu().frame(width: 200)
+                HouseCardsToggle()
                 Toggle("Carry-over", isOn: $carryOver)
                     .toggleStyle(.switch).tint(Self.brass).font(Palette.body(12)).foregroundStyle(Palette.text)
                     .help("Extra HQ tokens for the attacker: 2 when the last battle was won, and 1 for each held sector beside the target after the first. Never more than 4.")

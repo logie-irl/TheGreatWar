@@ -273,6 +273,8 @@ extension GameEngine {
         switch card.effect {
         case .threeOnAMatch:
             return s.units.filter { $0.side != me && $0.kind.isSoldierUnit }      // the card says a soldier unit: not a tank
+        case .strafingRun:
+            return s.units.filter { $0.side != me && $0.kind.isSoldierUnit }      // machine-gun fire: no use against armour
         case .stretcherBearer:
             return s.units.filter { $0.kind.isSoldierUnit && $0.strength == 1 }
         case .shortSupply:
@@ -428,6 +430,24 @@ extension GameEngine {
                 e.append(.combatCardRolled(card: card.name, target: t.id, faces: [roll]))
                 let face = DieFace(roll: roll)
                 if face == .soldier || face == .burst { inflict(t.id, 1, by: side, &s, &e) }
+            }
+
+        case .strafingRun:
+            // An aircraft rakes one unit: ranged fire from above, so cover counts but sight does not.
+            if let t = target {
+                var rolls: [Int] = []
+                for _ in 0..<CombatLibrary.strafingDice { rolls.append(s.rng.rollDie()) }
+                e.append(.combatCardRolled(card: card.name, target: t.id, faces: rolls))
+                let faces = rolls.map(DieFace.init(roll:))
+                let ground = s.map.rules(at: t.position)
+                let ignoreFlags = s.holdAtAllCosts == t.side ? 99 : ground.ignoreFlagsRanged
+                let o = Dice.score(faces, close: false, ignoreSoldiers: ground.ignoreSoldiersRanged, ignoreFlags: ignoreFlags)
+                if o.hq > 0 && !s.orderPlan.noHQFromRolls {
+                    let got = gainHQ(side, o.hq, &s)
+                    if got > 0 { e.append(.hqGained(side: side, amount: got)) }
+                }
+                let destroyed = o.hits > 0 && inflict(t.id, o.hits, by: side, &s, &e)
+                if !destroyed { applyRetreats(t.id, flags: o.flags, by: side, &s, &e) }
             }
 
         case .trenchRaid:

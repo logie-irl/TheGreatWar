@@ -160,6 +160,7 @@ struct SkirmishView: View {
                     chip("Two players", selected: hotseat) { hotseat = true }
                 }
                 if !hotseat { DifficultyMenu().frame(width: 250) }
+                HouseCardsToggle()
             }
             group("GROUND") {
                 HStack(spacing: 6) {
@@ -319,5 +320,20 @@ struct TextSizePicker: View {
             }
         }
         .help("Makes the writing in panels, menus, briefings and the rules reference larger or smaller.")
+    }
+}
+
+/// Whether new battles add the game's own house cards to the Combat deck. One setting, shown
+/// wherever a battle is set up. A battle keeps the deck it started with.
+struct HouseCardsToggle: View {
+    static let key = "rules.houseCards"
+    @AppStorage(HouseCardsToggle.key) private var on = false
+
+    var body: some View {
+        Toggle("House cards", isOn: $on)
+            .toggleStyle(.switch).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
+            .font(Palette.body(12)).foregroundStyle(Palette.text)
+            .fixedSize()
+            .help("Adds this game's own cards to the Combat deck. They are not part of the board game. So far: Strafing Run, three copies, 2 HQ: an aircraft attacks any one enemy soldier unit with 4 dice.")
     }
 }

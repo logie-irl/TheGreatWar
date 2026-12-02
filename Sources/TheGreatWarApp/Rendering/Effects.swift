@@ -46,6 +46,57 @@ enum Effects {
         }
     }
 
+    /// A biplane seen from above crosses the field, its shadow beneath it, and walks a line of
+    /// machine-gun fire across the target as it passes over.
+    static func strafingPass(from start: CGPoint, over target: CGPoint, to end: CGPoint, in layer: SKNode, speed: Double) {
+        let heading = atan2(end.y - start.y, end.x - start.x)
+        func aircraft(_ fill: SKColor, stroke: SKColor) -> SKNode {
+            let plane = SKNode()
+            func part(_ rect: CGRect, corner: CGFloat) {
+                let n = SKShapeNode(rect: rect, cornerRadius: corner)
+                n.fillColor = fill
+                n.strokeColor = stroke
+                n.lineWidth = 0.8
+                plane.addChild(n)
+            }
+            part(CGRect(x: -30, y: -3.5, width: 56, height: 7), corner: 3)        // fuselage, nose to the right
+            part(CGRect(x: 4, y: -34, width: 13, height: 68), corner: 3)          // wings
+            part(CGRect(x: -30, y: -13, width: 8, height: 26), corner: 2)         // tailplane
+            return plane
+        }
+        let shadow = aircraft(SKColor(white: 0, alpha: 0.28), stroke: .clear)
+        let plane = aircraft(SKColor(red: 0.42, green: 0.40, blue: 0.30, alpha: 1), stroke: SKColor(white: 0.08, alpha: 0.9))
+        let disc = SKShapeNode(circleOfRadius: 11)                                // the propeller, a blur
+        disc.position = CGPoint(x: 28, y: 0)
+        disc.fillColor = SKColor(white: 0.9, alpha: 0.18)
+        disc.strokeColor = SKColor(white: 0.9, alpha: 0.3)
+        plane.addChild(disc)
+        let duration = 1.15 / speed
+        for (node, drop) in [(shadow, CGPoint(x: 26, y: -30)), (plane, CGPoint.zero)] {
+            node.zRotation = heading
+            node.zPosition = 60
+            node.setScale(1.5)
+            node.position = CGPoint(x: start.x + drop.x, y: start.y + drop.y)
+            layer.addChild(node)
+            let over = SKAction.move(to: CGPoint(x: target.x + drop.x, y: target.y + drop.y), duration: duration * 0.55)
+            let away = SKAction.move(to: CGPoint(x: end.x + drop.x, y: end.y + drop.y), duration: duration * 0.45)
+            node.run(.sequence([over, away, .fadeOut(withDuration: 0.2 / speed), .removeFromParent()]))
+        }
+        // The burst: tracers from where the aircraft is as it closes, walked through the target.
+        let dx = cos(heading), dy = sin(heading)
+        for i in 0..<16 {
+            let t = Double(i) / 15
+            let delay = duration * (0.28 + 0.24 * t)
+            let along = CGFloat(t - 0.5) * 60
+            let gun = CGPoint(x: start.x + (target.x - start.x) * CGFloat(0.5 + 0.4 * t), y: start.y + (target.y - start.y) * CGFloat(0.5 + 0.4 * t))
+            let hit = CGPoint(x: target.x + dx * along + CGFloat.random(in: -5...5), y: target.y + dy * along + CGFloat.random(in: -5...5))
+            tracer(from: gun, to: hit, delay: delay, width: 1.2, in: layer, speed: 1)
+            if i % 2 == 0 {
+                layer.run(.sequence([.wait(forDuration: delay + 0.06), .run { dust(at: hit, in: layer, speed: speed, amount: 2) }]))
+            }
+        }
+    }
+
     /// High-arcing bomb that drops on the target.
     static func mortarRound(from a: CGPoint, to b: CGPoint, in layer: SKNode, speed: Double) {
         muzzleFlash(at: a, delay: 0, size: 22, in: layer, speed: speed)

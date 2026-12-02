@@ -96,6 +96,8 @@ public struct GameState: Codable, Sendable {
     public var log: [String]
     public var history: [Command]         // full command record for replays
     public var seed: UInt64
+    /// The battle was started with the house cards in the Combat deck (nil in battles without them).
+    public var houseCards: Bool? = nil
     public var winner: Side?
 
     public func unit(_ id: Int) -> BattleUnit? { units.first { $0.id == id } }

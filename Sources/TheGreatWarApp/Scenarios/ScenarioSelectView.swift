@@ -197,6 +197,7 @@ struct ScenarioSelectView: View {
                 .pickerStyle(.segmented).labelsHidden().frame(width: 180)
                 DifficultyMenu().frame(width: 200)
             }
+            HouseCardsToggle()
             if Palette.historicalYear(of: s) == nil {
                 YearMenu(year: $groundYear).frame(minWidth: 150, maxWidth: 200)
                 .help("This battle has no historical date: choose how worn the ground is.")

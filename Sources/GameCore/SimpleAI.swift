@@ -410,6 +410,15 @@ public enum SimpleAI {
                 if let t = targets.min(by: { $0.strength < $1.strength }) {
                     offer((t.strength == 1 ? 1.4 : 0.6) - cost, .playCombatCard(cardID: card.id, targetID: t.id))
                 }
+            case .strafingRun:
+                // Four dice at range: half of them hit on average, less whatever the cover takes off.
+                func worth(_ t: BattleUnit) -> Double {
+                    let expected = max(0.3, Double(CombatLibrary.strafingDice) * 0.5 - Double(s.map.rules(at: t.position).ignoreSoldiersRanged))
+                    return expected * 0.6 + (Double(t.strength) <= expected ? 1.2 : 0) + (onObjective(t) ? 0.4 : 0)
+                }
+                if let t = targets.max(by: { worth($0) < worth($1) }) {
+                    offer(worth(t) - cost, .playCombatCard(cardID: card.id, targetID: t.id))
+                }
             case .physician:
                 if let t = targets.max(by: { $0.missing < $1.missing }) {
                     let n = min(t.missing, card.maxHQCost ?? 3, hq - 1)

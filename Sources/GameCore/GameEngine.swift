@@ -77,7 +77,8 @@ public enum GameEngine {
 
     public static func newGame(scenario: ScenarioDefinition, seed: UInt64,
                                cards: [CardDefinition] = CardLibrary.standard,
-                               combatCards: [CombatCardDefinition] = CombatLibrary.standard) -> GameState {
+                               combatCards: [CombatCardDefinition] = CombatLibrary.standard,
+                               houseCards: Bool = false) -> GameState {
         var rng = SeededRNG(seed: seed)
         var units: [BattleUnit] = []
         let map = scenario.makeMap()
@@ -133,7 +134,7 @@ public enum GameEngine {
             log: ["Battle begins: \(scenario.name)."], history: [], seed: seed, winner: nil)
         state.commandDeck = deck
         // One shared combat deck; each side starts with the scenario's number of cards.
-        var combatDeck = CombatLibrary.makeDeck(from: combatCards)
+        var combatDeck = CombatLibrary.makeDeck(from: combatCards + (houseCards ? CombatLibrary.house : []))
         state.rng.shuffle(&combatDeck)
         state.combatDeck = combatDeck
         for side in Side.allCases {
@@ -180,6 +181,7 @@ public enum GameEngine {
         startOfTurn(&state, &setup)
         updateObjectives(&state, &setup)
         state.log.append(contentsOf: setup.map(\.description))
+        if houseCards { state.houseCards = true }
         return state
     }
 

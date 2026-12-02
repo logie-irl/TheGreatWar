@@ -7,6 +7,7 @@ extension CombatEffect {
     var symbol: String {
         switch self {
         case .advanceOverTheTop: return "figure.run"
+        case .strafingRun: return "airplane"
         case .battleFury: return "bolt.fill"
         case .bodyArmour: return "shield.fill"
         case .boxBarrage: return "square.dashed"

@@ -97,7 +97,8 @@ final class GameViewModel: ObservableObject {
         self.scenario = scenario
         self.humanSide = humanSide
         self.difficulty = difficulty ?? Self.chosenDifficulty
-        state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck)
+        state = GameEngine.newGame(scenario: scenario, seed: seed, cards: CardArt.shared.deck,
+                                   houseCards: UserDefaults.standard.bool(forKey: HouseCardsToggle.key))
         scene = BattleScene(size: CGSize(width: 1100, height: 760))
         commonInit(intro: true)
     }
@@ -121,7 +122,8 @@ final class GameViewModel: ObservableObject {
         scenario = file.scenario
         humanSide = file.humanSide
         difficulty = file.difficulty ?? .commander
-        state = GameEngine.newGame(scenario: file.scenario, seed: file.state.seed, cards: CardArt.shared.deck)
+        state = GameEngine.newGame(scenario: file.scenario, seed: file.state.seed, cards: CardArt.shared.deck,
+                                   houseCards: file.state.houseCards ?? false)
         replayCommands = file.state.history
         replayFinal = file.state
         scene = BattleScene(size: CGSize(width: 1100, height: 760))

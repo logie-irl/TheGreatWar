@@ -864,6 +864,26 @@ final class BattleScene: SKScene {
                     Effects.puff(at: n.position, in: fxLayer, speed: speed, count: 5,
                                  color: SKColor(red: 0.95, green: 0.95, blue: 0.9, alpha: 1), rise: 24, size: 10...16)
                 }
+            case .combatCardRolled(let cardName, let t, let rolls) where rolls.count >= CombatLibrary.strafingDice && cardName == "Strafing Run":
+                // An aircraft crosses the field from the attacker's side, firing as it passes over.
+                guard let tn = unitNodes[t] else { continue }
+                let fromTop = tn.side != .german       // it flies in from behind the side that sent it
+                let start = CGPoint(x: tn.position.x - 420, y: tn.position.y + (fromTop ? 520 : -520))
+                let end = CGPoint(x: tn.position.x + 300, y: tn.position.y + (fromTop ? -380 : 380))
+                lastShooter = CGPoint(x: tn.position.x - 110, y: tn.position.y + (fromTop ? 135 : -135))
+                if speed > 0 {
+                    Effects.strafingPass(from: start, over: tn.position, to: end, in: fxLayer, speed: speed)
+                    sfx(.machineGun, at: tn.position, volume: 1, delay: 0.45 / speed)
+                    sfx(.diceRattle, at: tn.position, volume: 0.6, delay: 0.75 / speed)
+                    let gun = lastShooter, field = fxLayer, aim = tn.position
+                    fxLayer.run(.sequence([.wait(forDuration: 0.55 / speed), .run {
+                        DiceArt.roll(rolls, from: gun, to: aim, close: false, in: field, speed: speed)
+                    }]))
+                    settle = 0.55 / speed + DiceArt.settleTime(speed: speed) + 0.15 / speed
+                    holdUntil = max(holdUntil, CACurrentMediaTime() + settle)
+                } else {
+                    sfx(.machineGun, at: tn.position, volume: 0.9)
+                }
             case .combatCardRolled(_, let t, let rolls):
                 // Three on a Match: a sniper's single die thrown at the target.
                 guard let tn = unitNodes[t] else { continue }
