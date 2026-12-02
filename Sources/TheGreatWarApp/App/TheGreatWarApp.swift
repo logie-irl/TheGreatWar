@@ -31,11 +31,21 @@ struct RootView: View {
     @State private var game: GameViewModel?
     @State private var screen = Screen.menu
     @AppStorage(Palette.textScaleKey) private var textScale = 1.0
+    /// The size the screen is currently drawn at; follows `textScale` a moment later.
+    @State private var appliedScale = Double(Palette.textScale)
 
     var body: some View {
         // A change of text size redraws whatever is on screen; the battle itself is untouched.
-        let _ = (Palette.textScale = CGFloat(textScale >= 0.8 && textScale <= 1.6 ? textScale : 1))
-        Group { content }.id(textScale)
+        Group { content }
+            .id(appliedScale)
+            .onChange(of: textScale) { _, new in
+                // Wait until the menu that made the choice has closed: rebuilding the screen while
+                // its own pop-up is still open brings the app down.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    Palette.textScale = CGFloat(new >= 0.8 && new <= 1.6 ? new : 1)
+                    appliedScale = Double(Palette.textScale)
+                }
+            }
     }
 
     @ViewBuilder private var content: some View {
