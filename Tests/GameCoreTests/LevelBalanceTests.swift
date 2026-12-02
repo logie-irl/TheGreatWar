@@ -52,3 +52,28 @@ final class LevelBalanceTests: XCTestCase {
         }
     }
 }
+
+final class IdleTurnTests: XCTestCase {
+    /// A cautious level must not pass turn after turn with every unit standing still.
+    func testARecruitDoesNotSitOutTheOpeningTurns() throws {
+        var o = SkirmishOptions()
+        o.year = 1915
+        var s = GameEngine.newGame(scenario: Skirmish.make(o, seed: 44), seed: 44)
+        var acted = 0, turns = 0, steps = 0
+        var didSomething = false
+        while s.winner == nil && turns < 8 && steps < 600 {
+            guard let cmd = SimpleAI.nextCommand(in: s, difficulty: .recruit) else { break }
+            switch cmd {
+            case .move, .attack, .attackWithCard, .crossFire, .artillery: didSomething = true
+            case .endTurn, .endTurnChoosing:
+                turns += 1
+                if didSomething { acted += 1 }
+                didSomething = false
+            default: break
+            }
+            try GameEngine.apply(cmd, to: &s)
+            steps += 1
+        }
+        XCTAssertGreaterThanOrEqual(acted, turns - 2, "the Recruit stood idle in \(turns - acted) of \(turns) turns")
+    }
+}

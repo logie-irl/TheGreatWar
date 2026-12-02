@@ -73,6 +73,9 @@ public enum SimpleAI {
         // only issued once no worthwhile move remains.
         var best: (value: Double, command: Command)?
         var bestMove: (value: Double, command: Command)?
+        /// The best move that fell short of the level's threshold: made anyway if the turn would
+        /// otherwise pass with no unit moving or fighting, so a cautious level never just sits.
+        var idleMove: (value: Double, command: Command)?
         func consider(_ v: Double, _ c: Command) {
             if case .move = c {
                 if bestMove == nil || v > bestMove!.value { bestMove = (v, c) }
@@ -123,6 +126,7 @@ public enum SimpleAI {
                     v -= 0.3 * Double(GameEngine.tankBogDice(step: cost, entering: hex, takingGround: false, side: me, in: s))
                 }
                 if v > w.minMove { consider(v, .move(unitID: u.id, to: hex)) }
+                else if v > 0, idleMove == nil || v > idleMove!.value { idleMove = (v, .move(unitID: u.id, to: hex)) }
             }
         }
         if let m = bestMove?.command { return m }
@@ -148,6 +152,7 @@ public enum SimpleAI {
            exposure(of: u, at: raid.origin, in: s) < exposure(of: u, at: u.position, in: s) {
             return .returnRaider
         }
+        if s.moved.isEmpty && s.attacked.isEmpty, let m = idleMove { return m.command }
         return endTurnCommand(in: s)
     }
 
