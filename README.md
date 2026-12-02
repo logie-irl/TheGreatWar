@@ -32,7 +32,7 @@ swift run TheGreatWar # launches the game window
 
 **Install as an app**
 ```sh
-VERSION=1.9 bash Tools/make-app.sh
+VERSION=2.0 bash Tools/make-app.sh
 ```
 This builds a release, wraps it as `The Great War.app` with its icon and version, signs it for this Mac, copies your local scenario files to `~/Library/Application Support/TheGreatWar/Scenarios`, installs the app into `/Applications` and opens it. Change `VERSION` to label a later build. The app is for this Mac only: it is not notarised and is not meant to be passed on.
 

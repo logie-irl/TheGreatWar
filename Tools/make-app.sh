@@ -2,11 +2,11 @@
 # Builds The Great War as a real macOS app and installs it.
 # Personal use only: not for sale or distribution (see README).
 #   bash Tools/make-app.sh            build version 1.0 and install into /Applications
-#   VERSION=1.1 bash Tools/make-app.sh
+#   VERSION=2.1 bash Tools/make-app.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-1.0}"
+VERSION="${VERSION:-2.0}"
 # A new build number every time: macOS caches an app's Info.plist against its build number, so
 # reusing one can leave the title screen showing an older version.
 BUILD="$(date +%Y%m%d%H%M)"
