@@ -76,12 +76,30 @@ final class BattleScene: SKScene {
 
     // MARK: Geometry
 
+    /// "Germans at the bottom" (gear menu): the battlefield is drawn turned half a circle, so the
+    /// upper army sits at the foot of the screen. Display only: hexes, rules and saves are unchanged.
+    /// The setting itself lives in `Palette.boardFlipped`, where the figure drawing can read it too.
+    /// The board being drawn, for turning it about its middle.
+    private static var boardSize = (width: 12, height: 11)
+
     static func center(_ c: HexCoord) -> CGPoint {
         let w = sqrt(3) * hexSize
         let x = w * (CGFloat(c.col) + ((c.row & 1) == 1 ? 0.5 : 0))
         let y = -hexSize * 1.5 * CGFloat(c.row)
-        return CGPoint(x: x, y: y)
+        guard Palette.boardFlipped else { return CGPoint(x: x, y: y) }
+        return CGPoint(x: w * (CGFloat(boardSize.width) - 0.5) - x, y: -hexSize * 1.5 * CGFloat(boardSize.height - 1) - y)
     }
+
+    /// Turn the board round and draw everything again from the other side.
+    func setFlipped(_ on: Bool) {
+        guard on != Palette.boardFlipped else { return }
+        Palette.boardFlipped = on
+        UserDefaults.standard.set(on, forKey: "view.flipped")
+        for node in unitNodes.values { node.removeFromParent() }
+        unitNodes.removeAll()
+        if let m = map { configure(map: m, labels: currentLabels) }
+    }
+    private var currentLabels: [MapLabel] = []
 
     static func hexPath(radius: CGFloat) -> CGPath {
         let p = CGMutablePath()
@@ -110,6 +128,8 @@ final class BattleScene: SKScene {
 
     func configure(map: BattleMap, labels: [MapLabel] = []) {
         self.map = map
+        Self.boardSize = (map.width, map.height)
+        currentLabels = labels
         decalLayer.removeAllChildren()
         corpseLayer.removeAllChildren()
         drawTerrain(map)
@@ -398,12 +418,15 @@ final class BattleScene: SKScene {
         sectorLineLayer.removeAllChildren()
         let w = sqrt(3) * Self.hexSize
         let third = map.width / 3
-        let top = Self.center(HexCoord(0, 0)).y + Self.hexSize * 1.05
-        let bottom = Self.center(HexCoord(0, map.height - 1)).y - Self.hexSize * 1.05
+        let edgeYs = [Self.center(HexCoord(0, 0)).y, Self.center(HexCoord(0, map.height - 1)).y]
+        let top = (edgeYs.max() ?? 0) + Self.hexSize * 1.05
+        let bottom = (edgeYs.min() ?? 0) - Self.hexSize * 1.05
         // Average column offset of odd/even rows is +0.25 hex width.
         // The lines pass between columns 3|4 and 7|8 of the full rows and through the middle of
         // hexes 3 and 7 of the offset rows: x = (third - 0.5) and (2 * third - 0.5) hex widths.
+        // With the board turned round the lines turn with it.
         let boundaries = [CGFloat(third) - 0.5, CGFloat(2 * third) - 0.5].map { $0 * w }
+            .map { Palette.boardFlipped ? w * (CGFloat(map.width) - 0.5) - $0 : $0 }.sorted()
         for x in boundaries {
             let p = CGMutablePath()
             p.move(to: CGPoint(x: x, y: top))
@@ -422,7 +445,8 @@ final class BattleScene: SKScene {
         }
         // Flank labels from each side's point of view (the top player's are upside down,
         // as they would read across a real table).
-        let left = Self.center(HexCoord(0, 0)).x, right = Self.center(HexCoord(map.width - 1, 1)).x
+        let edgeXs = [Self.center(HexCoord(0, 0)).x, Self.center(HexCoord(map.width - 1, 0)).x]
+        let left = edgeXs.min() ?? 0, right = edgeXs.max() ?? 0
         let xs = [(left + boundaries[0]) / 2, (boundaries[0] + boundaries[1]) / 2, (boundaries[1] + right) / 2]
         let names = ["LEFT FLANK", "CENTRE", "RIGHT FLANK"]
         for (i, x) in xs.enumerated() {
@@ -805,7 +829,7 @@ final class BattleScene: SKScene {
                 // Broke through: marches off the far edge.
                 evacuated.insert(id)
                 if let n = unitNodes[id] {
-                    let dy: CGFloat = n.side == .british ? 160 : -160
+                    let dy: CGFloat = Palette.atTop(n.side) ? -160 : 160
                     n.run(.group([.moveBy(x: 0, y: dy, duration: dur(1.0)), .fadeOut(withDuration: dur(1.0))]))
                 }
             case .artilleryFired(let side, let target, _, _):
@@ -867,7 +891,7 @@ final class BattleScene: SKScene {
             case .combatCardRolled(let cardName, let t, let rolls) where rolls.count >= CombatLibrary.strafingDice && cardName == "Strafing Run":
                 // An aircraft crosses the field from the attacker's side, firing as it passes over.
                 guard let tn = unitNodes[t] else { continue }
-                let fromTop = tn.side != .german       // it flies in from behind the side that sent it
+                let fromTop = !Palette.atTop(tn.side)     // it flies in from behind the side that sent it
                 let start = CGPoint(x: tn.position.x - 420, y: tn.position.y + (fromTop ? 520 : -520))
                 let end = CGPoint(x: tn.position.x + 300, y: tn.position.y + (fromTop ? -380 : 380))
                 lastShooter = CGPoint(x: tn.position.x - 110, y: tn.position.y + (fromTop ? 135 : -135))
@@ -887,7 +911,7 @@ final class BattleScene: SKScene {
             case .combatCardRolled(_, let t, let rolls):
                 // Three on a Match: a sniper's single die thrown at the target.
                 guard let tn = unitNodes[t] else { continue }
-                lastShooter = CGPoint(x: tn.position.x, y: tn.position.y + (tn.side == .german ? 200 : -200))
+                lastShooter = CGPoint(x: tn.position.x, y: tn.position.y + (Palette.atTop(tn.side) ? 200 : -200))
                 sfx(.rifle, at: tn.position, volume: 0.9)
                 if speed > 0 { sfx(.diceRattle, at: tn.position, volume: 0.6, delay: 0.3 / speed) }
                 if speed > 0 {

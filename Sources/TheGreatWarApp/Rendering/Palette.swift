@@ -104,6 +104,11 @@ enum Palette {
     }
 
     /// Serif, stencil-like military feel without bundling a font.
+    /// "Germans at the bottom": the battlefield is drawn turned half a circle. Display only.
+    static var boardFlipped: Bool = UserDefaults.standard.bool(forKey: "view.flipped")
+    /// Whether a side is drawn along the top edge of the screen (and so faces the viewer).
+    static func atTop(_ side: Side) -> Bool { (side == .german) != boardFlipped }
+
     /// The player's text size: every interface font is multiplied by it (cards and the map keep their own sizes).
     static let textScaleKey = "ui.textScale"
     static let textSizes: [(name: String, scale: Double)] = [("Small", 0.9), ("Standard", 1.0), ("Large", 1.15), ("Extra large", 1.3)]

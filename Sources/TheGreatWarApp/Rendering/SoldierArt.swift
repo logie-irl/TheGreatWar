@@ -87,7 +87,7 @@ enum SoldierArt {
     /// A standing rifleman. `pose` varies rifle angle and lean so a squad doesn't look cloned.
     static func rifleman(_ side: Side, pose: Int, advancing: Bool = false) -> SKNode {
         let u = uniform(side)
-        let front = side == .german
+        let front = Palette.atTop(side)        // the army at the top of the screen faces the viewer
         let n = SKNode()
         n.addChild(shadow(width: 13, y: -11))
 
@@ -123,7 +123,7 @@ enum SoldierArt {
         n.addChild(ellipse(CGRect(x: butt.x + cos(a) * 9 - 1.4, y: butt.y + sin(a) * 9 - 1.4, width: 2.8, height: 2.8), skin, line: 0.5))
 
         // Oversized head and helmet.
-        n.addChild(head(side, front: front, y: 8.4))
+        n.addChild(head(side, front: front, y: 8.4, variant: pose))
         n.zRotation = advancing ? -0.13 : (pose == 3 ? -0.06 : (pose == 1 ? 0.05 : 0))
         return n
     }
@@ -131,7 +131,7 @@ enum SoldierArt {
     /// A rifleman down on one knee, rifle levelled at the enemy (up the board for the British, down for the Germans).
     static func kneelingRifleman(_ side: Side, pose: Int) -> SKNode {
         let u = uniform(side)
-        let front = side == .german
+        let front = Palette.atTop(side)        // the army at the top of the screen faces the viewer
         let n = SKNode()
         n.addChild(shadow(width: 14, y: -8))
         n.addChild(rect(CGRect(x: -5, y: -8, width: 7, height: 2.6), u.trousers, corner: 1))       // folded leg
@@ -150,7 +150,7 @@ enum SoldierArt {
         n.addChild(stroke(muzzle, tip, SKColor(white: 0.86, alpha: 1), width: 1.0))
         n.addChild(stroke(CGPoint(x: 2.6, y: 0.4), grip, u.tunic, width: 2.4))                      // supporting arm
         n.addChild(ellipse(CGRect(x: grip.x - 1.3, y: grip.y - 1.3, width: 2.6, height: 2.6), skin, line: 0.5))
-        n.addChild(head(side, front: front, y: 6.6))
+        n.addChild(head(side, front: front, y: 6.6, variant: pose))
         return n
     }
 
@@ -173,7 +173,7 @@ enum SoldierArt {
     /// A kneeling crewman for weapon teams.
     static func crewman(_ side: Side, pose: Int) -> SKNode {
         let u = uniform(side)
-        let front = side == .german
+        let front = Palette.atTop(side)        // the army at the top of the screen faces the viewer
         let n = SKNode()
         n.addChild(shadow(width: 13, y: -8))
         n.addChild(rect(CGRect(x: -5, y: -8, width: 7, height: 2.6), u.trousers, corner: 1))       // folded leg
@@ -186,20 +186,67 @@ enum SoldierArt {
         let reach: CGFloat = pose % 2 == 0 ? 1 : -1
         n.addChild(stroke(CGPoint(x: 3.5 * reach, y: 0), CGPoint(x: 6.5 * reach, y: 2.5), u.tunic, width: 2.4))
         n.addChild(ellipse(CGRect(x: 6.5 * reach - 1.3, y: 1.3, width: 2.6, height: 2.6), skin, line: 0.5))
-        n.addChild(head(side, front: front, y: 6.6))
+        n.addChild(head(side, front: front, y: 6.6, variant: pose))
         return n
     }
 
-    static func head(_ side: Side, front: Bool, y: CGFloat) -> SKNode {
+    /// How a soldier wears his face, by army and year. The British Army required a moustache until
+    /// October 1916; the French "poilu" was named for his beard; German fashion ran from the upturned
+    /// Kaiser moustache to none. Beards thinned out on every side once gas masks had to seal.
+    enum FacialHair: Equatable {
+        case none, trimmed, full, upturned, goatee, beard
+    }
+
+    static func facialHair(for nation: Nation, year: Int, variant: Int) -> FacialHair {
+        let v = ((variant % 4) + 4) % 4
+        let late = year >= 1917
+        switch nation.parent {
+        case .french:
+            return late ? [.beard, .full, .trimmed, .full][v] : [.beard, .full, .beard, .goatee][v]
+        case .german:
+            return late ? [.trimmed, .none, .none, .full][v] : [.upturned, .full, .none, .goatee][v]
+        default:
+            return late ? [.trimmed, .none, .none, .none][v] : [.trimmed, .full, .trimmed, .none][v]
+        }
+    }
+
+    static func head(_ side: Side, front: Bool, y: CGFloat, variant: Int = 0) -> SKNode {
         let n = SKNode()
         n.position = CGPoint(x: 0, y: y)
         n.addChild(ellipse(CGRect(x: -4, y: -4, width: 8, height: 8), skin, line: 0.9))
         if front {
-            // Little face: two dark eyes and a hint of moustache.
+            let hairs: [SKColor] = [SKColor(red: 0.30, green: 0.19, blue: 0.10, alpha: 1), SKColor(red: 0.13, green: 0.10, blue: 0.08, alpha: 1),
+                                    SKColor(red: 0.52, green: 0.38, blue: 0.20, alpha: 1), SKColor(red: 0.42, green: 0.40, blue: 0.38, alpha: 1)]
+            let hair = hairs[((variant % 4) + 4) % 4]
+            let style = facialHair(for: Palette.nation(side), year: Palette.groundYear, variant: variant)
+            // A beard goes on first, so the eyes and moustache sit over it.
+            if style == .beard {
+                let jaw = CGMutablePath()
+                jaw.move(to: CGPoint(x: -3.7, y: -1.6))
+                jaw.addQuadCurve(to: CGPoint(x: 3.7, y: -1.6), control: CGPoint(x: 0, y: -7.4))
+                jaw.addQuadCurve(to: CGPoint(x: -3.7, y: -1.6), control: CGPoint(x: 0, y: -3.4))
+                n.addChild(shape(jaw, hair, line: 0.4))
+            }
+            if style == .goatee {
+                n.addChild(ellipse(CGRect(x: -1.1, y: -4.5, width: 2.2, height: 1.7), hair, line: 0.3))
+            }
             for x in [-1.6, 1.6] as [CGFloat] {
                 n.addChild(ellipse(CGRect(x: x - 0.7, y: -1.6, width: 1.4, height: 1.6), outline, line: 0))
             }
-            n.addChild(stroke(CGPoint(x: -1.4, y: -2.9), CGPoint(x: 1.4, y: -2.9), SKColor(red: 0.35, green: 0.22, blue: 0.12, alpha: 1), width: 0.9))
+            switch style {
+            case .none:
+                n.addChild(stroke(CGPoint(x: -0.9, y: -3.0), CGPoint(x: 0.9, y: -3.0), SKColor(red: 0.55, green: 0.33, blue: 0.26, alpha: 1), width: 0.6))   // a mouth
+            case .trimmed, .goatee:
+                n.addChild(stroke(CGPoint(x: -1.4, y: -2.9), CGPoint(x: 1.4, y: -2.9), hair, width: 1.0))
+            case .full, .beard:
+                n.addChild(stroke(CGPoint(x: -2.1, y: -2.8), CGPoint(x: 2.1, y: -2.8), hair, width: 1.4))
+                n.addChild(stroke(CGPoint(x: -2.1, y: -2.8), CGPoint(x: -2.6, y: -3.6), hair, width: 1.0))
+                n.addChild(stroke(CGPoint(x: 2.1, y: -2.8), CGPoint(x: 2.6, y: -3.6), hair, width: 1.0))
+            case .upturned:
+                n.addChild(stroke(CGPoint(x: -1.7, y: -2.9), CGPoint(x: 1.7, y: -2.9), hair, width: 1.2))
+                n.addChild(stroke(CGPoint(x: -1.7, y: -2.9), CGPoint(x: -2.8, y: -1.7), hair, width: 0.9))
+                n.addChild(stroke(CGPoint(x: 1.7, y: -2.9), CGPoint(x: 2.8, y: -1.7), hair, width: 0.9))
+            }
         }
         n.addChild(headgear(side, front: front))
         return n

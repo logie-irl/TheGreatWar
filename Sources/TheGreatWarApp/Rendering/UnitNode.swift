@@ -104,7 +104,7 @@ final class UnitNode: SKNode {
         if kind == .tank {
             // The model itself, and one disc for each tank token still on it.
             let hull = TankArt.hull(side, state: tankState ?? TankState(model: .markIVMale))
-            hull.zRotation = tankHeading ?? (side == .british ? 0 : .pi)      // keeps the way it last drove
+            hull.zRotation = tankHeading ?? (Palette.atTop(side) ? .pi : 0)      // keeps the way it last drove
             hull.position = CGPoint(x: 0, y: 2)
             figuresLayer.addChild(hull)
             figures.append(hull)
@@ -129,7 +129,7 @@ final class UnitNode: SKNode {
         defer { if hadBomber { setSpecialist(had) } }
         let slots = kind == .infantry ? Self.infantrySlots : (kind == .fieldArtillery ? Self.gunCrewSlots : Self.teamSlots)
         // Weapons face the enemy: British fire up the board, Germans down.
-        let weaponFacing: CGFloat = side == .british ? 0 : .pi
+        let weaponFacing: CGFloat = Palette.atTop(side) ? .pi : 0
         if kind == .fieldArtillery {
             // The gun stays while any crew are left; each hit takes a crewman.
             let gun = SoldierArt.fieldGun(side)
@@ -349,7 +349,7 @@ final class UnitNode: SKNode {
             if let layer = corpseLayer {
                 let wreck = TankArt.wreck()
                 wreck.position = position
-                wreck.zRotation = (side == .british ? 0 : .pi) + 0.15
+                wreck.zRotation = (Palette.atTop(side) ? .pi : 0) + 0.15
                 layer.addChild(wreck)
             }
             strength = 0

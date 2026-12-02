@@ -196,6 +196,12 @@ final class GameViewModel: ObservableObject {
     @Published private(set) var graphicsRevision = 0
 
     /// Turn one of the optional graphics on or off and redraw the battlefield with it.
+    /// Turn the battlefield round so the other army is at the foot of the screen.
+    func flipBoard(_ on: Bool) {
+        scene.setFlipped(on)
+        refresh()
+    }
+
     func setGraphics(_ feature: GraphicsOptions.Feature, _ on: Bool) {
         GraphicsOptions.set(feature, on)
         graphicsRevision += 1
