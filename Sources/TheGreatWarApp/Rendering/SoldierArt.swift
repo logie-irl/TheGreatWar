@@ -200,14 +200,13 @@ enum SoldierArt {
     static func facialHair(for nation: Nation, year: Int, variant: Int) -> FacialHair {
         let v = ((variant % 4) + 4) % 4
         let late = year >= 1917
+        let styles: [FacialHair]
         switch nation.parent {
-        case .french:
-            return late ? [.beard, .full, .trimmed, .full][v] : [.beard, .full, .beard, .goatee][v]
-        case .german:
-            return late ? [.trimmed, .none, .none, .full][v] : [.upturned, .full, .none, .goatee][v]
-        default:
-            return late ? [.trimmed, .none, .none, .none][v] : [.trimmed, .full, .trimmed, .none][v]
+        case .french: styles = late ? [.beard, .full, .trimmed, .full] : [.beard, .full, .beard, .goatee]
+        case .german: styles = late ? [.trimmed, .none, .none, .full] : [.upturned, .full, .none, .goatee]
+        default: styles = late ? [.trimmed, .none, .none, .none] : [.trimmed, .full, .trimmed, .none]
         }
+        return styles[v]
     }
 
     static func head(_ side: Side, front: Bool, y: CGFloat, variant: Int = 0) -> SKNode {
