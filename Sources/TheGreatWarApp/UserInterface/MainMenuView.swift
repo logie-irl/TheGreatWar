@@ -19,27 +19,39 @@ struct MainMenuView: View {
                     Text("THE GREAT WAR").font(Palette.title(52)).foregroundStyle(Palette.accent)
                     Text("Western Front Tactical Command · version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0 dev")").font(Palette.body(15)).foregroundStyle(Palette.dim)
                         .padding(.bottom, 26)
+                    // The ways to play, large.
                     menuButton("Continue Battle", enabled: GameViewModel.loadAutosave() != nil) {
                         if let s = GameViewModel.loadAutosave() { onStart(GameViewModel(restoring: s)) }
                     }
-                    menuButton("Saved Battles and Replays") { onSaves() }
-                    menuButton("Choose a Battle") { UserDefaults.standard.set(false, forKey: "select.mode"); onChooseBattle() }
-                    menuButton("Local Multiplayer (Hotseat)") { UserDefaults.standard.set(true, forKey: "select.mode"); onChooseBattle() }
+                    menuButton("Choose a Battle") { onChooseBattle() }
                     menuButton("Skirmish") { onSkirmish() }
                     menuButton("Historical Campaign") { onCampaign() }
-                    menuButton("Scenario Editor") { onEditor() }
-                    menuButton("Tutorial") {
-                        let vm = GameViewModel(mode: .vsAI, scenario: Tutorial.scenario, humanSide: .british, seed: 1915, difficulty: .recruit)
-                        vm.tutorialStep = 0
-                        onStart(vm)
+
+                    // Everything else, small, in two columns.
+                    Rectangle().fill(Palette.accent.opacity(0.35)).frame(width: 320, height: 1).padding(.vertical, 12)
+                    Grid(alignment: .leading, horizontalSpacing: 34, verticalSpacing: 12) {
+                        GridRow {
+                            smallButton("Saved Battles") { onSaves() }
+                            smallButton("Scenario Editor") { onEditor() }
+                        }
+                        GridRow {
+                            smallButton("Tutorial") {
+                                let vm = GameViewModel(mode: .vsAI, scenario: Tutorial.scenario, humanSide: .british, seed: 1915, difficulty: .recruit)
+                                vm.tutorialStep = 0
+                                onStart(vm)
+                            }
+                            smallButton("How to Play") { showHowTo = true }
+                        }
+                        GridRow {
+                            Menu {
+                                TextSizePicker().pickerStyle(.inline)
+                            } label: {
+                                Text("TEXT SIZE").font(Palette.title(13)).foregroundStyle(Palette.text)
+                            }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            smallButton("Quit") { NSApplication.shared.terminate(nil) }
+                        }
                     }
-                    menuButton("How to Play") { showHowTo = true }
-                    HStack(spacing: 10) {
-                        Text("TEXT SIZE").font(Palette.title(13)).foregroundStyle(Palette.dim)
-                        TextSizePicker().labelsHidden().pickerStyle(.menu).frame(width: 150)
-                    }
-                    .padding(.vertical, 4)
-                    menuButton("Quit") { NSApplication.shared.terminate(nil) }
                 }
                 .padding(50)
                 Spacer()
@@ -58,6 +70,15 @@ struct MainMenuView: View {
                 .allowsHitTesting(false)
         }
         .ignoresSafeArea()
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title.uppercased()).font(Palette.title(13)).foregroundStyle(Palette.text)
+                .frame(minWidth: 130, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func menuButton(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
