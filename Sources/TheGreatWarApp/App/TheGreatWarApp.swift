@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GameCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -29,8 +30,15 @@ struct RootView: View {
     enum Screen { case menu, battles, saves, skirmish, campaign }
     @State private var game: GameViewModel?
     @State private var screen = Screen.menu
+    @AppStorage(Palette.textScaleKey) private var textScale = 1.0
 
     var body: some View {
+        // A change of text size redraws whatever is on screen; the battle itself is untouched.
+        let _ = (Palette.textScale = CGFloat(textScale >= 0.8 && textScale <= 1.6 ? textScale : 1))
+        Group { content }.id(textScale)
+    }
+
+    @ViewBuilder private var content: some View {
         if let game {
             BattleView(vm: game) {
                 // A finished campaign battle moves the front; either way the player returns to the map.

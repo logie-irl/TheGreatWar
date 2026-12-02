@@ -104,6 +104,13 @@ enum Palette {
     }
 
     /// Serif, stencil-like military feel without bundling a font.
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .serif) }
-    static func body(_ size: CGFloat) -> Font { .system(size: size, weight: .regular, design: .serif) }
+    /// The player's text size: every interface font is multiplied by it (cards and the map keep their own sizes).
+    static let textScaleKey = "ui.textScale"
+    static let textSizes: [(name: String, scale: Double)] = [("Small", 0.9), ("Standard", 1.0), ("Large", 1.15), ("Extra large", 1.3)]
+    static var textScale: CGFloat = {
+        let stored = UserDefaults.standard.double(forKey: textScaleKey)
+        return stored >= 0.8 && stored <= 1.6 ? CGFloat(stored) : 1
+    }()
+    static func title(_ size: CGFloat) -> Font { .system(size: size * textScale, weight: .heavy, design: .serif) }
+    static func body(_ size: CGFloat) -> Font { .system(size: size * textScale, weight: .regular, design: .serif) }
 }

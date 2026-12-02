@@ -73,8 +73,8 @@ struct HowToPlayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(chapter.number)").font(.system(size: 44, weight: .black, design: .serif)).foregroundStyle(Self.red)
-                    Text(chapter.rawValue.uppercased()).font(.system(size: 26, weight: .heavy, design: .serif)).tracking(1.5)
+                    Text("\(chapter.number)").font(.system(size: 44 * Palette.textScale, weight: .black, design: .serif)).foregroundStyle(Self.red)
+                    Text(chapter.rawValue.uppercased()).font(.system(size: 26 * Palette.textScale, weight: .heavy, design: .serif)).tracking(1.5)
                         .foregroundStyle(Self.ink)
                 }
                 Rectangle().fill(Self.red).frame(height: 3)
@@ -85,13 +85,13 @@ struct HowToPlayView: View {
                         Button("‹ \(Chapter.allCases[chapter.number - 2].rawValue)") { chapter = Chapter.allCases[chapter.number - 2] }
                     }
                     Spacer()
-                    Text("— \(chapter.number) —").font(.system(size: 11, design: .serif)).foregroundStyle(Self.rule)
+                    Text("— \(chapter.number) —").font(.system(size: 11 * Palette.textScale, design: .serif)).foregroundStyle(Self.rule)
                     Spacer()
                     if chapter.number < Chapter.allCases.count {
                         Button("\(Chapter.allCases[chapter.number].rawValue) ›") { chapter = Chapter.allCases[chapter.number] }
                     }
                 }
-                .buttonStyle(.plain).font(.system(size: 12, weight: .semibold, design: .serif)).foregroundStyle(Self.red)
+                .buttonStyle(.plain).font(.system(size: 12 * Palette.textScale, weight: .semibold, design: .serif)).foregroundStyle(Self.red)
                 .padding(.top, 10)
             }
             .padding(34)
@@ -201,22 +201,22 @@ struct HowToPlayView: View {
     // MARK: Building blocks
 
     private func para(_ text: String) -> some View {
-        Text(text).font(.system(size: 14, design: .serif)).foregroundStyle(Self.ink)
+        Text(text).font(.system(size: 14 * Palette.textScale, design: .serif)).foregroundStyle(Self.ink)
             .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(size: 13, weight: .heavy, design: .serif)).tracking(1.2)
+        Text(text.uppercased()).font(.system(size: 13 * Palette.textScale, weight: .heavy, design: .serif)).tracking(1.2)
             .foregroundStyle(Self.red).padding(.top, 6)
     }
 
     private func step(_ n: Int, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.system(size: 15, weight: .black, design: .serif)).foregroundStyle(Self.paper)
+            Text("\(n)").font(.system(size: 15 * Palette.textScale, weight: .black, design: .serif)).foregroundStyle(Self.paper)
                 .frame(width: 28, height: 28).background(Circle().fill(Self.red))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .bold, design: .serif)).foregroundStyle(Self.ink)
-                Text(text).font(.system(size: 13, design: .serif)).foregroundStyle(Self.ink.opacity(0.85))
+                Text(title).font(.system(size: 15 * Palette.textScale, weight: .bold, design: .serif)).foregroundStyle(Self.ink)
+                Text(text).font(.system(size: 13 * Palette.textScale, design: .serif)).foregroundStyle(Self.ink.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -224,9 +224,9 @@ struct HowToPlayView: View {
 
     private func note(_ label: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(label).font(.system(size: 10, weight: .heavy, design: .serif)).tracking(1).foregroundStyle(Self.paper)
+            Text(label).font(.system(size: 10 * Palette.textScale, weight: .heavy, design: .serif)).tracking(1).foregroundStyle(Self.paper)
                 .padding(.horizontal, 7).padding(.vertical, 4).background(Self.red)
-            Text(text).font(.system(size: 13, design: .serif)).italic().foregroundStyle(Self.ink)
+            Text(text).font(.system(size: 13 * Palette.textScale, design: .serif)).italic().foregroundStyle(Self.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
@@ -240,12 +240,12 @@ struct HowToPlayView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.97, green: 0.94, blue: 0.86))
                 RoundedRectangle(cornerRadius: 7).strokeBorder(Self.rule, lineWidth: 1.5)
-                Image(systemName: symbol).font(.system(size: 17, weight: .bold)).foregroundStyle(Self.ink)
+                Image(systemName: symbol).font(.system(size: 17 * Palette.textScale, weight: .bold)).foregroundStyle(Self.ink)
             }
             .frame(width: 38, height: 38)
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-            Text(name).font(.system(size: 14, weight: .bold, design: .serif)).foregroundStyle(Self.ink).frame(width: 150, alignment: .leading)
-            Text(text).font(.system(size: 13, design: .serif)).foregroundStyle(Self.ink.opacity(0.85))
+            Text(name).font(.system(size: 14 * Palette.textScale, weight: .bold, design: .serif)).foregroundStyle(Self.ink).frame(width: 150, alignment: .leading)
+            Text(text).font(.system(size: 13 * Palette.textScale, design: .serif)).foregroundStyle(Self.ink.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -256,7 +256,7 @@ struct HowToPlayView: View {
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(headers.enumerated()), id: \.offset) { _, h in
-                    Text(h.uppercased()).font(.system(size: 10, weight: .heavy, design: .serif)).tracking(0.8)
+                    Text(h.uppercased()).font(.system(size: 10 * Palette.textScale, weight: .heavy, design: .serif)).tracking(0.8)
                         .foregroundStyle(Self.paper)
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -266,7 +266,7 @@ struct HowToPlayView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { j, cell in
-                        Text(cell).font(.system(size: 12.5, weight: j == 0 ? .bold : .regular, design: .serif))
+                        Text(cell).font(.system(size: 12.5 * Palette.textScale, weight: j == 0 ? .bold : .regular, design: .serif))
                             .foregroundStyle(Self.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 9).padding(.vertical, 6)

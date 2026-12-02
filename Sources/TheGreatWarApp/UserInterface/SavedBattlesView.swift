@@ -307,3 +307,17 @@ struct SkirmishView: View {
         }
     }
 }
+
+/// Text size for the whole interface. In a menu it shows as a submenu; elsewhere as a pop-up.
+struct TextSizePicker: View {
+    @AppStorage(Palette.textScaleKey) private var scale = 1.0
+
+    var body: some View {
+        Picker("Text size", selection: $scale) {
+            ForEach(Palette.textSizes.indices, id: \.self) { i in
+                Text(Palette.textSizes[i].name).tag(Palette.textSizes[i].scale)
+            }
+        }
+        .help("Makes the writing in panels, menus, briefings and the rules reference larger or smaller.")
+    }
+}

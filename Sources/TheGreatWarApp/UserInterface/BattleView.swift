@@ -41,7 +41,8 @@ struct BattleView: View {
         return HandColumn.slot(atLocalY: dragLocation.y - handFrame.minY, count: hand.count, selectedIndex: selectedIndex)
     }
 
-    static let sidebarWidth: CGFloat = 340
+    /// The side panel widens a little with larger text so lines do not wrap to nothing.
+    static var sidebarWidth: CGFloat { 340 * min(1.2, max(1, Palette.textScale)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -261,6 +262,7 @@ struct BattleView: View {
                 Button("Zoom out (−)") { vm.scene.zoomStep(closer: false) }
                 Button("Fit whole battlefield (0)") { vm.scene.resetCamera() }
                 Toggle("Drag units to move", isOn: $dragUnits)
+                TextSizePicker()
                 Button("Save battle") { vm.saveAs() }
                     .disabled(vm.mode == .replay)
                 Divider()

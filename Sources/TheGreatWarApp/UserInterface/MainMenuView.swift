@@ -28,6 +28,11 @@ struct MainMenuView: View {
                     menuButton("Historical Campaign") { onCampaign() }
                     menuButton("Scenario Editor", enabled: false) {}
                     menuButton("How to Play") { showHowTo = true }
+                    HStack(spacing: 10) {
+                        Text("TEXT SIZE").font(Palette.title(13)).foregroundStyle(Palette.dim)
+                        TextSizePicker().labelsHidden().pickerStyle(.menu).frame(width: 150)
+                    }
+                    .padding(.vertical, 4)
                     menuButton("Quit") { NSApplication.shared.terminate(nil) }
                 }
                 .padding(50)
