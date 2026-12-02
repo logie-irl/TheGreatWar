@@ -137,6 +137,11 @@ struct ScenarioEditorView: View {
     private var tools: some View {
         VStack(alignment: .leading, spacing: 14) {
             group("GROUND") {
+                Button { resetGround() } label: {
+                    Label("Reset to grassland", systemImage: "leaf").frame(maxWidth: .infinity)
+                }
+                .help("Turn every hex back to open countryside and clear wire, craters and fortified positions. Units and objectives stay. Undo brings it all back.")
+                .padding(.bottom, 4)
                 ForEach(Self.terrainOrder, id: \.self) { code in
                     if let terrain = ScenarioDefinition.legend[code] {
                         toolRow(.terrain(code), terrain.displayName) {
@@ -285,6 +290,17 @@ struct ScenarioEditorView: View {
             if strokeAdds { if !list[i].hexes.contains(c) { list[i].hexes.append(c) } } else { list[i].hexes.removeAll { $0 == c } }
             draft.medalObjectives = list
         }
+    }
+
+    /// Every hex back to open countryside, with nothing lying on it. Units and objectives stay.
+    private func resetGround() {
+        pushUndo()
+        draft.rows = Array(repeating: String(repeating: ".", count: draft.width), count: draft.height)
+        draft.wire = nil
+        draft.craters = nil
+        draft.fortified = nil
+        draft.turns = nil
+        message = "The ground is reset to grassland. Undo brings it back."
     }
 
     private func toggled(_ list: [HexCoord]?, _ c: HexCoord, add: Bool) -> [HexCoord]? {
