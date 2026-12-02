@@ -224,7 +224,9 @@ final class BattleScene: SKScene {
         let r = Self.hexSize + 0.5
         let halfW = sqrt(3) * r / 2
         for h in map.halfHexes {
-            let inward: CGFloat = h.col < 0 ? 1 : -1      // left edge: keep the right half; right edge: the left half
+            // Left edge: keep the right half; right edge: the left half. With the board turned
+            // round, the hex beyond column 0 is on the right.
+            let inward: CGFloat = (h.col < 0) != Palette.boardFlipped ? 1 : -1
             let path = CGMutablePath()
             path.move(to: CGPoint(x: 0, y: r))
             path.addLine(to: CGPoint(x: inward * halfW, y: r / 2))
@@ -243,9 +245,12 @@ final class BattleScene: SKScene {
         terrainLayer.addChild(trenches)
 
         // Vignette-ish lighting: a soft dark border around the map.
-        let first = Self.center(HexCoord(0, 0)), last = Self.center(HexCoord(map.width - 1, map.height - 1))
-        let rect = CGRect(x: first.x - Self.hexSize * 2, y: last.y - Self.hexSize * 2,
-                          width: last.x - first.x + Self.hexSize * 4, height: first.y - last.y + Self.hexSize * 4)
+        // Corner to corner whichever way round the board is drawn.
+        let cornerA = Self.center(HexCoord(0, 0)), cornerB = Self.center(HexCoord(map.width - 1, map.height - 1))
+        let minX = min(cornerA.x, cornerB.x), maxX = max(cornerA.x, cornerB.x)
+        let minY = min(cornerA.y, cornerB.y), maxY = max(cornerA.y, cornerB.y)
+        let rect = CGRect(x: minX - Self.hexSize * 2, y: minY - Self.hexSize * 2,
+                          width: maxX - minX + Self.hexSize * 4, height: maxY - minY + Self.hexSize * 4)
         let frame = SKShapeNode(rect: rect, cornerRadius: 12)
         frame.strokeColor = SKColor(white: 0, alpha: 0.5)
         frame.lineWidth = 18

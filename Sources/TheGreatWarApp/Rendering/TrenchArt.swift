@@ -88,7 +88,9 @@ enum TrenchArt {
             let main = map.terrain(at: c) == .trench
             let p = center(c)
             // Which way is the enemy? Trenches in the top half face down the board and vice versa.
-            let enemyUp: CGFloat = c.row >= map.height / 2 ? 1 : -1
+            // The enemy is up the screen for trenches in the lower half as drawn; with the board
+            // turned round that is the other half of the rows.
+            let enemyUp: CGFloat = (c.row >= map.height / 2) != Palette.boardFlipped ? 1 : -1
             let links = c.neighbors().filter { map.contains($0) && isTrench(map.terrain(at: $0)) }
             var segments: [(CGPoint, CGPoint)] = []
             for n in links where (n.row, n.col) > (c.row, c.col) {
@@ -97,11 +99,13 @@ enum TrenchArt {
             let sameRow = links.filter { $0.row == c.row }
             if sameRow.isEmpty || c.col == 0 || c.col == map.width - 1 {
                 // Run the line to the hex edge so trench ends don't stop abruptly mid-hex.
+                // Lower columns are to the left, unless the board is turned round.
+                let lowerSide: CGFloat = Palette.boardFlipped ? 1 : -1
                 if !sameRow.contains(where: { $0.col < c.col }) {
-                    segments.append((CGPoint(x: p.x - halfWidth * 0.95, y: p.y), p))
+                    segments.append((CGPoint(x: p.x + lowerSide * halfWidth * 0.95, y: p.y), p))
                 }
                 if !sameRow.contains(where: { $0.col > c.col }) {
-                    segments.append((p, CGPoint(x: p.x + halfWidth * 0.95, y: p.y)))
+                    segments.append((p, CGPoint(x: p.x - lowerSide * halfWidth * 0.95, y: p.y)))
                 }
             }
             for (a, b) in segments {
