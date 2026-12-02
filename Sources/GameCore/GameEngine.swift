@@ -726,7 +726,9 @@ public enum GameEngine {
             let card = try combatCardInHand(cardID, side: s.activeSide, in: s)
             guard card.timing == .beforeOwnCloseCombat || card.timing == .beforeOwnCombat else { throw RuleError.wrongTiming }
             guard ownSlotOpen(card, in: s) else { throw RuleError.combatCardAlreadyPlayed }
-            guard s.hqCount(s.activeSide) >= card.hqCost else { throw RuleError.notEnoughHQ }
+            // Under Direct From HQ the attacker's own order costs tokens too: both must be affordable.
+            let orderCost = s.unit(uid).map { !s.ordered.contains($0.id) && $0.tank?.alwaysOrdered != true ? s.orderPlan.hqPerUnit : 0 } ?? 0
+            guard s.hqCount(s.activeSide) >= card.hqCost + orderCost else { throw RuleError.notEnoughHQ }
             if card.timing == .beforeOwnCloseCombat, let u = s.unit(uid), let t = s.unit(tid),
                u.position.distance(to: t.position) != 1 { throw RuleError.wrongTiming }
             // Validate the attack on a scratch copy first so a refused attack doesn't spend the card.

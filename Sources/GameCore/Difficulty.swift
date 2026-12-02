@@ -17,7 +17,7 @@ public enum AIDifficulty: String, Codable, CaseIterable, Sendable {
     public var summary: String {
         switch self {
         case .recruit: return "Plays whatever card comes to hand, keeps its combat cards in its pocket and rarely presses an attack."
-        case .veteran: return "Chooses its cards sensibly and uses combat cards on its own turn, but does not answer yours."
+        case .veteran: return "Moves and fights as well as a Commander and uses combat cards on its own turn, but does not answer yours and sometimes plays a poor card."
         case .commander: return "The full opponent: combat cards, reactions, cross fire and artillery, weighing risk against gain."
         case .fieldMarshal: return "As Commander, but concentrates fire on weakened units, fights harder for objectives and guards its own."
         }
@@ -27,12 +27,12 @@ public enum AIDifficulty: String, Codable, CaseIterable, Sendable {
         var w = SimpleAI.Weights()
         switch self {
         case .recruit:
-            w.risk = 0.15; w.push = 0.15; w.minAttack = 0.35; w.minMove = 0.4
-            w.usesCombatCards = false; w.reacts = false; w.crossFires = false; w.cardNoise = 45; w.fortifies = false
+            w.risk = 0.1; w.push = 0.1; w.minAttack = 0.45; w.minMove = 0.45
+            w.usesCombatCards = false; w.reacts = false; w.crossFires = false; w.cardNoise = 60; w.fortifies = false
             w.objective = 0.5
         case .veteran:
-            w.risk = 0.3; w.push = 0.22; w.minAttack = 0.2; w.minMove = 0.25
-            w.reacts = false; w.crossFires = false; w.cardNoise = 10
+            // Commander's judgement of moves and attacks, without the reactions and with the odd poor card.
+            w.reacts = false; w.cardNoise = 15
         case .commander:
             break
         case .fieldMarshal:

@@ -44,6 +44,7 @@ final class SkirmishAndDifficultyTests: XCTestCase {
     func testLevelsDifferInJudgementOnly() {
         XCTAssertFalse(AIDifficulty.recruit.weights.usesCombatCards)
         XCTAssertFalse(AIDifficulty.veteran.weights.reacts)
+        XCTAssertGreaterThan(AIDifficulty.recruit.weights.cardNoise, AIDifficulty.veteran.weights.cardNoise)
         XCTAssertTrue(AIDifficulty.commander.weights.reacts)
         XCTAssertGreaterThan(AIDifficulty.fieldMarshal.weights.focus, 0)
         XCTAssertEqual(AIDifficulty.allCases.count, 4)

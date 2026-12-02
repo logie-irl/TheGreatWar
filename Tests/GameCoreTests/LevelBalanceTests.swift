@@ -35,7 +35,7 @@ final class LevelBalanceTests: XCTestCase {
         for (stronger, weaker) in pairs {
             var wins = 0, losses = 0, unfinished = 0, medalsFor = 0, medalsAgainst = 0
             for (g, scenario) in grounds.enumerated() {
-                for round in 0..<3 {
+                for round in 0..<4 {
                     let seed = UInt64(1000 + g * 10 + round)
                     // Each ground and seed is played from both seats, so the map favours neither level.
                     for strongerIsBritish in [true, false] {

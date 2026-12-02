@@ -470,7 +470,9 @@ public enum SimpleAI {
         let me = s.activeSide
         let close = u.position.distance(to: t.position) == 1
         let flags = close ? s.map.rules(at: t.position).ignoreFlagsClose : s.map.rules(at: t.position).ignoreFlagsRanged
-        for card in s.combatHand(me) where card.hqCost <= s.hqCount(me) && GameEngine.ownSlotOpen(card, in: s) {
+        // Under Direct From HQ the unit's own order has to be paid for as well.
+        let orderCost = s.ordered.contains(uid) || u.tank?.alwaysOrdered == true ? 0 : s.orderPlan.hqPerUnit
+        for card in s.combatHand(me) where card.hqCost + orderCost <= s.hqCount(me) && GameEngine.ownSlotOpen(card, in: s) {
             if card.effect == .handGrenade && close { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
             if card.effect == .lice && flags > 0 { return .attackWithCard(unitID: uid, targetID: tid, cardID: card.id) }
         }
