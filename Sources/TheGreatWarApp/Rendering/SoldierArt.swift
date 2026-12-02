@@ -213,11 +213,32 @@ enum SoldierArt {
         let n = SKNode()
         n.position = CGPoint(x: 0, y: y)
         n.addChild(ellipse(CGRect(x: -4, y: -4, width: 8, height: 8), skin, line: 0.9))
+        let hairs: [SKColor] = [SKColor(red: 0.30, green: 0.19, blue: 0.10, alpha: 1), SKColor(red: 0.13, green: 0.10, blue: 0.08, alpha: 1),
+                                SKColor(red: 0.52, green: 0.38, blue: 0.20, alpha: 1), SKColor(red: 0.42, green: 0.40, blue: 0.38, alpha: 1)]
+        let hair = hairs[((variant % 4) + 4) % 4]
+        let style = facialHair(for: Palette.nation(side), year: Palette.groundYear, variant: variant)
+        if !front {
+            // Seen from behind, a man's whiskers still show: the ends of a big moustache past his
+            // cheeks, the fringe of a beard under his jaw, side-whiskers below the cap.
+            switch style {
+            case .full, .upturned:
+                let lift: CGFloat = style == .upturned ? 1.1 : -0.7
+                n.addChild(stroke(CGPoint(x: -3.7, y: -1.9), CGPoint(x: -5.3, y: -1.9 + lift), hair, width: 1.1))
+                n.addChild(stroke(CGPoint(x: 3.7, y: -1.9), CGPoint(x: 5.3, y: -1.9 + lift), hair, width: 1.1))
+            case .beard:
+                let fringe = CGMutablePath()
+                fringe.move(to: CGPoint(x: -4.3, y: -0.6))
+                fringe.addQuadCurve(to: CGPoint(x: 4.3, y: -0.6), control: CGPoint(x: 0, y: -8.2))
+                fringe.addQuadCurve(to: CGPoint(x: -4.3, y: -0.6), control: CGPoint(x: 0, y: -6.4))
+                n.addChild(shape(fringe, hair, line: 0.4))
+            case .trimmed, .goatee:
+                n.addChild(stroke(CGPoint(x: -3.9, y: 0.4), CGPoint(x: -3.6, y: -1.8), hair, width: 0.9))
+                n.addChild(stroke(CGPoint(x: 3.9, y: 0.4), CGPoint(x: 3.6, y: -1.8), hair, width: 0.9))
+            case .none:
+                break
+            }
+        }
         if front {
-            let hairs: [SKColor] = [SKColor(red: 0.30, green: 0.19, blue: 0.10, alpha: 1), SKColor(red: 0.13, green: 0.10, blue: 0.08, alpha: 1),
-                                    SKColor(red: 0.52, green: 0.38, blue: 0.20, alpha: 1), SKColor(red: 0.42, green: 0.40, blue: 0.38, alpha: 1)]
-            let hair = hairs[((variant % 4) + 4) % 4]
-            let style = facialHair(for: Palette.nation(side), year: Palette.groundYear, variant: variant)
             // A beard goes on first, so the eyes and moustache sit over it.
             if style == .beard {
                 let jaw = CGMutablePath()
