@@ -4,6 +4,7 @@ import GameCore
 /// Settings, reached from the main menu: how the game looks and behaves, and the rules reference.
 /// Every switch here is also in the gear menu during a battle; they are the same settings.
 struct SettingsView: View {
+    var onStart: (GameViewModel) -> Void = { _ in }
     var onBack: () -> Void
 
     @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
@@ -26,18 +27,31 @@ struct SettingsView: View {
                     Button("Back") { onBack() }.keyboardShortcut(.cancelAction)
                 }
                 VStack(alignment: .leading, spacing: 20) {
+                    group("LEARNING THE GAME") {
+                        HStack(spacing: 12) {
+                            Button {
+                                let vm = GameViewModel(mode: .vsAI, scenario: Tutorial.scenario, humanSide: .british, seed: 1915, difficulty: .recruit)
+                                vm.tutorialStep = 0
+                                onStart(vm)
+                            } label: {
+                                Label("Tutorial", systemImage: "flag").font(Palette.title(14))
+                                    .padding(.horizontal, 14).padding(.vertical, 6)
+                            }
+                            .buttonStyle(.borderedProminent).tint(Self.brass)
+                            Button { showHowTo = true } label: {
+                                Label("How to Play", systemImage: "book").font(Palette.title(14))
+                                    .padding(.horizontal, 14).padding(.vertical, 6)
+                            }
+                            .buttonStyle(.borderedProminent).tint(Self.brass)
+                        }
+                        note("The tutorial is a small guided battle. How to Play is the full rules, chapter by chapter.")
+                    }
                     group("READING") {
                         HStack(spacing: 12) {
                             Text("Text size").font(Palette.body(14)).foregroundStyle(Palette.text)
                             TextSizePicker().labelsHidden().pickerStyle(.segmented).frame(width: 380)
                         }
                         note("Makes the writing in panels, menus, briefings and the rules reference larger or smaller.")
-                        Button { showHowTo = true } label: {
-                            Label("How to Play", systemImage: "book").font(Palette.title(14))
-                                .padding(.horizontal, 14).padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent).tint(Self.brass)
-                        note("The full rules, chapter by chapter.")
                     }
                     group("POWER") {
                         toggle("Save energy", $saveEnergy, "Draws at half the frame rate, which is much easier on the battery. Switch it off for the smoothest animation.")

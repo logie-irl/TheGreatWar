@@ -27,24 +27,13 @@ struct MainMenuView: View {
                     menuButton("Skirmish") { onSkirmish() }
                     menuButton("Historical Campaign") { onCampaign() }
 
-                    // Everything else, small, in two columns.
+                    // Everything else: one quiet line.
                     Rectangle().fill(Palette.accent.opacity(0.35)).frame(width: 320, height: 1).padding(.vertical, 12)
-                    Grid(alignment: .leading, horizontalSpacing: 34, verticalSpacing: 12) {
-                        GridRow {
-                            smallButton("Saved Battles") { onSaves() }
-                            smallButton("Scenario Editor") { onEditor() }
-                        }
-                        GridRow {
-                            smallButton("Tutorial") {
-                                let vm = GameViewModel(mode: .vsAI, scenario: Tutorial.scenario, humanSide: .british, seed: 1915, difficulty: .recruit)
-                                vm.tutorialStep = 0
-                                onStart(vm)
-                            }
-                            smallButton("Settings") { onSettings() }
-                        }
-                        GridRow {
-                            smallButton("Quit") { NSApplication.shared.terminate(nil) }
-                        }
+                    HStack(spacing: 26) {
+                        smallButton("Saved Battles") { onSaves() }
+                        smallButton("Editor") { onEditor() }
+                        smallButton("Settings") { onSettings() }
+                        smallButton("Quit") { NSApplication.shared.terminate(nil) }
                     }
                 }
                 .padding(50)
@@ -68,7 +57,7 @@ struct MainMenuView: View {
     private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title.uppercased()).font(Palette.title(13)).foregroundStyle(Palette.text)
-                .frame(minWidth: 130, alignment: .leading)
+                .fixedSize()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

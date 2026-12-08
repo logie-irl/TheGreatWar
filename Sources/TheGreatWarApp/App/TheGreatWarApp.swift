@@ -68,7 +68,7 @@ struct RootView: View {
             case .battles:
                 ScenarioSelectView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .settings:
-                SettingsView(onBack: { screen = .menu })
+                SettingsView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .saves:
                 SavedBattlesView(onStart: { screen = .menu; self.game = $0 }, onBack: { screen = .menu })
             case .campaign:
