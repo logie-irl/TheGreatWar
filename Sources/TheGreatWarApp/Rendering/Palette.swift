@@ -109,6 +109,15 @@ enum Palette {
     /// Whether a side is drawn along the top edge of the screen (and so faces the viewer).
     static func atTop(_ side: Side) -> Bool { (side == .german) != boardFlipped }
 
+    /// "Save energy" (gear menu and main menu; on unless switched off): the game draws at half
+    /// the frame rate. Everything also slows right down while the game is not the front window,
+    /// and Low Power Mode on the Mac switches the saving on by itself.
+    static let saveEnergyKey = "power.saver"
+    static func frameRate(saving: Bool, active: Bool, full: Int = 60) -> Int {
+        if !active { return 5 }
+        return saving || ProcessInfo.processInfo.isLowPowerModeEnabled ? full / 2 : full
+    }
+
     /// The player's text size: every interface font is multiplied by it (cards and the map keep their own sizes).
     static let textScaleKey = "ui.textScale"
     static let textSizes: [(name: String, scale: Double)] = [("Small", 0.9), ("Standard", 1.0), ("Large", 1.15), ("Extra large", 1.3)]

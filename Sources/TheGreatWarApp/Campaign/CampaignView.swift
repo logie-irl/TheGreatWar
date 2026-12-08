@@ -22,7 +22,7 @@ struct CampaignView: View {
 
     var body: some View {
         ZStack {
-            MenuBackdrop().ignoresSafeArea()
+            MenuBackdrop(dimmed: true).ignoresSafeArea()
             Color.black.opacity(0.66).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
@@ -190,10 +190,12 @@ struct CampaignMap: View {
     private var seed: UInt64 { campaign.name.unicodeScalars.reduce(UInt64(7)) { $0 &* 31 &+ UInt64($1.value) } }
     /// When the map came on screen, so the last battle's result can flash for a moment.
     @State private var shownAt = Date().timeIntervalSinceReferenceDate
+    @Environment(\.controlActiveState) private var windowState
+    @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / Double(Palette.frameRate(saving: saveEnergy, active: windowState != .inactive, full: 30)))) { timeline in
                 Canvas { ctx, size in
                     draw(&ctx, size, time: timeline.date.timeIntervalSinceReferenceDate)
                 }

@@ -39,7 +39,7 @@ struct RollOfHonourView: View {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.07), Color(red: 0.10, green: 0.09, blue: 0.08)],
                                startPoint: .top, endPoint: .bottom)
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                     let t = timeline.date.timeIntervalSince(started)
                     let travel = min(CGFloat(t * speed), fullTravel(geo.size.height)) - (finished ? scrollBack : 0)
                     // The roll is far taller than the window. It is laid over a window-sized base so its

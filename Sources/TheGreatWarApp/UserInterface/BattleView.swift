@@ -7,6 +7,8 @@ struct BattleView: View {
     @ObservedObject var vm: GameViewModel
     var onExit: () -> Void
     @AppStorage("panel.sidebar") private var sidebarOpen = true
+    @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
+    @Environment(\.controlActiveState) private var windowState
     @AppStorage("panel.hand") private var showHand = true
     @AppStorage("panel.combat") private var showCombat = true
     @AppStorage("panel.artillery") private var showArtillery = true
@@ -60,7 +62,7 @@ struct BattleView: View {
                 }
                 // The battlefield takes the full height and all remaining width.
                 ZStack {
-                    SpriteView(scene: vm.scene, preferredFramesPerSecond: 60)
+                    SpriteView(scene: vm.scene, preferredFramesPerSecond: Palette.frameRate(saving: saveEnergy, active: windowState != .inactive))
                         .accessibilityLabel("Battlefield")
                     if let c = dragCard, vm.canPlayCards, insertionSlot == nil {
                         // Drop zone feedback while a card is dragged out of the hand.
@@ -274,6 +276,7 @@ struct BattleView: View {
                     vm.flipBoard(on)
                 }))
                 TextSizePicker()
+                Toggle("Save energy (30 frames a second)", isOn: $saveEnergy)
                 Button("Save battle") { vm.saveAs() }
                     .disabled(vm.mode == .replay)
                 Divider()

@@ -7,11 +7,18 @@ import SwiftUI
 /// Honours Reduce Motion with a still frame.
 struct MenuBackdrop: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlActiveState) private var windowState
+    @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
+    /// True where the backdrop sits dimmed behind another screen: it then moves at a crawl.
+    var dimmed = false
 
     private static let ink = Color(red: 0.02, green: 0.02, blue: 0.02)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion)) { timeline in
+        // Thirty frames a second is plenty for drifting smoke and distant aircraft; fifteen when saving
+        // energy or when it is only a dimmed background; next to nothing when the window is not in front.
+        let rate = Palette.frameRate(saving: saveEnergy || dimmed, active: windowState != .inactive, full: 30)
+        TimelineView(.animation(minimumInterval: 1.0 / Double(rate), paused: reduceMotion)) { timeline in
             Canvas { ctx, size in
                 let t = reduceMotion ? 7.0 : timeline.date.timeIntervalSinceReferenceDate
                 draw(&ctx, size: size, t: t)

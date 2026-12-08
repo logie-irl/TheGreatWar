@@ -115,7 +115,7 @@ struct SkirmishView: View {
         // The preview is painted in the ground of the chosen year.
         let _ = (Palette.groundYear = options.year)
         return ZStack {
-            MenuBackdrop().ignoresSafeArea()
+            MenuBackdrop(dimmed: true).ignoresSafeArea()
             Color.black.opacity(0.62).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
