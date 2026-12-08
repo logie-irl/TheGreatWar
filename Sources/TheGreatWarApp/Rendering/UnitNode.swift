@@ -139,24 +139,32 @@ final class UnitNode: SKNode {
         }
         for i in 0..<min(max(count, 0), slots.count) {
             let f: SKNode
+            // Everything that changes how a figure looks goes into its key, so each distinct
+            // figure is drawn once and shared by every unit that shows it.
+            let look = "\(side.rawValue)-\(Palette.nation(side).rawValue)-\(Palette.groundYear)-\(Palette.atTop(side) ? "t" : "b")-\(GraphicsOptions.figures ? "d" : "p")"
+            let nation = side
             switch (kind, i) {
-            case (.machineGun, 0): f = SoldierArt.machineGun(side); f.zRotation = weaponFacing
-            case (.mortar, 0): f = SoldierArt.mortar(side); f.zRotation = weaponFacing
+            case (.machineGun, 0): f = Bakery.figure("mg-\(look)") { SoldierArt.machineGun(nation) }; f.zRotation = weaponFacing
+            case (.mortar, 0): f = Bakery.figure("mortar-\(look)") { SoldierArt.mortar(nation) }; f.zRotation = weaponFacing
             case (.infantry, _):
                 if GraphicsOptions.figures {
                     // A mixed section: most standing, one or two kneeling to fire or leaning into the advance.
                     let style = (i * 5 + unitID * 7) % 6
-                    if style == 1 {
-                        f = SoldierArt.kneelingRifleman(side, pose: i + unitID)
-                    } else {
-                        f = SoldierArt.rifleman(side, pose: (i + unitID) % 4, advancing: style == 4)
-                    }
+                    let pose = (i + unitID) % 4
                     // The first man is the section's NCO.
-                    if i == 0 { f.addChild(SoldierArt.chevrons(at: CGPoint(x: 3.3, y: style == 1 ? 0.6 : 2.4))) }
+                    let nco = i == 0
+                    f = Bakery.figure("inf-\(look)-\(style == 1 ? "k" : (style == 4 ? "a" : "s"))-\(pose)-\(nco)") {
+                        let man = style == 1 ? SoldierArt.kneelingRifleman(nation, pose: pose) : SoldierArt.rifleman(nation, pose: pose, advancing: style == 4)
+                        if nco { man.addChild(SoldierArt.chevrons(at: CGPoint(x: 3.3, y: style == 1 ? 0.6 : 2.4))) }
+                        return man
+                    }
                 } else {
-                    f = SoldierArt.rifleman(side, pose: (i + unitID) % 4)
+                    let pose = (i + unitID) % 4
+                    f = Bakery.figure("inf-\(look)-plain-\(pose)") { SoldierArt.rifleman(nation, pose: pose) }
                 }
-            default: f = SoldierArt.crewman(side, pose: i)
+            default:
+                let pose = i % 4
+                f = Bakery.figure("crew-\(look)-\(pose)") { SoldierArt.crewman(nation, pose: pose) }
             }
             f.position = slots[i]
             f.zPosition = -slots[i].y / 100     // lower figures overlap higher ones

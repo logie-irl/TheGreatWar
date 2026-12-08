@@ -32,7 +32,7 @@ swift run TheGreatWar # launches the game window
 
 **Install as an app**
 ```sh
-VERSION=2.0 bash Tools/make-app.sh
+VERSION=3.0 bash Tools/make-app.sh
 ```
 This builds a release, wraps it as `The Great War.app` with its icon and version, signs it for this Mac, copies your local scenario files to `~/Library/Application Support/TheGreatWar/Scenarios`, installs the app into `/Applications` and opens it. Change `VERSION` to label a later build. The app is for this Mac only: it is not notarised and is not meant to be passed on.
 
@@ -89,6 +89,8 @@ Combat cards sit beside the Command hand, each with its HQ cost on a wax seal. W
 - Gear menu: animation speed, six groups of optional graphics, the battle log, saving, and drag-to-move.
 
 ## Art and sound
+Since version 3.0 the art is drawn in code once and baked into textures, so the game moves pictures about instead of redrawing shapes every frame; "Fast drawing" in the gear menu switches that off. A "Save energy" switch halves the frame rate.
+
 Everything is made in code: terrain, soldiers, tanks, flags, dice, card faces and every sound effect. There are no image or audio files from the publisher or anyone else. Card titles are the published ones; the rules text on each card is a paraphrase.
 
 Optional: to show your own photos of your Command cards, save each picture as `<card-id>.png` in `~/Library/Application Support/TheGreatWar/CardArt/`. Pictures stay on your Mac and are never committed.

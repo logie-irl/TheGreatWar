@@ -72,6 +72,25 @@ final class BattleScene: SKScene {
                                   owner: view, userInfo: nil)
         view.addTrackingArea(area)
         installGestureMonitor(for: view)
+        // Now there is a view to render with: turn the ground into one picture, and drop the units
+        // so they are rebuilt from baked figures on the redraw that `onReady` asks for.
+        Bakery.view = view
+        Bakery.flatten(terrainLayer, margin: 30)
+        if Bakery.enabled {
+            for node in unitNodes.values { node.removeFromParent() }
+            unitNodes.removeAll()
+            DispatchQueue.main.async { [weak self] in self?.onReady?() }
+        }
+    }
+
+    /// Called once the battlefield is on screen, so the owner can draw the units again.
+    var onReady: (() -> Void)?
+
+    /// Switch baked drawing on or off (gear menu) and draw everything again that way.
+    func setBaked(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Bakery.key)
+        Bakery.reset()
+        refreshGround()
     }
 
     // MARK: Geometry
@@ -260,6 +279,8 @@ final class BattleScene: SKScene {
         if GraphicsOptions.dressing { drawBorder(rect) }
         mapRect = rect.insetBy(dx: Self.hexSize * 1.2, dy: Self.hexSize * 0.7)
         drawnCells = map.cells
+        // The ground does not move: from here on it is a single picture.
+        Bakery.flatten(terrainLayer, margin: 30)
     }
 
     /// A printed-map border: fine double rule, corner ticks and the battle's name on a plate.

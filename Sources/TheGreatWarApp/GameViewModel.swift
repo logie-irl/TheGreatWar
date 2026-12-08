@@ -202,6 +202,12 @@ final class GameViewModel: ObservableObject {
         refresh()
     }
 
+    /// Baked drawing: art turned into textures once, instead of redrawn as shapes every frame.
+    func setBaked(_ on: Bool) {
+        scene.setBaked(on)
+        refresh()
+    }
+
     func setGraphics(_ feature: GraphicsOptions.Feature, _ on: Bool) {
         GraphicsOptions.set(feature, on)
         graphicsRevision += 1
@@ -261,6 +267,7 @@ final class GameViewModel: ObservableObject {
         scene.mapTitle = scenario.name
         scene.configure(map: state.map, labels: scenario.labels ?? [])
         scene.onHexClick = { [weak self] c in self?.hexClicked(c) }
+        scene.onReady = { [weak self] in self?.refresh() }
         scene.onUnitDragBegin = { [weak self] c in self?.pickUpUnit(at: c) ?? false }
         scene.onHexShiftClick = { [weak self] c in self?.hexShiftClicked(c) }
         scene.onHexHover = { [weak self] c in self?.hoveredHex = c }

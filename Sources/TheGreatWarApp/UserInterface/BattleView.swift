@@ -8,6 +8,8 @@ struct BattleView: View {
     var onExit: () -> Void
     @AppStorage("panel.sidebar") private var sidebarOpen = true
     @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
+    @AppStorage("debug.counters") private var showCounters = false
+    @AppStorage(Bakery.key) private var bakedDrawing = true
     @Environment(\.controlActiveState) private var windowState
     @AppStorage("panel.hand") private var showHand = true
     @AppStorage("panel.combat") private var showCombat = true
@@ -62,7 +64,8 @@ struct BattleView: View {
                 }
                 // The battlefield takes the full height and all remaining width.
                 ZStack {
-                    SpriteView(scene: vm.scene, preferredFramesPerSecond: Palette.frameRate(saving: saveEnergy, active: windowState != .inactive))
+                    SpriteView(scene: vm.scene, preferredFramesPerSecond: Palette.frameRate(saving: saveEnergy, active: windowState != .inactive),
+                               debugOptions: showCounters ? [.showsFPS, .showsNodeCount, .showsDrawCount] : [])
                         .accessibilityLabel("Battlefield")
                     if let c = dragCard, vm.canPlayCards, insertionSlot == nil {
                         // Drop zone feedback while a card is dragged out of the hand.
@@ -277,6 +280,11 @@ struct BattleView: View {
                 }))
                 TextSizePicker()
                 Toggle("Save energy (30 frames a second)", isOn: $saveEnergy)
+                Toggle("Fast drawing (art baked into textures)", isOn: Binding(get: { bakedDrawing }, set: { on in
+                    bakedDrawing = on
+                    vm.setBaked(on)
+                }))
+                Toggle("Show performance counters", isOn: $showCounters)
                 Button("Save battle") { vm.saveAs() }
                     .disabled(vm.mode == .replay)
                 Divider()
