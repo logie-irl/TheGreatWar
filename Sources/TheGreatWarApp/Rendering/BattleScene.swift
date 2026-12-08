@@ -17,6 +17,9 @@ final class BattleScene: SKScene {
 
     private let world = SKNode()
     private let terrainLayer = SKNode()
+    private let wildlifeLayer = SKNode()  // hares and rats, on the ground under the units
+    private let skyLayer = SKNode()       // birds, over everything on the field
+    private var wildlife = Wildlife()
     private let tokenLayer = SKNode()     // wire and shell crater tokens
     private let labelLayer = SKNode()     // place names printed on the map
     private let templateLayer = SKNode()  // reserve artillery template preview
@@ -56,10 +59,12 @@ final class BattleScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.10, green: 0.11, blue: 0.09, alpha: 1)
         addChild(world)
-        for (z, layer) in [terrainLayer, tokenLayer, decalLayer, corpseLayer, labelLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, templateLayer, unitLayer, fxLayer].enumerated() {
+        for (z, layer) in [terrainLayer, tokenLayer, decalLayer, corpseLayer, wildlifeLayer, labelLayer, sectorLayer, gridLayer, sectorLineLayer, objectiveLayer, highlightLayer, templateLayer, unitLayer, fxLayer].enumerated() {
             layer.zPosition = CGFloat(z * 10)
             world.addChild(layer)
         }
+        skyLayer.zPosition = fxLayer.zPosition - 2     // above the units, below shells and flashes
+        world.addChild(skyLayer)
         addChild(cam)
         camera = cam
     }
@@ -158,6 +163,7 @@ final class BattleScene: SKScene {
         applyAtmosphere()
         chatter.reset()
         startIdleChatter()
+        startWildlife(on: map)
         userMovedCamera = false
         fitCamera(animated: false)
         updateGridAlpha()
@@ -749,6 +755,31 @@ final class BattleScene: SKScene {
         say(line, over: top.1, after: top.0 >= 2 ? 0.9 : 0.4)
     }
 
+    /// Animals come and go while the battle is quiet (gear menu: Wildlife).
+    private func startWildlife(on map: BattleMap) {
+        removeAction(forKey: "wildlife")
+        wildlifeLayer.removeAllChildren()
+        skyLayer.removeAllChildren()
+        wildlife.configure(map: map, bounds: mapRect, year: Palette.groundYear) { Self.center($0) }
+        let tick = SKAction.run { [weak self] in
+            guard let self, Wildlife.enabled, self.animationSpeed > 0, !self.inputLocked else { return }
+            let calm = UserDefaults.standard.object(forKey: Palette.saveEnergyKey) as? Bool ?? true
+            self.wildlife.stir(ground: self.wildlifeLayer, sky: self.skyLayer, occupied: self.unitNodes.values.map(\.position), calm: calm)
+        }
+        run(.repeatForever(.sequence([.wait(forDuration: 9, withRange: 8), tick])), withKey: "wildlife")
+    }
+
+    /// A shell or a burst of fire at a point: the animals near it bolt.
+    private func startleWildlife(at p: CGPoint) {
+        wildlife.startle(at: p, ground: wildlifeLayer, sky: skyLayer)
+    }
+
+    /// Switch the animals on or off (gear menu).
+    func setWildlife(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Wildlife.key)
+        if !on { wildlifeLayer.removeAllChildren(); skyLayer.removeAllChildren() }
+    }
+
     /// In quiet moments, now and then, someone passes a remark about the food or the mud.
     private func startIdleChatter() {
         removeAction(forKey: "idleChatter")
@@ -797,7 +828,7 @@ final class BattleScene: SKScene {
                 fxLayer.run(.sequence([.wait(forDuration: wait), .run { [weak self] in
                     if speed > 0 {
                         DiceArt.roll(rolls, from: CGPoint(x: p.x, y: p.y + 90), to: p, close: false, in: layer, speed: speed)
-                        if hits > 0 { Effects.explosion(at: p, in: layer, speed: speed, scale: 0.7) }
+                        if hits > 0 { Effects.explosion(at: p, in: layer, speed: speed, scale: 0.7); self?.startleWildlife(at: p) }
                     }
                     self?.sfx(hits > 0 ? .explosion : .impact, at: p, volume: hits > 0 ? 0.8 : 0.5)
                 }]))
@@ -880,6 +911,7 @@ final class BattleScene: SKScene {
                 fxLayer.run(.sequence([.wait(forDuration: delay), .run { [weak self] in
                     if speed > 0 {
                         Effects.explosion(at: p, in: layer, speed: speed, scale: onTarget ? 1.1 : 0.8)
+                        self?.startleWildlife(at: p)
                         DiceArt.roll(faces, from: CGPoint(x: p.x, y: p.y + 120), to: p, close: onTarget, in: layer, speed: speed)
                     }
                     self?.sfx(.explosion, at: p, volume: onTarget ? 0.9 : 0.65)
@@ -1161,6 +1193,7 @@ final class BattleScene: SKScene {
             Effects.incomingShell(to: p, delay: t, in: fxLayer, speed: speed) { [weak self] in
                 guard let self else { return }
                 self.shake(3)
+                self.startleWildlife(at: p)
                 self.sfx(.explosion, at: p, volume: Float.random(in: 0.45...0.8))
                 if let h = crater, let node = self.craterNodes[h] {
                     // The crater opens where the shell struck.

@@ -9,6 +9,7 @@ struct BattleView: View {
     @AppStorage("panel.sidebar") private var sidebarOpen = true
     @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
     @AppStorage("debug.counters") private var showCounters = false
+    @AppStorage(Wildlife.key) private var wildlifeOn = true
     @AppStorage(Bakery.key) private var bakedDrawing = true
     @Environment(\.controlActiveState) private var windowState
     @AppStorage("panel.hand") private var showHand = true
@@ -283,6 +284,10 @@ struct BattleView: View {
                 Toggle("Fast drawing (art baked into textures)", isOn: Binding(get: { bakedDrawing }, set: { on in
                     bakedDrawing = on
                     vm.setBaked(on)
+                }))
+                Toggle("Wildlife", isOn: Binding(get: { wildlifeOn }, set: { on in
+                    wildlifeOn = on
+                    vm.scene.setWildlife(on)
                 }))
                 Toggle("Show performance counters", isOn: $showCounters)
                 Button("Save battle") { vm.saveAs() }
