@@ -94,7 +94,7 @@ struct CampaignView: View {
         let aim = target.flatMap { open.contains($0) ? $0 : nil } ?? open.first
         let bonus = aim.map { carryOver ? p.hqBonus(for: $0) : 0 } ?? 0
         return VStack(alignment: .leading, spacing: 12) {
-            Text(c.blurb + " Attack any sector on the start line or beside one you hold; reach the far side to win.")
+            Text(c.blurb + " The arrows show every attack open to you: click a sector to choose it, and reach the far side to win.")
                 .font(Palette.body(13)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
             CampaignMap(campaign: c, progress: p, selected: aim) { target = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -188,10 +188,12 @@ struct CampaignMap: View {
     var onSelect: (Int) -> Void = { _ in }
 
     private var seed: UInt64 { campaign.name.unicodeScalars.reduce(UInt64(7)) { $0 &* 31 &+ UInt64($1.value) } }
+    /// When the map came on screen, so the last battle's result can flash for a moment.
+    @State private var shownAt = Date().timeIntervalSinceReferenceDate
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1.0 / 20)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                 Canvas { ctx, size in
                     draw(&ctx, size, time: timeline.date.timeIntervalSinceReferenceDate)
                 }
@@ -202,6 +204,8 @@ struct CampaignMap: View {
                 if let k = shapes.firstIndex(where: { Self.contains($0, point) }), progress.canAttack(k) { onSelect(k) }
             }
         }
+        .onAppear { shownAt = Date().timeIntervalSinceReferenceDate }
+        .onChange(of: progress.results.count) { _, _ in shownAt = Date().timeIntervalSinceReferenceDate }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
         .accessibilityAdjustableAction { direction in
@@ -269,20 +273,65 @@ struct CampaignMap: View {
         return inside
     }
 
+    /// The three lattice points of a territory's edge towards a neighbour (see `territories`).
+    private func edge(of k: Int, towards n: Int, in shapes: [[CGPoint]]) -> [CGPoint]? {
+        let p = shapes[k]
+        if n == k + progress.rows { return [p[2], p[3], p[4]] }     // the next column: right edge
+        if n == k - progress.rows { return [p[6], p[7], p[0]] }     // the column behind: left edge
+        if n == k + 1 { return [p[4], p[5], p[6]] }                 // the lane below
+        if n == k - 1 { return [p[0], p[1], p[2]] }                 // the lane above
+        return nil
+    }
+
+    private func middle(_ points: [CGPoint]) -> CGPoint {
+        CGPoint(x: points.map(\.x).reduce(0, +) / CGFloat(points.count), y: points.map(\.y).reduce(0, +) / CGFloat(points.count))
+    }
+
+    /// An arrow of attack from one point towards another: a soft shaft, dashes that march along
+    /// it, and a head that nudges forward in time with them.
+    private func arrow(from a: CGPoint, to b: CGPoint, colour: Color, bold: Bool, time: Double, in ctx: inout GraphicsContext) {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let length = max(1, hypot(dx, dy))
+        let ux = dx / length, uy = dy / length
+        // A slight bow, so two arrows into one sector do not lie on top of each other.
+        let bend = CGPoint(x: (a.x + b.x) / 2 - uy * length * 0.10, y: (a.y + b.y) / 2 + ux * length * 0.10)
+        let surge = CGFloat(0.5 + 0.5 * sin(time * 3.2)) * 5
+        let tip = CGPoint(x: b.x + ux * surge, y: b.y + uy * surge)
+        let headLength: CGFloat = bold ? 20 : 15, headWidth: CGFloat = bold ? 11 : 8
+        let base = CGPoint(x: tip.x - ux * headLength, y: tip.y - uy * headLength)
+        var shaft = Path()
+        shaft.move(to: a)
+        shaft.addQuadCurve(to: base, control: bend)
+        ctx.stroke(shaft, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: bold ? 11 : 8, lineCap: .round))
+        ctx.stroke(shaft, with: .color(colour.opacity(bold ? 0.45 : 0.30)), style: StrokeStyle(lineWidth: bold ? 8 : 5.5, lineCap: .round))
+        ctx.stroke(shaft, with: .color(colour.opacity(bold ? 1 : 0.85)),
+                   style: StrokeStyle(lineWidth: bold ? 3.5 : 2.5, lineCap: .round, dash: [11, 9], dashPhase: -CGFloat(time * 34)))
+        var head = Path()
+        head.move(to: tip)
+        head.addLine(to: CGPoint(x: base.x - uy * headWidth, y: base.y + ux * headWidth))
+        head.addLine(to: CGPoint(x: base.x + ux * headLength * 0.25, y: base.y + uy * headLength * 0.25))
+        head.addLine(to: CGPoint(x: base.x + uy * headWidth, y: base.y - ux * headWidth))
+        head.closeSubpath()
+        ctx.fill(head, with: .color(colour))
+        ctx.stroke(head, with: .color(.black.opacity(0.7)), lineWidth: 1)
+    }
+
     private func draw(_ ctx: inout GraphicsContext, _ size: CGSize, time: Double) {
-        let count = progress.length
-        let shapes = Self.territories(count: count, rows: progress.rows, in: size, seed: seed)
+        let count = min(progress.length, campaign.sectors.count)
+        let shapes = Self.territories(count: progress.length, rows: progress.rows, in: size, seed: seed)
         let side = progress.side
         let mine = Self.colour(campaign.nation(of: side)), theirs = Self.colour(campaign.nation(of: side.opponent))
         let pulse = 0.5 + 0.5 * sin(time * 2.6)
         let red = Color(red: 0.85, green: 0.22, blue: 0.16)
+        let sinceShown = time - shownAt
+        let last = progress.results.last
 
-        for (k, points) in shapes.enumerated() where k < campaign.sectors.count {
+        // 1. The ground: who holds what.
+        for k in 0..<count {
             var path = Path()
-            path.addLines(points)
+            path.addLines(shapes[k])
             path.closeSubpath()
             let held = progress.holds(k), open = progress.canAttack(k), chosen = k == selected
-            let goal = progress.column(of: k) == progress.columns - 1
             let fill: Color = held ? mine.opacity(0.55) : (chosen ? Palette.accent.opacity(0.24 + 0.16 * pulse) : theirs.opacity(open ? 0.42 : 0.26))
             ctx.fill(path, with: .color(fill))
             ctx.stroke(path, with: .color(Color.black.opacity(0.75)), lineWidth: 2)
@@ -291,14 +340,72 @@ struct CampaignMap: View {
             } else if open {
                 ctx.stroke(path, with: .color(Palette.accent.opacity(0.75)), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
             }
-            let cx = points.map(\.x).reduce(0, +) / CGFloat(points.count), cy = points.map(\.y).reduce(0, +) / CGFloat(points.count)
+            // The last battle, for a moment after the map appears: taken ground lights up, lost ground flares red.
+            if sinceShown < 2.6, let r = last, !progress.isWon || r.won {
+                let fade = max(0, 1 - sinceShown / 2.6)
+                if r.won && r.sector == k { ctx.fill(path, with: .color(.white.opacity(0.55 * fade))) }
+                if !r.won && (r.lost == k || r.sector == k) { ctx.fill(path, with: .color(red.opacity((r.lost == k ? 0.6 : 0.3) * fade))) }
+            }
+        }
+
+        // 2. The front line: every border between held ground and the enemy, and the start line
+        //    where nothing beyond it is held yet. It crawls, so the eye finds it.
+        var front = Path()
+        for k in 0..<count {
+            if progress.holds(k) {
+                for n in progress.neighbours(of: k) where n < count && !progress.holds(n) {
+                    if let e = edge(of: k, towards: n, in: shapes) { front.addLines(e) }
+                }
+            } else if progress.column(of: k) == 0 {
+                let p = shapes[k]
+                front.addLines([p[6], p[7], p[0]])
+            }
+        }
+        ctx.stroke(front, with: .color(.black.opacity(0.6)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+        ctx.stroke(front, with: .color(red.opacity(0.75 + 0.25 * pulse)),
+                   style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round, dash: [3, 7], dashPhase: CGFloat(time * 9)))
+
+        // 3. The ways forward: an arrow into every sector open to attack, from each held sector
+        //    beside it, or across the start line. The chosen attack is drawn boldest and last.
+        if !progress.isWon {
+            var arrows: [(from: CGPoint, to: CGPoint, chosen: Bool)] = []
+            for k in 0..<count where progress.canAttack(k) {
+                let centre = middle(shapes[k])
+                let supporters = progress.neighbours(of: k).filter { $0 < count && progress.holds($0) }
+                for h in supporters {
+                    guard let e = edge(of: h, towards: k, in: shapes) else { continue }
+                    let from = middle(shapes[h]), across = e[1]
+                    // From well inside the held sector, over the border, to short of the target's name.
+                    let start = CGPoint(x: from.x + (across.x - from.x) * 0.45, y: from.y + (across.y - from.y) * 0.45)
+                    let end = CGPoint(x: across.x + (centre.x - across.x) * 0.42, y: across.y + (centre.y - across.y) * 0.42)
+                    arrows.append((start, end, k == selected))
+                }
+                if supporters.isEmpty {
+                    let p = shapes[k], across = p[7]            // the middle of its left edge: the start line
+                    let start = CGPoint(x: max(2, across.x - 16), y: across.y)
+                    let end = CGPoint(x: across.x + (centre.x - across.x) * 0.48, y: across.y + (centre.y - across.y) * 0.48)
+                    arrows.append((start, end, k == selected))
+                }
+            }
+            for a in arrows where !a.chosen { arrow(from: a.from, to: a.to, colour: Palette.accent, bold: false, time: time, in: &ctx) }
+            for a in arrows where a.chosen { arrow(from: a.from, to: a.to, colour: Color(red: 0.95, green: 0.38, blue: 0.26), bold: true, time: time, in: &ctx) }
+        }
+
+        // 4. Flags and names, over everything.
+        for k in 0..<count {
+            let points = shapes[k]
+            let held = progress.holds(k), open = progress.canAttack(k), chosen = k == selected
+            let goal = progress.column(of: k) == progress.columns - 1
+            let centre = middle(points)
+            let cx = centre.x, cy = centre.y
             let width = (points.map(\.x).max() ?? 0) - (points.map(\.x).min() ?? 0)
-            // Whose flag flies here.
+            // Whose flag flies here; it stirs a little in the wind.
             let holder = campaign.nation(of: held ? side : side.opponent)
             let flagWidth: CGFloat = holder == .german ? 15 : 26, flagHeight: CGFloat = holder == .german ? 15 : 13
+            let stir = CGFloat(sin(time * 1.7 + Double(k) * 1.3)) * 1.4
             ctx.opacity = held ? 1 : (open ? 0.8 : 0.5)
             ctx.draw(Image(nsImage: Emblems.emblem(holder)).interpolation(.high),
-                     in: CGRect(x: cx - flagWidth / 2, y: cy - 36, width: flagWidth, height: flagHeight))
+                     in: CGRect(x: cx - flagWidth / 2 + stir * 0.5, y: cy - 36 + stir, width: flagWidth, height: flagHeight))
             ctx.opacity = 1
             let tag = chosen ? "ATTACK HERE" : (goal && !held ? "OBJECTIVE" : "\(k + 1)")
             ctx.draw(Text(tag).font(Palette.title(10)).tracking(chosen || goal ? 1.5 : 0)
@@ -308,6 +415,9 @@ struct CampaignMap: View {
                 .foregroundStyle(held || open ? Palette.text : Palette.dim))
             let box = CGSize(width: max(40, width - 22), height: 44)
             let measured = label.measure(in: box)
+            // A dark slip behind the name keeps it readable where an arrow passes under it.
+            let slip = CGRect(x: cx - measured.width / 2 - 4, y: cy - 1, width: measured.width + 8, height: measured.height + 2)
+            ctx.fill(Path(roundedRect: slip, cornerRadius: 3), with: .color(.black.opacity(0.45)))
             ctx.draw(label, in: CGRect(x: cx - measured.width / 2, y: cy, width: measured.width, height: measured.height))
             // What has happened here so far.
             let fought = progress.results.filter { $0.sector == k }
