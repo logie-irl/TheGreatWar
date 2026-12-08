@@ -9,8 +9,7 @@ struct MainMenuView: View {
     var onSkirmish: () -> Void = {}
     var onCampaign: () -> Void = {}
     var onEditor: () -> Void = {}
-    @AppStorage(Palette.saveEnergyKey) private var saveEnergy = true
-    @State private var showHowTo = false
+    var onSettings: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -41,23 +40,10 @@ struct MainMenuView: View {
                                 vm.tutorialStep = 0
                                 onStart(vm)
                             }
-                            smallButton("How to Play") { showHowTo = true }
+                            smallButton("Settings") { onSettings() }
                         }
                         GridRow {
-                            Menu {
-                                TextSizePicker().pickerStyle(.inline)
-                            } label: {
-                                Text("TEXT SIZE").font(Palette.title(13)).foregroundStyle(Palette.text)
-                            }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                             smallButton("Quit") { NSApplication.shared.terminate(nil) }
-                        }
-                        GridRow {
-                            Toggle("SAVE ENERGY", isOn: $saveEnergy)
-                                .toggleStyle(.switch).tint(Color(red: 0.45, green: 0.38, blue: 0.2))
-                                .font(Palette.title(13)).foregroundStyle(Palette.text)
-                                .help("Draws the game at half the frame rate, which is much easier on the battery. Switch it off for the smoothest animation.")
-                                .gridCellColumns(2)
                         }
                     }
                 }
@@ -65,7 +51,6 @@ struct MainMenuView: View {
                 Spacer()
             }
         }
-        .sheet(isPresented: $showHowTo) { HowToPlayView() }
     }
 
     private var background: some View {
