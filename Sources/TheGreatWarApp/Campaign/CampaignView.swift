@@ -316,7 +316,7 @@ struct CampaignMap: View {
             return CGPoint(x: -dy / l, y: dx / l)
         }
         let length = max(1, hypot(b.x - a.x, b.y - a.y))
-        let headLength = min(width * 3.0, length * 0.42)
+        let headLength = min(width * 2.3, length * 0.42)
         let g = max(0.02, min(1, grown))
         let neck = max(0, g - headLength / length)                 // where the head begins
         let tipBack = (1 - scale) * headLength * 0.62 / length     // inner bands stop short of the point
@@ -332,7 +332,7 @@ struct CampaignMap: View {
             right.append(CGPoint(x: p.x - n.x * half, y: p.y - n.y * half))
         }
         let base = at(neck), n = normal(neck)
-        let barb = width * scale * 1.25                             // half the width of the head
+        let barb = width * scale * 1.15                             // half the width of the head
         let setBack = headLength * 0.16 * scale                     // the barbs sweep back a little
         let dir = CGPoint(x: n.y, y: -n.x)
         var path = Path()
@@ -349,7 +349,7 @@ struct CampaignMap: View {
     /// Draw one arrow of attack in an army's colours. It pushes out of its own ground, holds, fades
     /// and pushes out again, so the map keeps showing where the blows can fall.
     private func attackArrow(from a: CGPoint, to b: CGPoint, bow: CGFloat, nation: Nation, bold: Bool, strength: Double,
-                             time: Double, offset: Double, in ctx: inout GraphicsContext) {
+                             size: CGFloat, time: Double, offset: Double, in ctx: inout GraphicsContext) {
         let dx = b.x - a.x, dy = b.y - a.y
         let length = max(1, hypot(dx, dy))
         let bend = CGPoint(x: (a.x + b.x) / 2 - dy / length * length * bow, y: (a.y + b.y) / 2 + dx / length * length * bow)
@@ -359,7 +359,7 @@ struct CampaignMap: View {
         let push = min(1, phase / 1.1)
         let grown = CGFloat(1 - pow(1 - push, 3))                   // fast at first, easing to a stop
         let fade = phase > cycle - 0.5 ? (cycle - phase) / 0.5 : 1
-        let width: CGFloat = bold ? 17 : 12
+        let width = size * (bold ? 1.3 : 1)
         let colours = Self.arrowColours(nation)
         var g = ctx
         g.opacity = strength * fade
@@ -426,40 +426,45 @@ struct CampaignMap: View {
         if !progress.isWon {
             let nation = campaign.nation(of: side)
             var arrows: [(from: CGPoint, to: CGPoint, bow: CGFloat, chosen: Bool, strength: Double, offset: Double)] = []
+            // Sized to the map: broad enough to read the colours, never so broad as to bury a name.
+            let cellWidth = (shapes[0].map(\.x).max() ?? 0) - (shapes[0].map(\.x).min() ?? 0)
+            let cellHeight = (shapes[0].map(\.y).max() ?? 0) - (shapes[0].map(\.y).min() ?? 0)
+            let girth = min(30, max(13, min(cellWidth, cellHeight) * 0.085))
             func route(from h: Int, to k: Int) -> (CGPoint, CGPoint, CGFloat)? {
                 guard let e = edge(of: h, towards: k, in: shapes) else { return nil }
                 let from = middle(shapes[h]), across = e[1], centre = middle(shapes[k])
-                // From the heart of the ground held, over the border, to short of the target's name.
-                let start = CGPoint(x: from.x + (across.x - from.x) * 0.18, y: from.y + (across.y - from.y) * 0.18 - 26)
-                let end = CGPoint(x: across.x + (centre.x - across.x) * 0.50, y: across.y + (centre.y - across.y) * 0.50 - 20)
-                // Bow up for a move across the map, and away from the middle for a move between lanes.
+                // A move along a lane passes above the names; a move between lanes passes to their left.
                 let sideways = abs(k - h) == 1 && progress.rows > 1
-                return (start, end, sideways ? (k > h ? -0.22 : 0.22) : (progress.lane(of: k) % 2 == 0 ? -0.20 : 0.20))
+                let clear = sideways ? CGPoint(x: -cellWidth * 0.20, y: 0) : CGPoint(x: 0, y: -cellHeight * 0.17)
+                // From the heart of the ground held, over the border, well into the target.
+                let start = CGPoint(x: from.x + (across.x - from.x) * 0.08 + clear.x, y: from.y + (across.y - from.y) * 0.08 + clear.y)
+                let end = CGPoint(x: across.x + (centre.x - across.x) * 0.66 + clear.x, y: across.y + (centre.y - across.y) * 0.66 + clear.y)
+                return (start, end, sideways ? (k > h ? -0.20 : 0.20) : (progress.lane(of: k) % 2 == 0 ? -0.18 : 0.18))
             }
             for k in 0..<count where progress.canAttack(k) {
                 let centre = middle(shapes[k])
                 let supporters = progress.neighbours(of: k).filter { $0 < count && progress.holds($0) }
                 for h in supporters {
-                    if let r = route(from: h, to: k) { arrows.append((r.0, r.1, r.2, k == selected, k == selected ? 1 : 0.82, Double(h) * 0.37)) }
+                    if let r = route(from: h, to: k) { arrows.append((r.0, r.1, r.2, k == selected, k == selected ? 1 : 0.85, Double(h) * 0.37)) }
                 }
                 if supporters.isEmpty {
                     let across = shapes[k][7]                   // the middle of its left edge: the start line
-                    let start = CGPoint(x: 6, y: across.y + 10)
-                    let end = CGPoint(x: across.x + (centre.x - across.x) * 0.55, y: across.y + (centre.y - across.y) * 0.55 - 22)
-                    arrows.append((start, end, progress.lane(of: k) % 2 == 0 ? -0.16 : 0.16, k == selected, k == selected ? 1 : 0.82, Double(k) * 0.41))
+                    let start = CGPoint(x: 4, y: across.y + cellHeight * 0.02)
+                    let end = CGPoint(x: across.x + (centre.x - across.x) * 0.66, y: across.y + (centre.y - across.y) * 0.66 - cellHeight * 0.17)
+                    arrows.append((start, end, progress.lane(of: k) % 2 == 0 ? -0.14 : 0.14, k == selected, k == selected ? 1 : 0.85, Double(k) * 0.41))
                 }
             }
             // Where the chosen attack would open the way next.
             if let aim = selected, progress.canAttack(aim) {
                 for n in progress.neighbours(of: aim) where n < count && !progress.holds(n) && !progress.canAttack(n) {
-                    if let r = route(from: aim, to: n) { arrows.append((r.0, r.1, r.2, false, 0.38, 1.4 + Double(n) * 0.23)) }
+                    if let r = route(from: aim, to: n) { arrows.append((r.0, r.1, r.2, false, 0.42, 1.4 + Double(n) * 0.23)) }
                 }
             }
             for a in arrows where !a.chosen {
-                attackArrow(from: a.from, to: a.to, bow: a.bow, nation: nation, bold: false, strength: a.strength, time: time, offset: a.offset, in: &ctx)
+                attackArrow(from: a.from, to: a.to, bow: a.bow, nation: nation, bold: false, strength: a.strength, size: girth, time: time, offset: a.offset, in: &ctx)
             }
             for a in arrows where a.chosen {
-                attackArrow(from: a.from, to: a.to, bow: a.bow, nation: nation, bold: true, strength: 1, time: time, offset: a.offset, in: &ctx)
+                attackArrow(from: a.from, to: a.to, bow: a.bow, nation: nation, bold: true, strength: 1, size: girth, time: time, offset: a.offset, in: &ctx)
             }
         }
 
